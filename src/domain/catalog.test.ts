@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { getCatalog } from './catalog';
+
+describe('Catalog (bundled v3.0.10)', () => {
+  const catalog = getCatalog();
+
+  it('contains the full v3.0.10 content roster', () => {
+    expect(catalog.version).toBe('3.0.10');
+    expect(catalog.skills).toHaveLength(13);
+    expect(catalog.items).toHaveLength(405);
+    expect(catalog.locations).toHaveLength(64);
+    expect(catalog.locations.filter((l) => l.isDungeon)).toHaveLength(15);
+    expect(catalog.wizards).toHaveLength(24);
+    expect(catalog.spirits).toHaveLength(42);
+    expect(catalog.sigilPassives).toHaveLength(38);
+    expect(catalog.concepts.flatMap((c) => c.upgrades)).toHaveLength(48);
+    expect(catalog.mercantileTree).toHaveLength(32);
+    expect(catalog.astralWeb).toHaveLength(60);
+    expect(catalog.aspects).toHaveLength(5);
+    expect(catalog.alteredWorlds).toHaveLength(5);
+  });
+
+  it('gives every skill 10 milestones and flags unobtainable items as Legacy Items', () => {
+    for (const skill of catalog.skills) expect(skill.milestones).toHaveLength(10);
+    for (const item of catalog.items) {
+      expect(item.isLegacy).toBe(item.acquisitionSources.length === 0);
+    }
+  });
+
+  it('has no dangling references from actions, drops or aspects', () => {
+    const items = new Set(catalog.items.map((i) => i.id));
+    const skills = new Set(catalog.skills.map((s) => s.id));
+    const locations = new Set(catalog.locations.map((l) => l.id));
+    for (const a of catalog.actions) {
+      expect(skills.has(a.skillId)).toBe(true);
+      for (const o of [...a.itemOutputs, ...a.itemInputs, ...a.selectableInputs]) {
+        expect(items.has(o.itemId)).toBe(true);
+      }
+    }
+    for (const l of catalog.locations) {
+      for (const d of l.dropTable) expect(items.has(d.itemId)).toBe(true);
+      for (const adj of l.adjacentIds) expect(locations.has(adj)).toBe(true);
+    }
+    for (const asp of catalog.aspects) {
+      for (const s of asp.sigils) expect(items.has(s.itemId)).toBe(true);
+    }
+  });
+
+  it('indexes reverse "Used In" consumers', () => {
+    expect((catalog.usedInByItemId.get(556) ?? []).length).toBeGreaterThan(5);
+    const sigil = catalog.aspects[0].sigils[0].itemId;
+    expect((catalog.usedInByItemId.get(sigil) ?? []).some((c) => c.kind === 'aspect')).toBe(true);
+  });
+});
