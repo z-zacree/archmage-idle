@@ -1,63 +1,245 @@
-# Glossary
+# Archmage Idle Companion
 
-Canonical domain vocabulary for **Archmage Idle** (v3.0.10, **Standard / Normal mode**; Turbo mode is out of scope). Use these terms consistently across design docs, issues, calculators, and tests.
+Domain vocabulary for the Archmage Idle companion web app (Standard mode). Captures the shared language across the game's progression model and the companion tool's analysis, visualization, and save-tracking features.
 
-## Core Progression & Engine Terms
+## Companion Tool
 
-- **Action**: A repeatable task belonging to one of the 13 Skills (223 active definitions in `definitions-3.0.10.json`, plus location-based tasks for Scavenging and Diplomacy).
-- **Action Level (AL)**: Per-action mastery level (`1..100`). Every `+1` Action Level grants `1` Skill Point toward its parent Skill and activates Action Level Bonuses.
-- **Action Level Bonus**: Dynamic bonus projected from `actionLevelBonuses` at evaluation time (not permanently stored on `BonusManager`), scaling per interval (e.g., every 1, 2, 5, 10, 20, 50, 90, 95, or 100 AL).
-- **Action XP Spillover**: Gold Shop unlock (`ACTION_XP_SPILLOVER`, Guild Rank 11) that redirects `20%` of effective XP from a capped Action (`AL >= 100`, or `>= 99` with VIP+ 5) to the lowest-level unlocked action in the same skill. Applies to all skills except Diplomacy and Summoning.
-- **Actor Scope**: Visibility tag (`"all"`, `"archmage"`, or `"animus"`) attached to every bonus factor (`Cd`). Determines whether a bonus applies to the player's Archmage, the Animus engine, or both.
-- **Channel**: How a bonus factor combines inside a bonus container (`pt`). `"multiplicative"` factors multiply together ($M = \prod f$); `"additive"` factors sum together ($S = \sum f$). Base-1 bonuses evaluate as $\text{base} \cdot M \cdot (1 + S)$; base-0 bonuses evaluate as $S \cdot M$.
-- **Completion Log**: Percentage tracker (`0..100%`) aggregating Skills, Combat/Map conquest, Guild (quests + wizards), Items discovered, and (in NG+1+) Animus component ranks. Drives Academy Wizard XP ($10^{\text{completion}\%}$), Animus Socket 1 unlock (`20%`), World Engine Shard awards (every `10%`), and NG+ / World completion (`100%`).
-- **Compression (Speed Compression)**: When effective action duration (`actionTimeMs / rate`) falls below the `50 ms` minimum action time floor, duration clamps to `50 ms` and excess speed converts into a compression multiplier $C > 1$ (batching multiple physical completions, XP, outputs, and costs into a single 50 ms tick).
-- **Echo**: Chance (`[0, 1]`, bonus `2420`) for a successful Archmage action completion to immediately repeat once. Consumes inputs/Mana/Souls again (with independent Preservation), does **not** consume an extra Elixir or Warp Token, cannot chain, and never triggers for Animus or `IDENTIFY_ARTIFACT`.
-- **Managed Action**: The single active skill action slot controlled by the Archmage (shared mutually exclusively across standard Skills, Scavenging, Diplomacy, and Appraisal Study).
-- **PAR**: The game's internal 101-tier (`0..100`) balance curve engine (`ParManager`) modeling expected player rate, XP, output, gold/sec, combat stats, and harmonization across progression. Drives unlock costs, XP requirements, Sigilry difficulty, Attunement mana costs, Epiphany concept costs, and Soul drops.
-- **Resource Preservation**: Chance (capped at `95%` base, raised up to `100%` by `PRESERVE_CAP_INCREASE`) to retain consumed action inputs on completion. Under compression $C > 1$, uses $1 - C(1 - p)$.
-- **Save-One**: Inventory lock (`saveOne` per item or global `saveOneForAllItems`) reserving `1` unit of a stack from consumption, selling, quests, forging, or Bazaar sales. Automatically enabled on first acquisition of any Sigil or Aspect.
-- **Skill**: One of 13 player disciplines (`Research`, `Runecrafting`, `Alchemy`, `Meditation`, `Summoning`, `Chronomancy`, `Sigilry`, `Scavenging`, `Appraisal`, `Mercantile`, `Attunement`, `Diplomacy`, `Academy`).
-- **Skill Level**: Parent discipline level (`1..100`), derived strictly from cumulative Skill Points earned by Action Levels (or Location Levels). Unlocks Actions (alongside Gold) and triggers Skill Milestones every 10 levels.
-- **Skill Milestone**: Permanent bonus unlocked at Skill Levels `10, 20, ..., 100` (10 per skill, 130 total). Scaled by NG+ tier and swappable between skill pairs in Altered Worlds.
-- **Skill Point (SP)**: Unit granted on each `+1` Action Level (or Location Level) for experience-tracked actions (`99` SP max per action).
-- **XP Carryover**: Ability for excess XP past `experienceToNextLevel` to carry into subsequent levels in one completion. **Always active offline**; **disabled online** (excess XP discarded, max +1 level/drop) unless Astral Web `Continuous Learning` (`LEVEL_XP_CARRYOVER`, `61024`) is allocated.
+**Catalog**:
+The versioned static dataset extracted from the installed game client describing all **Skills**, **Actions**, **Items**, **Locations**, **Wizards**, **Spirits**, **Sigils**, and acquisition rules.
+_Avoid_: Database, manifest, game dump
 
-## Combat, Map & Wizards Terms
+**Codex**:
+The default, no-save-required encyclopedia experience allowing players to inspect all unlocked and locked **Catalog** entries, drop tables, and **Acquisition Graphs**.
+_Avoid_: Wiki, guest mode, static view
 
-- **Acolyte**: Exclusive combat role for **1 Minor Wizard**; casts combat spell(s) and grants Acolyte Burst Damage and Spell Cast Speed. (Save JSON retains legacy loadout key `apprenticeId`.)
-- **Arcane Pulse**: The Archmage's basic combat attack (base cooldown `1000 ms`), scaled by Attunement skill level (`+(level - 1)` flat damage), Spell Damage Multiplier, Aspect, Potion, and Barrier Strain.
-- **Aspect**: Equippable endgame combat multiplier (`1450..1454`, one per Sigil shape: Circle `×1.25` through Hexagon `×3.05`) forged from Cracked/Unique Sigils + 3 Elemental Dungeon boss drops. Multiplies Arcane Pulse damage, Wizard spell damage, and Player Max Barrier.
-- **Assistant / Manager**: Unlimited non-combat Wizard roles (Manager = Major Wizards, Assistant = Minor Wizards; default role on unlock). Activates all `passive_noncombat` wizard spells.
-- **Barrier & Barrier Strain**: Player's combat health pool (base `100`). When remaining Barrier falls below the strain threshold (`50%` default; `40%` with Aegis of the Ancients; halved by Astral Web `Deep Reserves`), player DPS degrades linearly down to a `10%` floor at `<= 10%` Barrier.
-- **Commander**: Exclusive combat role for **1 Major Wizard**; casts combat spell(s) and grants Commander Burst Damage and Spell Cast Speed.
-- **Conquest**: Reaching `conquestRequired` victories on a hex Map Location (`10` to `240`). Unlocks adjacent hexes, Scavenging on that tile, location-gated Wizards, and the Conquered Reward (`3×` First Victory Reward).
-- **Dungeon**: One of 15 special Map Locations (5 per elemental region: IDs `*04, *08, *12, *16, *20`) with `1.5×` enemy HP/Souls, `2×` Diplomacy XP, and unique boss drops required to forge Aspects.
-- **Guild Rank**: Progression tier (`0..12`, plus Grandmaster) determined by total completed Guild Quests. Gates Shops, Wizards, and Guild Shop tiers (`0..4`).
-- **Loadout**: Active equipped combat & skilling gear: Commander, Acolyte, Spell Tome, Combat Artifact, Aspect, Potion (Flask), Tonic, plus Skilling Tome and Skilling Artifact (auto-swappable per skill via Auto-Loadouts).
+**Save Snapshot**:
+A decoded, timestamped import of a player's Standard-mode save file stored locally for current-state inspection or historical progress comparison.
+_Avoid_: Profile, backup, save slot
 
-## Skills & Auxiliary Stations Terms
+**Acquisition Graph**:
+A directed dependency graph for a target **Item** tracing upstream **Actions**, **Locations**, shops, transforms, and ingredient **Items** required to obtain it.
+_Avoid_: Crafting tree, recipe chart, drop graph
 
-- **Anchoring (Active & Passive)**: Summoning mechanic granting XP simultaneously to all slotted Spirits (up to 6). Active Anchoring (`actionId 700`) spends Souls every `3 s` base; Passive Anchoring runs continuously in the background for `0` Souls every `300 s` (`5 min`).
-- **Bazaar**: Parallel gold-generation station with up to 4 Stalls selling eligible items (`market` goods by default; expanded via Shop toggles) across 5 Sale Types (`standard`, `showroom`, `auction`, `backroom`, `liquidation`), amplified by decaying **Prestige**, **Auction Interest**, and **Bulk Sale Multiplier**.
-- **Commodity Swap**: Mercantile Funding bonus proc (unlocked/upgraded by Mercantile Tree Nodes 4 & 6, up to 50% chance across Tiers 1–4) awarding rare cross-skill goods alongside Merchant Seals.
-- **Concept Upgrade**: One of 48 permanent upgrades (`3000..3047`, 6 per Meditation Concept, max 8 ranks each) unlocked by Concept Action Level (`1, 15, 35, 55, 75, 100`) and purchased with Silver/Gold Transcendent Stones and Epiphany items.
-- **Diplomacy Spillover**: Gold Shop / VIP mechanic radiating `50%` (distance 1), `10%` (distance 2), and `5%` (distance 3, VIP 5) of Diplomacy XP to nearby map tiles.
-- **Dual Brewing (Passive Brewing)**: Gold Shop unlock allowing a second Alchemy recipe (of a different category: Potions / Tonics / Elixirs) to trigger alongside each successful active Alchemy brew at `10%` XP.
-- **Elixir**: Per-skill consumable equipped in `elixirs.selectedElixirs` and consumed `1` per physical completion (`8` types granting `xpGain`, `rate`, `yield`, or `preserve`).
-- **Epiphany Buildup**: Research pity counter (`0..1` per tier: Insight, Epiphany, Breakthrough, Eureka) incremented by every non-Research completion and reset to `0` when that Epiphany item drops.
-- **Field Research**: Item (`562`) generated by non-Research completions and spent during Research (`0..10+/s`) to multiply Research speed up to `3×` (Standard) or `6×` (VIP 1).
-- **Harmonization**: Sigilry stat (`Sigilry Level + Action Level + global bonus`) compared against PAR Scribing Difficulty to determine scribing success chance and avoid Backfire Stun.
-- **Hearth & Crucible**: Add-on chambers of the **Runic Cauldron**. Burning Runes gives an elemental buff (`fire` XP, `ice` Preserve, `lightning` Output, `chromatic` Action Rate) at `1/4` scale; keeping the Hearth (fuel items) and Crucible (catalyst items) fed each multiply that buff by `×2` (up to `×4` combined).
-- **Self-Study**: Academy's parallel passive training mode. Active Lectures build `selfStudyMultiplier` quadratically (`1× → 100×` over 18 min); leaving the Lecture runs passive Self-Study cycles (at `50%` Wizard XP and `25%` Academy Action XP) while `selfStudyMultiplier` decays linearly back to `1×` over `6 hours` (extended by decay reduction).
-- **Sigil Passive**: Automatic passive Combat and Skilling bonuses granted simply by owning Sigils in Inventory (no equipment slot required), scaled and capped per `bonusId` via `sigilScaling`.
-- **Spirit**: One of 42 Summoning entities across 6 slots. All **unlocked** Spirits grant their scaled bonus permanently (`0%` at Lv 1 → `100%` of `maxBonus` at Lv 100); **slotting** is only required to level them and unlock the next slot.
+**Base Value**:
+The unmodified rate, duration, drop chance, or quantity defined by the **Catalog** before any player bonuses apply.
+_Avoid_: Raw stat, default value
 
-## Endgame & Meta-Progression Terms
+**Effective Value**:
+The live calculated value of a stat after applying all active **Bonus Factors** reconstructed from a **Save Snapshot**.
+_Avoid_: Final stat, real value, computed value
 
-- **Altered World**: One of 5 NG+ World Engine scenarios (`60001..60005`) that swap Skill Milestone tables between two pairs of skills and amplify specific bonus sources (e.g., `mercantile: 2.0`, `artifact: 2.0`).
-- **Animus**: NG+1+ parallel automation engine running independently alongside the Archmage. Uses up to 3 **Core Sockets** (1 Primary + 2 Auxiliary), 13 skill **Cores**, 39 calibratable **Components** (6 module slots/core with 2pc/3pc Skill Set bonuses), **Core Resonance** (up to `3×` XP), and a water-filling time-share scheduler.
-- **Astral Web**: 60-node, 4-ring hex passive skill tree (`61000..61089`) in the World Engine, purchased with **Astral Shards** earned from NG+1 Completion Log thresholds (`1` per `10%`), World first clears (`+1` each), and VIP+ packs.
-- **Era Stability**: Cumulative levels (`0..400`) across the 4 Chronomancy Eras (`Present`, `Past`, `Future`, `Void`). Odd levels grant Echo Chance (up to `+30%` base); even levels grant Wizard Spell Cast Speed (up to `+30%` base).
-- **Warp Action & Warp Token**: Chronomancy Warp actions accelerate parallel systems (`Combat`, `Bazaar`, `Academy`, or `All`) while active and produce Time Crystals / Warp Tokens (`882`). Warp Tokens are automatically spent (`1`/completion unless **Warp Control** is toggled on) on non-warp Archmage actions for `×1.5` base action speed.
-- **World Engine**: Meta-progression system unlocked in NG+1 (`standard_ng_plus_1`) governing the Astral Web, Altered Worlds roster cycles, and run resets.
+**Stat Breakdown**:
+The itemized list of **Base Value**, contributing **Bonus Factors** by **Channel**, combined multiplier, and **Effective Value** shown for any calculated stat.
+_Avoid_: Tooltip math, formula popup
+
+**Bonus Factor**:
+A single named modifier registered by a game source (such as a **Wizard**, **Sigil**, **Skill Milestone**, or **Elixir**) onto a **Channel** with an **Actor Scope**.
+_Avoid_: Buff, modifier entry
+
+**Legacy Item**:
+An **Item** present in the **Catalog** that has no valid acquisition path in the current game version.
+_Avoid_: Broken item, orphan item, unused item
+
+## Core Engine & Progression
+
+**Skill**:
+One of the thirteen core magical disciplines leveled by earning **Skill Points** from its **Actions** or **Locations**.
+_Avoid_: Profession, mastery, class
+
+**Action**:
+A repeatable task within a **Skill** that consumes inputs or time and produces **Items**, currency, or progression state.
+_Avoid_: Recipe, task, job
+
+**Action Level**:
+The individual mastery level of a single **Action** or **Location** within a **Skill**; each level grants one **Skill Point** and activates **Action Level Bonuses**.
+_Avoid_: Mastery level, recipe level
+
+**Skill Level**:
+The parent level of a **Skill** derived strictly from cumulative **Skill Points**, unlocking **Actions** and **Skill Milestones**.
+_Avoid_: Discipline level, total level
+
+**Skill Point**:
+A progression unit awarded whenever an experience-tracked **Action** or **Location** gains an **Action Level**.
+_Avoid_: Mastery point, rank point
+
+**Skill Milestone**:
+A permanent **Bonus Factor** unlocked at fixed **Skill Level** intervals that often buffs a different **Skill** or combat stat.
+_Avoid_: Perk, tier bonus
+
+**Action Level Bonus**:
+A dynamic **Bonus Factor** projected at evaluation time from an **Action**'s current **Action Level** rather than stored globally.
+_Avoid_: Mastery perk
+
+**Channel**:
+The mathematical bucket—multiplicative or additive—through which **Bonus Factors** combine inside a stat.
+_Avoid_: Bucket, layer, stack type
+
+**Actor Scope**:
+The target visibility of a **Bonus Factor**, determining whether it applies to the Archmage, the **Animus**, or both.
+_Avoid_: Owner, target agent
+
+**Compression**:
+Batching of excess action speed beyond the minimum action duration floor into multiple completions per cycle.
+_Avoid_: Overclock, tick batching, overflow speed
+
+**Echo**:
+A chance for a successful Archmage **Action** to immediately repeat once, re-consuming inputs and rolling **Resource Preservation** without consuming extra **Elixirs** or **Warp Tokens**.
+_Avoid_: Double proc, crit craft, multicast
+
+**Resource Preservation**:
+The chance to retain consumed inputs upon completing an **Action**.
+_Avoid_: Save chance, no-consume chance
+
+**Action XP Spillover**:
+A late-game mechanic redirecting a portion of experience earned by a capped **Action** to the lowest-level unlocked **Action** in the same **Skill**.
+_Avoid_: Overflow XP
+
+**XP Carryover**:
+The preservation of excess experience past a level boundary into subsequent levels within a single completion; always active offline, gated online.
+_Avoid_: Multi-leveling, rollover XP
+
+**PAR**:
+The game's internal tier-indexed balance model of expected player power used to derive unlock costs, experience requirements, difficulty, and resource scaling.
+_Avoid_: Balance curve, difficulty scalar
+
+**Completion Log**:
+The overall progression percentage aggregating **Skills**, **Location** conquest, **Guild** progress, discovered **Items**, and (in NG+) **Animus** calibration.
+_Avoid_: Total progress, mastery score
+
+**Save-One**:
+An inventory lock reserving a single unit of an **Item** stack from consumption, sale, quests, or forging.
+_Avoid_: Lock item, favorite, protect
+
+## Combat, Map & Wizards
+
+**Location**:
+One of the hex tiles on the world map where combat, **Scavenging**, and **Diplomacy** take place; includes standard tiles and **Dungeons**.
+_Avoid_: Zone, stage, area, mob
+
+**Dungeon**:
+A high-health elemental **Location** that drops unique boss materials required to forge **Aspects**.
+_Avoid_: Boss node, raid
+
+**Conquest**:
+Reaching the required victory count on a **Location**, unlocking adjacent **Locations**, **Scavenging** on that tile, and location-gated rewards or **Wizards**.
+_Avoid_: Clear, completion, mastery
+
+**Barrier**:
+The player's combat health pool; dropping below its strain threshold triggers **Barrier Strain**, degrading player combat damage.
+_Avoid_: HP, shield, health
+
+**Arcane Pulse**:
+The Archmage's baseline combat attack, scaled by Attunement **Skill Level** and combat multipliers.
+_Avoid_: Basic attack, auto-attack
+
+**Wizard**:
+An unlockable Major or Minor ally assigned to either a combat role (**Commander** or **Acolyte**) or a non-combat passive role (Manager or Assistant).
+_Avoid_: Hero, companion, minion
+
+**Commander**:
+The single Major **Wizard** assigned to cast spells and boost burst damage in combat.
+_Avoid_: Leader, main mage
+
+**Acolyte**:
+The single Minor **Wizard** assigned to cast spells and boost burst damage in combat.
+_Avoid_: Apprentice, sidekick
+
+**Aspect**:
+An equippable combat multiplier forged from **Sigils** and elemental **Dungeon** boss drops that scales player damage and **Barrier**.
+_Avoid_: Emblem, crest, combat relic
+
+**Guild Rank**:
+A progression tier determined by completed Guild Quests that gates **Wizards**, shop upgrades, and Guild Shop tiers.
+_Avoid_: Reputation, guild level
+
+## Skills & Parallel Stations
+
+**Epiphany Buildup**:
+A pity counter incremented by non-Research completions that raises Research Epiphany drop chances until an Epiphany drops.
+_Avoid_: Bad luck protection, pity bar
+
+**Field Research**:
+A consumable document generated by non-Research completions and spent during Research to multiply Research speed.
+_Avoid_: Research fuel, study boost
+
+**Runic Cauldron**:
+A parallel station that burns Runes while any Archmage **Skill** is active to grant an elemental skilling buff, amplified by its **Hearth** and **Crucible**.
+_Avoid_: Furnace, burner
+
+**Hearth**:
+The fuel-burning chamber of the **Runic Cauldron** that amplifies the active Rune buff while fueled.
+_Avoid_: Fuel slot
+
+**Crucible**:
+The catalyst-burning chamber of the **Runic Cauldron** that amplifies the active Rune buff while catalyzed.
+_Avoid_: Catalyst slot
+
+**Concept Upgrade**:
+A permanent upgrade unlocked by Meditation **Action Level** and purchased with Transcendent Stones and Epiphany **Items**.
+_Avoid_: Meditation perk, concept node
+
+**Spirit**:
+An unlockable Summoning entity whose bonus is permanently active once unlocked and scales with its level via **Anchoring**.
+_Avoid_: Pet, familiar, summon
+
+**Anchoring**:
+The Summoning process that grants experience to all slotted **Spirits** simultaneously, either actively (spending Souls) or passively in the background.
+_Avoid_: Spirit training
+
+**Harmonization**:
+The Sigilry mastery stat compared against scribing difficulty to determine scribing success rate and avoid backfire stun.
+_Avoid_: Sigil accuracy, stability
+
+**Sigil Passive**:
+An automatic combat or skilling **Bonus Factor** granted simply by owning a Sigil **Item** in inventory.
+_Avoid_: Sigil equip bonus
+
+**Diplomacy Spillover**:
+A mechanic radiating a fraction of Diplomacy experience to nearby **Locations** by hex distance.
+_Avoid_: Neighbor XP
+
+**Dual Brewing**:
+An Alchemy upgrade allowing a second recipe from a different brewing category to complete passively alongside each active brew.
+_Avoid_: Passive brewing, double alchemy
+
+**Elixir**:
+A per-**Skill** consumable brewed in Alchemy and consumed on each physical completion to boost experience, rate, output, or **Resource Preservation**.
+_Avoid_: Skilling potion, tonic
+
+**Bazaar**:
+A parallel gold-generation station operating stalls that sell eligible **Items** at markups amplified by decaying Prestige and Auction Interest.
+_Avoid_: Market, auction house, shop
+
+**Commodity Swap**:
+A Mercantile bonus proc on Funding **Actions** that awards rare cross-skill **Items** alongside Merchant Seals.
+_Avoid_: Bonus loot, trade proc
+
+**Self-Study**:
+The Academy's parallel passive mode built up by active Lectures and decaying over time while training enrolled **Wizards** and Academy.
+_Avoid_: Passive lectures, study momentum
+
+## Endgame & Meta-Progression
+
+**Era Stability**:
+Cumulative levels across the four Chronomancy Eras that grant permanent **Echo** chance and **Wizard** spell cast speed.
+_Avoid_: Timeline level, era points
+
+**Warp Token**:
+A Chronomancy consumable automatically spent on eligible Archmage **Actions** for bonus action speed unless suppressed by Warp Control.
+_Avoid_: Speed token, time token
+
+**Animus**:
+The NG+ parallel automation engine that executes **Skill** **Actions** independently across Core sockets using calibrated Components, Skill Sets, and Core Resonance.
+_Avoid_: Bot, automator, second queue
+
+**World Engine**:
+The NG+ meta-progression system governing the **Astral Web**, **Altered Worlds**, and run resets.
+_Avoid_: Prestige system, ascension
+
+**Altered World**:
+An NG+ scenario that swaps **Skill Milestone** tables between paired **Skills** and amplifies specific bonus sources.
+_Avoid_: Variant world, challenge run
+
+**Astral Web**:
+The four-ring hex passive skill tree in the **World Engine**, unlocked with Astral Shards earned from **Completion Log** thresholds and world clears.
+_Avoid_: Prestige tree, constellation tree
