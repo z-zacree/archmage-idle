@@ -150,7 +150,7 @@ export function evaluateChronomancyData(
 				[asFactorMultiplier(potencyWithAl)],
 				[],
 				"multiplier",
-				`Range ×${baseMult}–×${maxMult} at ${(expRatio * 100).toFixed(1)}% Chrono AL`,
+				`Range ×${baseMult}-×${maxMult} at ${(expRatio * 100).toFixed(1)}% Chrono AL`,
 			);
 			return { action, stats, targetLabel, warpMultiplier };
 		});

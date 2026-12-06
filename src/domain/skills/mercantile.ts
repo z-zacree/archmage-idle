@@ -29,7 +29,7 @@ function formatMercantileNodeEffect(
 		return rank > 0 ? `+${rank * 10}% Commodity Swap` : "Unlocks Commodity Swaps (+10%/lv)";
 	}
 	if (node.id === MERCANTILE_NODE_IDS.BETTER_COUNTERPARTIES) {
-		if (rank <= 0) return "Tier 1 (Lv 1–3 unlock T2–T4, Lv 4 +10% Swap)";
+		if (rank <= 0) return "Tier 1 (Lv 1-3 unlock T2-T4, Lv 4 +10% Swap)";
 		const tier = Math.min(4, 1 + rank);
 		return rank >= 4 ? `Swap Tier ${tier} · +10% Swap` : `Swap Tier ${tier}`;
 	}
@@ -51,7 +51,9 @@ export function evaluateMercantileData(
 	const mercantileSkillLevel = mercState?.unlocked ? mercState.level : 1;
 	const ownedMerchantSeals = save ? (save.inventory.get(ITEM_IDS.MERCHANT_SEAL) ?? 0) : null;
 
-	const node4Rank = save ? (save.mercantileLevels.get(MERCANTILE_NODE_IDS.COMMODITY_SWAP) ?? 0) : 0;
+	const node4Rank = save
+		? (save.mercantileLevels.get(MERCANTILE_NODE_IDS.COMMODITY_SWAP) ?? 0)
+		: 0;
 	const node6Rank = save
 		? (save.mercantileLevels.get(MERCANTILE_NODE_IDS.BETTER_COUNTERPARTIES) ?? 0)
 		: 0;
@@ -84,7 +86,11 @@ export function evaluateMercantileData(
 				action.itemOutputs.find((o) => o.itemId === ITEM_IDS.MERCHANT_SEAL)?.amount ?? 1;
 			let sealOutput: StatBreakdown;
 			if (!save) {
-				sealOutput = createBaseBreakdown("Merchant Seals / Completion", baseSealAmt, "flat");
+				sealOutput = createBaseBreakdown(
+					"Merchant Seals / Completion",
+					baseSealAmt,
+					"flat",
+				);
 			} else {
 				const extraFactors: BonusFactor[] = [
 					{
@@ -164,9 +170,13 @@ export function evaluateMercantileData(
 				nodeByPos.get(`${node.row}:${node.col - 1}`),
 				nodeByPos.get(`${node.row}:${node.col + 1}`),
 			];
-			unlocked = neighbors.some((nid) => nid != null && (save.mercantileLevels.get(nid) ?? 0) >= 2);
+			unlocked = neighbors.some(
+				(nid) => nid != null && (save.mercantileLevels.get(nid) ?? 0) >= 2,
+			);
 		}
-		const discountedCosts = node.sealCostByLevel.map((c) => Math.max(1, Math.floor(c / discountDiv)));
+		const discountedCosts = node.sealCostByLevel.map((c) =>
+			Math.max(1, Math.floor(c / discountDiv)),
+		);
 		const nextSealCost = rank < node.maxLevel ? (discountedCosts[rank] ?? null) : null;
 		const bonusFormat =
 			node.bonusId != null ? (catalog.bonusDefs[String(node.bonusId)]?.format ?? null) : null;
