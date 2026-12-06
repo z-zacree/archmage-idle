@@ -2,7 +2,9 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { useLocation } from '@solidjs/router';
 import { getCatalog } from '../domain/catalog';
+import { useSession } from '../state/sessionContext';
 import { Icon, type IconName } from './Icons';
+import { SaveImportDialog } from './SaveImportDialog';
 
 interface NavEntry {
   id: string;
@@ -22,6 +24,7 @@ const NAV_ITEMS: NavEntry[] = [
 export function AppShell(props: { children?: JSX.Element }) {
   const catalog = getCatalog();
   const location = useLocation();
+  const session = useSession();
   const [collapsed, setCollapsed] = createSignal(false);
 
   const isNavActive = (entry: NavEntry) => {
@@ -33,6 +36,12 @@ export function AppShell(props: { children?: JSX.Element }) {
   const activeNavLabel = createMemo(() => {
     const found = NAV_ITEMS.find((n) => isNavActive(n));
     return found?.label ?? 'Codex';
+  });
+
+  const showVersionMismatch = createMemo(() => {
+    const cur = session.activeSave();
+    if (!cur || !cur.versionMismatch) return false;
+    return session.dismissedMismatchKey() !== `${cur.raw.timestamp}:${cur.version}`;
   });
 
   return (
@@ -97,25 +106,47 @@ export function AppShell(props: { children?: JSX.Element }) {
         </nav>
 
         <div class="border-t border-slate-800/80 p-2.5">
-          <div
-            data-testid="codex-mode-badge"
-            class={[
-              'flex items-center gap-2 rounded-md border border-slate-700/70 bg-slate-900/70 py-1.5 text-[11px] text-slate-300',
-              collapsed() ? 'justify-center px-0' : 'px-2',
-            ]}
+          <Show
+            when={session.activeSave()}
+            fallback={
+              <div
+                data-testid="codex-mode-badge"
+                class={[
+                  'flex items-center gap-2 rounded-md border border-slate-700/70 bg-slate-900/70 py-1.5 text-[11px] text-slate-300',
+                  collapsed() ? 'justify-center px-0' : 'px-2',
+                ]}
+              >
+                <span class="h-2 w-2 shrink-0 rounded-full bg-sky-400" />
+                <Show when={!collapsed()}>
+                  <span class="truncate font-medium">Codex Mode</span>
+                </Show>
+              </div>
+            }
           >
-            <span class="h-2 w-2 shrink-0 rounded-full bg-sky-400" />
-            <Show when={!collapsed()}>
-              <span class="truncate font-medium">Codex Mode</span>
-            </Show>
-          </div>
+            {(save) => (
+              <div
+                data-testid="active-save-badge"
+                class={[
+                  'flex items-center gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 py-1.5 text-[11px] text-emerald-200',
+                  collapsed() ? 'justify-center px-0' : 'px-2',
+                ]}
+              >
+                <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                <Show when={!collapsed()}>
+                  <span class="truncate font-mono font-medium tabular-nums">
+                    Save · {save().completion.totalPercent.toFixed(1)}%
+                  </span>
+                </Show>
+              </div>
+            )}
+          </Show>
         </div>
       </aside>
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header class="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#090e19]/90 px-4 backdrop-blur">
           <div class="flex min-w-0 items-center gap-2">
-            <span class="text-xs font-semibold tracking-wide text-slate-400 uppercase">
+            <span class="text-xs font-semibold tracking-wide text-slate-300 uppercase">
               {activeNavLabel()}
             </span>
             <span class="text-slate-700">/</span>
@@ -125,14 +156,62 @@ export function AppShell(props: { children?: JSX.Element }) {
           </div>
 
           <div class="flex items-center gap-2">
-            <span class="hidden rounded border border-slate-800 bg-slate-900/80 px-2 py-1 font-mono text-[11px] text-slate-400 tabular-nums sm:inline-block">
-              {catalog.items.length} Items · {catalog.skills.length} Skills · {catalog.locations.length} Hexes
-            </span>
+            <Show when={session.activeSave() !== null}>
+              <button
+                type="button"
+                data-testid="clear-active-save-btn"
+                onClick={() => session.clearActiveSave()}
+                class="rounded-md border border-slate-700/80 bg-slate-900/80 px-2.5 py-1 text-xs text-slate-300 transition hover:border-slate-600 hover:text-slate-100"
+              >
+                Codex Mode
+              </button>
+            </Show>
+            <button
+              type="button"
+              data-testid="open-import-dialog"
+              onClick={() => session.setImportDialogOpen(true)}
+              class="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-400/12 px-2.5 py-1 text-xs font-medium text-amber-200 transition hover:bg-amber-400/22"
+            >
+              <Icon name="upload" class="h-3.5 w-3.5" />
+              <span>
+                {session.activeSave() ? `Snapshots (${session.snapshots().length})` : 'Import Save'}
+              </span>
+            </button>
           </div>
         </header>
 
+        <Show when={showVersionMismatch()}>
+          <div
+            data-testid="version-mismatch-banner"
+            role="status"
+            class="flex items-center justify-between gap-3 border-b border-amber-400/35 bg-amber-400/12 px-4 py-2 text-xs text-amber-100"
+          >
+            <div class="flex items-center gap-2">
+              <Icon name="warning" class="h-4 w-4 shrink-0 text-amber-300" />
+              <span>
+                Loaded Standard save from game version{' '}
+                <strong class="font-mono font-semibold">{session.activeSave()?.version}</strong> against
+                bundled Catalog{' '}
+                <strong class="font-mono font-semibold">v{catalog.version}</strong>. Values are shown on a
+                best-effort basis.
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="dismiss-version-banner"
+              aria-label="Dismiss version warning"
+              onClick={() => session.dismissVersionMismatch()}
+              class="rounded p-1 text-amber-200 hover:bg-amber-400/20"
+            >
+              <Icon name="close" class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </Show>
+
         <main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-5">{props.children}</main>
       </div>
+
+      <SaveImportDialog />
     </div>
   );
 }
