@@ -411,9 +411,16 @@ export function LocationsView() {
 	const [searchParams, setSearchParams] = useSearchParams();
 
 	const [region, setRegion] = createSignal<LocationRegionFilter>("all");
-	const [dungeonsOnly, setDungeonsOnly] = createSignal(false);
+	const [dungeonsOnly, setDungeonsOnly] = createSignal(searchParams.dungeons === "1");
 	const [statusFilter, setStatusFilter] = createSignal<LocationStatusFilter>("all");
 	const [search, setSearch] = createSignal("");
+
+	createEffect(
+		() => searchParams.dungeons,
+		(d) => {
+			if (d === "1") setDungeonsOnly(true);
+		},
+	);
 
 	const highlightedLocId = createMemo(() => {
 		const raw = Number(searchParams.loc);

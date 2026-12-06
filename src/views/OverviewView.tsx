@@ -1,9 +1,8 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { getCatalog } from "../domain/catalog";
+import { Icon } from "../components/Icons";
+import { DEFAULT_WORLD_ID } from "../domain/ids";
 import { computeSnapshotDiff } from "../domain/session";
 import { useSession } from "../state/sessionContext";
-import { Icon } from "../components/Icons";
-import { CustomTooltip } from "../components/CustomTooltip";
 
 function formatSigned(val: number, decimals = 0): string {
 	const rounded = decimals > 0 ? Number(val.toFixed(decimals)) : Math.round(val);
@@ -14,8 +13,8 @@ function formatSigned(val: number, decimals = 0): string {
 }
 
 export function OverviewView() {
-	const catalog = getCatalog();
 	const session = useSession();
+	const catalog = session.catalog;
 	const dungeonCount = catalog.locations.filter((l) => l.isDungeon).length;
 	const [selectedBaselineId, setSelectedBaselineId] = createSignal<string>("");
 
@@ -45,8 +44,8 @@ export function OverviewView() {
 
 	const alteredWorldLabel = createMemo(() => {
 		const save = session.activeSave();
-		if (!save || save.activeWorldId === 60000) return "Standard World";
-		const found = catalog.alteredWorlds.find((w) => w.id === save.activeWorldId);
+		if (!save || save.activeWorldId === DEFAULT_WORLD_ID) return "Standard World";
+		const found = catalog.worldById.get(save.activeWorldId);
 		return found ? found.key : `World ${save.activeWorldId}`;
 	});
 
@@ -444,14 +443,9 @@ export function OverviewView() {
 									</div>
 									<Show when={skillState()}>
 										{(st) => (
-											<CustomTooltip
-												triggerClass="mt-2 flex w-full items-center gap-2"
-												content={
-													<>
-														{st().skillPoints}/{st().maxSkillPoints} SP
-														({spRatio().toFixed(2)}%)
-													</>
-												}
+											<div
+												title={`${st().skillPoints}/${st().maxSkillPoints} SP (${spRatio().toFixed(2)}%)`}
+												class="mt-2 flex w-full items-center gap-2"
 											>
 												<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
 													<div
@@ -467,7 +461,7 @@ export function OverviewView() {
 													<span class="flex-1">{st().skillPoints} </span>
 													<span>SP</span>
 												</div>
-											</CustomTooltip>
+											</div>
 										)}
 									</Show>
 								</a>

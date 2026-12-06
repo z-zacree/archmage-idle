@@ -1,12 +1,17 @@
 import { Tabs } from "@kobalte/core/tabs";
-import { createMemo, createSignal, For, Show } from "solid-js";
-import { getCatalog } from "../../domain/catalog";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { evaluateSigilryData, SIGILRY_SUBSTRATES } from "../../domain/skills";
 import type { SigilryOutcomeTier, SigilrySubstrate } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
+import { formatChancePct, formatDuration } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-import { formatChancePct, formatDuration } from "./stationFormat";
+
+const SUBSTRATE_IDS = new Set<string>(SIGILRY_SUBSTRATES.map((s) => s.id));
+
+function isSigilrySubstrate(value: string): value is SigilrySubstrate {
+	return SUBSTRATE_IDS.has(value);
+}
 
 const OUTCOME_TIER_STYLE: Record<SigilryOutcomeTier, { label: string; cls: string }> = {
 	cracked: { label: "Cracked", cls: "border-slate-700 bg-slate-800/80 text-slate-300" },
@@ -20,32 +25,42 @@ export function SigilryStation(props: {
 	hideLocked: boolean;
 	highlightedActionId: number | null;
 }) {
-	const catalog = getCatalog();
 	const session = useSession();
+	const catalog = session.catalog;
 	const [substrate, setSubstrate] = createSignal<SigilrySubstrate>("paper");
 
 	const data = createMemo(() => session.evaluate(evaluateSigilryData));
 
-	const ownedQty = (itemId: number): number | null => {
-		const save = session.activeSave();
-		return save ? (save.inventory.get(itemId) ?? 0) : null;
-	};
+	createEffect(
+		() => props.highlightedActionId,
+		(highlighted) => {
+			if (highlighted == null) return;
+			const targetSub = catalog.actionById.get(highlighted)?.sigilryConfig?.substrate;
+			if (targetSub && isSigilrySubstrate(targetSub)) {
+				setSubstrate(targetSub);
+			}
+		},
+	);
 
-	const visibleShapes = createMemo(() => {
-		const sub = substrate();
+	const ownedQty = (itemId: number) => session.ownedQty(itemId);
+
+	const visibleShapesFor = (sub: SigilrySubstrate) => {
 		const shapes = data().shapes;
 		if (!props.hideLocked) return shapes;
 		return shapes.filter((g) => g.actionsBySubstrate[sub].stats.unlocked);
-	});
+	};
 
 	return (
 		<div data-testid="sigilry-station" class="space-y-4">
-			<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-3.5">
-				<Tabs
-					value={substrate()}
-					onChange={(v) => setSubstrate(v as SigilrySubstrate)}
-					aria-label="Sigilry Substrate"
-				>
+			<Tabs
+				value={substrate()}
+				onChange={(v) => {
+					if (isSigilrySubstrate(v)) setSubstrate(v);
+				}}
+				aria-label="Sigilry Substrate"
+				class="space-y-4"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5">
 					<Tabs.List class="flex flex-wrap gap-1.5">
 						<For each={SIGILRY_SUBSTRATES}>
 							{(sub) => (
@@ -53,35 +68,39 @@ export function SigilryStation(props: {
 									value={sub.id}
 									data-testid={`sigilry-substrate-${sub.id}`}
 									class={[
-										"cursor-pointer rounded-md border px-3 py-1 text-xs font-medium transition",
+										"cursor-pointer rounded-md border px-3 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
 										substrate() === sub.id
 											? "border-amber-400/50 bg-amber-400/15 text-amber-200"
 											: "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-slate-100",
-									].join(" ")}
+									]}
 								>
 									{sub.label}
 								</Tabs.Trigger>
 							)}
 						</For>
 					</Tabs.List>
-				</Tabs>
 
-				<div class="flex flex-wrap items-center gap-2">
-					<StatBreakdownPopover
-						breakdown={data().globalHarmonization}
-						shortLabel="Global Harm."
-						displayValue={`+${Math.round(data().globalHarmonization.effectiveValue)}`}
-						isCodexMode={data().isCodexMode}
-						tone="purple"
-						testId="sigilry-global-harm"
-					/>
+					<div class="flex flex-wrap items-center gap-2">
+						<StatBreakdownPopover
+							breakdown={data().globalHarmonization}
+							shortLabel="Global Harm."
+							displayValue={`+${Math.round(data().globalHarmonization.effectiveValue)}`}
+							isCodexMode={data().isCodexMode}
+							tone="purple"
+							testId="sigilry-global-harm"
+						/>
+					</div>
 				</div>
-			</div>
 
-			<div class="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
-				<For each={visibleShapes()}>
-					{(shapeGroup) => {
-						const scribingAction = () => shapeGroup.actionsBySubstrate[substrate()];
+				<For each={SIGILRY_SUBSTRATES}>
+					{(sub) => (
+						<Tabs.Content
+							value={sub.id}
+							class="grid grid-cols-1 gap-3.5 xl:grid-cols-2"
+						>
+							<For each={visibleShapesFor(sub.id)}>
+								{(shapeGroup) => {
+									const scribingAction = () => shapeGroup.actionsBySubstrate[sub.id];
 						const isLocked = () => !scribingAction().stats.unlocked;
 						const highlighted = () =>
 							props.highlightedActionId === scribingAction().action.id;
@@ -314,9 +333,12 @@ export function SigilryStation(props: {
 								</div>
 							</article>
 						);
-					}}
+								}}
+							</For>
+						</Tabs.Content>
+					)}
 				</For>
-			</div>
+			</Tabs>
 		</div>
 	);
 }

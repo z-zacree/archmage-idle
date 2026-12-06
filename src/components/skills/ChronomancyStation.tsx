@@ -1,24 +1,20 @@
 import { createMemo, For, Show } from "solid-js";
-import { getCatalog } from "../../domain/catalog";
+import { ITEM_IDS } from "../../domain/ids";
 import { evaluateChronomancyData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
+import { formatChancePct, formatDuration, formatSignedPct } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-import { formatChancePct, formatDuration, formatSignedPct } from "./stationFormat";
 
 export function ChronomancyStation(props: {
 	hideLocked: boolean;
 	highlightedActionId: number | null;
 }) {
-	const catalog = getCatalog();
 	const session = useSession();
+	const catalog = session.catalog;
 
 	const data = createMemo(() => session.evaluate(evaluateChronomancyData));
-
-	const ownedQty = (itemId: number): number | null => {
-		const save = session.activeSave();
-		return save ? (save.inventory.get(itemId) ?? 0) : null;
-	};
+	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	const visibleWarps = createMemo(() => {
 		const list = data().warpActions;
@@ -250,7 +246,7 @@ export function ChronomancyStation(props: {
 							const highlighted = () =>
 								props.highlightedActionId === stab.action.id;
 							const crystalItem = () => catalog.itemById.get(881);
-							const crystalQty = () => ownedQty(881);
+							const crystalQty = () => ownedQty(ITEM_IDS.TIME_CRYSTAL);
 							return (
 								<article
 									id={`action-card-${stab.action.id}`}

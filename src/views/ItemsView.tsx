@@ -1,6 +1,7 @@
+import { Tabs } from "@kobalte/core/tabs";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon, type IconName } from "../components/Icons";
-import { getCatalog } from "../domain/catalog";
+import { SearchInput } from "../components/ui/SearchInput";
 import {
 	countItemsByCategoryTab,
 	filterAndSortItems,
@@ -14,62 +15,12 @@ import {
 } from "../domain/itemsDirectory";
 import type { ItemDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
+import { capitalize } from "../ui/format";
+import { getRarityTheme } from "../ui/themes";
 
-interface RarityTheme {
-	label: string;
-	badgeClass: string;
-	cardBorderClass: string;
-	accentDotClass: string;
-}
-
-const RARITY_THEMES: Record<string, RarityTheme> = {
-	common: {
-		label: "Common",
-		badgeClass: "border-slate-700/80 bg-slate-800/70 text-slate-300",
-		cardBorderClass: "border-slate-800/90 hover:border-slate-600/80",
-		accentDotClass: "bg-slate-400",
-	},
-	uncommon: {
-		label: "Uncommon",
-		badgeClass: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
-		cardBorderClass: "border-emerald-500/20 hover:border-emerald-400/50",
-		accentDotClass: "bg-emerald-400",
-	},
-	rare: {
-		label: "Rare",
-		badgeClass: "border-sky-500/35 bg-sky-500/10 text-sky-300",
-		cardBorderClass: "border-sky-500/20 hover:border-sky-400/50",
-		accentDotClass: "bg-sky-400",
-	},
-	epic: {
-		label: "Epic",
-		badgeClass: "border-purple-500/35 bg-purple-500/10 text-purple-300",
-		cardBorderClass: "border-purple-500/25 hover:border-purple-400/55",
-		accentDotClass: "bg-purple-400",
-	},
-	legendary: {
-		label: "Legendary",
-		badgeClass: "border-amber-400/40 bg-amber-400/12 text-amber-200",
-		cardBorderClass: "border-amber-400/25 hover:border-amber-400/60",
-		accentDotClass: "bg-amber-400",
-	},
-	mythic: {
-		label: "Mythic",
-		badgeClass: "border-rose-400/45 bg-rose-500/12 text-rose-200",
-		cardBorderClass: "border-rose-500/30 hover:border-rose-400/60",
-		accentDotClass: "bg-rose-400",
-	},
-};
-
-function getRarityTheme(rarity: string): RarityTheme {
-	return (
-		RARITY_THEMES[rarity.toLowerCase()] ?? {
-			label: rarity,
-			badgeClass: "border-slate-700 bg-slate-800 text-slate-300",
-			cardBorderClass: "border-slate-800 hover:border-slate-600",
-			accentDotClass: "bg-slate-400",
-		}
-	);
+const CATEGORY_TAB_IDS = new Set<string>(ITEM_CATEGORY_TABS.map((t) => t.id));
+function isCategoryTab(v: string): v is ItemCategoryTab {
+	return CATEGORY_TAB_IDS.has(v);
 }
 
 function getCategoryIcon(category: string): IconName {
@@ -101,8 +52,8 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 			href={`/items/${props.item.id}`}
 			data-testid={`item-entry-${props.item.id}`}
 			class={[
-				"group rounded-xl border bg-[#0d1422]/90 transition hover:bg-[#121b2e]",
-				rarity().cardBorderClass,
+				"group rounded-xl border bg-obsidian-900/90 transition hover:bg-obsidian-800",
+				rarity().border,
 				props.layout === "grid"
 					? "flex flex-col justify-between p-3.5"
 					: "flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 sm:flex-nowrap",
@@ -127,10 +78,10 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 						<span
 							class={[
 								"shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase",
-								rarity().badgeClass,
+								rarity().badge,
 							]}
 						>
-							{rarity().label}
+							{capitalize(props.item.rarity)}
 						</span>
 					</Show>
 				</div>
@@ -149,10 +100,10 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 						<span
 							class={[
 								"rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase",
-								rarity().badgeClass,
+								rarity().badge,
 							]}
 						>
-							{rarity().label}
+							{capitalize(props.item.rarity)}
 						</span>
 					</Show>
 					<Show when={props.item.isLegacy}>
@@ -224,8 +175,8 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 const ITEMS_PAGE_SIZE = 48;
 
 export function ItemsView() {
-	const catalog = getCatalog();
 	const session = useSession();
+	const catalog = session.catalog;
 
 	const [layout, setLayout] = createSignal<"grid" | "list">("grid");
 	const [category, setCategory] = createSignal<ItemCategoryTab>("all");
@@ -258,7 +209,7 @@ export function ItemsView() {
 	};
 
 	createEffect(
-		() => `${category()}|${search()}|${statusFilter()}|${sortMode()}`,
+		() => [category(), search(), statusFilter(), sortMode()] as const,
 		() => {
 			setVisibleCount(ITEMS_PAGE_SIZE);
 		},
@@ -348,20 +299,14 @@ export function ItemsView() {
 
 				{/* Search + Status Filter + Sort Controls */}
 				<div class="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-					<div class="relative sm:col-span-6">
-						<span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">
-							<Icon name="search" class="h-4 w-4" />
-						</span>
-						<input
-							type="search"
-							data-testid="items-search-input"
-							aria-label="Search items by name or description"
-							placeholder="Search 405 items by name or description..."
-							value={search()}
-							onInput={(e) => setSearch(e.currentTarget.value)}
-							class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 py-1.5 pr-3 pl-9 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
-						/>
-					</div>
+					<SearchInput
+						value={search()}
+						onInput={setSearch}
+						placeholder={`Search ${catalog.items.length} items by name or description...`}
+						ariaLabel="Search items by name or description"
+						testId="items-search-input"
+						class="sm:col-span-6"
+					/>
 
 					<div class="sm:col-span-3">
 						<select
@@ -398,43 +343,45 @@ export function ItemsView() {
 					</div>
 				</div>
 
-				{/* 11 Category Tabs */}
-				<div
-					role="tablist"
+				{/* 11 Category Tabs (Kobalte Tabs for keyboard navigation) */}
+				<Tabs
+					value={category()}
+					onChange={(v) => {
+						if (isCategoryTab(v)) setCategory(v);
+					}}
 					aria-label="Item Categories"
-					class="mt-3.5 flex flex-wrap gap-1.5 border-t border-slate-800/80 pt-3"
+					class="mt-3.5 border-t border-slate-800/80 pt-3"
 				>
-					<For each={ITEM_CATEGORY_TABS}>
-						{(tab) => {
-							const active = () => category() === tab.id;
-							return (
-								<button
-									type="button"
-									role="tab"
-									aria-selected={active() ? "true" : "false"}
-									data-testid={`items-cat-${tab.id}`}
-									onClick={() => setCategory(tab.id)}
-									class={[
-										"inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition",
-										active()
-											? "border-amber-400/40 bg-amber-400/15 text-amber-200"
-											: "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-slate-100",
-									]}
-								>
-									<span>{tab.label}</span>
-									<span
+					<Tabs.List class="flex flex-wrap gap-1.5">
+						<For each={ITEM_CATEGORY_TABS}>
+							{(tab) => {
+								const active = () => category() === tab.id;
+								return (
+									<Tabs.Trigger
+										value={tab.id}
+										data-testid={`items-cat-${tab.id}`}
 										class={[
-											"font-mono text-[10px] tabular-nums",
-											active() ? "text-amber-300" : "text-slate-500",
+											"inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
+											active()
+												? "border-amber-400/40 bg-amber-400/15 text-amber-200"
+												: "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-slate-100",
 										]}
 									>
-										{categoryCounts[tab.id]}
-									</span>
-								</button>
-							);
-						}}
-					</For>
-				</div>
+										<span>{tab.label}</span>
+										<span
+											class={[
+												"font-mono text-[10px] tabular-nums",
+												active() ? "text-amber-300" : "text-slate-500",
+											]}
+										>
+											{categoryCounts[tab.id]}
+										</span>
+									</Tabs.Trigger>
+								);
+							}}
+						</For>
+					</Tabs.List>
+				</Tabs>
 
 				{/* Result Counter + Reset Filters */}
 				<div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">

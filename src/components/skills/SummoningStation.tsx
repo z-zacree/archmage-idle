@@ -1,14 +1,13 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { getCatalog } from "../../domain/catalog";
 import { evaluateSummoningData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
+import { formatDuration, formatGold } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-import { formatDuration, formatGold } from "./stationFormat";
 
 export function SummoningStation(props: { hideLocked: boolean }) {
-	const catalog = getCatalog();
 	const session = useSession();
+	const catalog = session.catalog;
 	const [collapsedSlots, setCollapsedSlots] = createSignal<Set<number>>(new Set());
 
 	const data = createMemo(() => session.evaluate(evaluateSummoningData));
@@ -22,10 +21,7 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 		});
 	};
 
-	const ownedQty = (itemId: number): number | null => {
-		const save = session.activeSave();
-		return save ? (save.inventory.get(itemId) ?? 0) : null;
-	};
+	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	const visibleSlots = createMemo(() => {
 		const slots = data().slots;

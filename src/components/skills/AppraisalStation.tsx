@@ -1,20 +1,19 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { getCatalog } from "../../domain/catalog";
-import type { AppraisalStudyActionView } from "../../domain/types";
 import { evaluateAppraisalData } from "../../domain/skills";
+import type { AppraisalStudyActionView } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import { Icon } from "../Icons";
-import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import {
 	compressionBadge,
 	formatDuration,
 	formatInt,
 	formatSignedPct,
-	getOwnedQty,
-} from "./stationFormat";
-
-const IDENTIFY_ACTION_ID = 1101;
+} from "../../ui/format";
+import { Icon } from "../Icons";
+import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { EmptyState } from "../ui/EmptyState";
+import { ItemChip } from "../ui/ItemChip";
+import { SearchInput } from "../ui/SearchInput";
 
 export interface AppraisalStationProps {
 	hideLocked: boolean;
@@ -22,11 +21,11 @@ export interface AppraisalStationProps {
 }
 
 export function AppraisalStation(props: AppraisalStationProps) {
-	const catalog = getCatalog();
 	const session = useSession();
+	const catalog = session.catalog;
 	const data = createMemo(() => session.evaluate(evaluateAppraisalData));
 	const [subView, setSubView] = createSignal<"study" | "identify">(
-		props.highlightedActionId === IDENTIFY_ACTION_ID ? "identify" : "study",
+		props.highlightedActionId === data().identifyAction.id ? "identify" : "study",
 	);
 	const [expandedStudyIds, setExpandedStudyIds] = createSignal<Set<number>>(new Set());
 	const [hasInitializedExpand, setHasInitializedExpand] = createSignal(false);
@@ -35,7 +34,7 @@ export function AppraisalStation(props: AppraisalStationProps) {
 	createEffect(
 		() => props.highlightedActionId,
 		(highlighted) => {
-			if (highlighted === IDENTIFY_ACTION_ID) {
+			if (highlighted === data().identifyAction.id) {
 				setSubView("identify");
 			} else if (highlighted != null) {
 				setSubView("study");
@@ -90,7 +89,7 @@ export function AppraisalStation(props: AppraisalStationProps) {
 		});
 	};
 
-	const ownedQty = (itemId: number): number | null => getOwnedQty(session.activeSave(), itemId);
+	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	return (
 		<div class="space-y-4" data-testid="appraisal-station">
@@ -215,35 +214,24 @@ export function AppraisalStation(props: AppraisalStationProps) {
 							</div>
 						</div>
 
-						<div class="relative mt-3">
-							<span
-								aria-hidden="true"
-								class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500"
-							>
-								<Icon name="search" class="h-4 w-4" />
-							</span>
-							<input
-								type="search"
-								aria-label="Search Mysterious Artifacts, Locations, Curios, or Unique Artifacts"
-								data-testid="appraisal-artifact-search"
-								placeholder="Search by Location, Mysterious Artifact, Curio, or Unique Artifact..."
-								value={artifactSearch()}
-								onInput={(e) => setArtifactSearch(e.currentTarget.value)}
-								class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 py-1.5 pr-3 pl-9 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none"
-							/>
-						</div>
+						<SearchInput
+							value={artifactSearch()}
+							onInput={setArtifactSearch}
+							placeholder="Search by Location, Mysterious Artifact, Curio, or Unique Artifact..."
+							ariaLabel="Search Mysterious Artifacts, Locations, Curios, or Unique Artifacts"
+							testId="appraisal-artifact-search"
+							class="mt-3"
+						/>
 					</section>
 
 					{/* Mysterious Artifacts Grid */}
 					<Show
 						when={visibleArtifacts().length > 0}
 						fallback={
-							<div
-								data-testid="appraisal-identify-empty"
-								class="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-400"
-							>
-								No Mysterious Artifacts match your current search or filter.
-							</div>
+							<EmptyState
+								testId="appraisal-identify-empty"
+								message="No Mysterious Artifacts match your current search or filter."
+							/>
 						}
 					>
 						<div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -381,20 +369,19 @@ interface StudyActionCardProps {
 }
 
 function StudyActionCard(props: StudyActionCardProps) {
-	const catalog = getCatalog();
-
 	return (
 		<article
+			id={`action-card-${props.entry.action.id}`}
 			data-testid={`appraisal-study-${props.entry.action.id}`}
 			data-locked={props.entry.stats.unlocked ? "false" : "true"}
 			class={[
-				"rounded-xl border bg-[#0d1424]/95 p-4 transition",
+				"rounded-xl border bg-obsidian-900/95 p-4 transition",
 				props.highlighted
 					? "border-amber-400/80 ring-2 ring-amber-400/25"
 					: props.entry.stats.unlocked
 						? "border-slate-800/90"
 						: "border-slate-800/60 opacity-65",
-			].join(" ")}
+			]}
 		>
 			<div class="flex items-start justify-between gap-2">
 				<div>
@@ -475,24 +462,12 @@ function StudyActionCard(props: StudyActionCardProps) {
 				<Show when={props.expanded}>
 					<div class="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pr-1">
 						<For each={props.entry.candidateItemIds}>
-							{(itemId) => {
-								const item = () => catalog.itemById.get(itemId);
-								const qty = () => props.ownedQty(itemId);
-								return (
-									<a
-										href={`/items/${itemId}`}
-										data-testid={`study-item-${props.entry.action.id}-${itemId}`}
-										class="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
-									>
-										<span>{item()?.name ?? `Item #${itemId}`}</span>
-										<Show when={qty() !== null}>
-											<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-slate-400 tabular-nums">
-												{qty()}
-											</span>
-										</Show>
-									</a>
-								);
-							}}
+							{(itemId) => (
+								<ItemChip
+									itemId={itemId}
+									testId={`study-item-${props.entry.action.id}-${itemId}`}
+								/>
+							)}
 						</For>
 					</div>
 				</Show>

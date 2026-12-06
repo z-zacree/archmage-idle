@@ -1,11 +1,8 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { getCatalog } from "../../domain/catalog";
-import type { MercantileFundingActionView } from "../../domain/types";
 import { evaluateMercantileData } from "../../domain/skills";
+import type { MercantileFundingActionView } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import { Icon } from "../Icons";
-import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import {
 	compressionBadge,
 	formatChancePct,
@@ -13,8 +10,11 @@ import {
 	formatGold,
 	formatInt,
 	formatMultiplier,
-	getOwnedQty,
-} from "./stationFormat";
+} from "../../ui/format";
+import { Icon } from "../Icons";
+import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { EmptyState } from "../ui/EmptyState";
+import { ItemChip } from "../ui/ItemChip";
 
 export interface MercantileStationProps {
 	hideLocked: boolean;
@@ -52,7 +52,7 @@ export function MercantileStation(props: MercantileStationProps) {
 			.filter((r) => r.nodes.length > 0);
 	});
 
-	const ownedQty = (itemId: number): number | null => getOwnedQty(session.activeSave(), itemId);
+	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	return (
 		<div class="space-y-4" data-testid="mercantile-station">
@@ -120,14 +120,10 @@ export function MercantileStation(props: MercantileStationProps) {
 					<Show
 						when={visibleFunding().length > 0}
 						fallback={
-							<div
-								data-testid="mercantile-funding-empty"
-								class="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-400"
-							>
-								No Funding Actions match the current filter. Turn off &ldquo;Hide
-								Locked&rdquo; to inspect all {data().fundingActions.length} Funding
-								Actions.
-							</div>
+							<EmptyState
+								testId="mercantile-funding-empty"
+								message={`No Funding Actions match the current filter. Turn off "Hide Locked" to inspect all ${data().fundingActions.length} Funding Actions.`}
+							/>
 						}
 					>
 						<div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -150,13 +146,10 @@ export function MercantileStation(props: MercantileStationProps) {
 					<Show
 						when={treeRows().length > 0}
 						fallback={
-							<div
-								data-testid="mercantile-tree-empty"
-								class="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-400"
-							>
-								No Mercantile Skill Tree nodes are unlocked yet. Turn off &ldquo;Hide
-								Locked&rdquo; to preview all {data().treeNodes.length} nodes.
-							</div>
+							<EmptyState
+								testId="mercantile-tree-empty"
+								message={`No Mercantile Skill Tree nodes are unlocked yet. Turn off "Hide Locked" to preview all ${data().treeNodes.length} nodes.`}
+							/>
 						}
 					>
 						<For each={treeRows()}>
@@ -283,20 +276,19 @@ interface FundingActionCardProps {
 }
 
 function FundingActionCard(props: FundingActionCardProps) {
-	const catalog = getCatalog();
-
 	return (
 		<article
+			id={`action-card-${props.entry.action.id}`}
 			data-testid={`mercantile-funding-${props.entry.action.id}`}
 			data-locked={props.entry.stats.unlocked ? "false" : "true"}
 			class={[
-				"rounded-xl border bg-[#0d1424]/95 p-4 transition",
+				"rounded-xl border bg-obsidian-900/95 p-4 transition",
 				props.highlighted
 					? "border-amber-400/80 ring-2 ring-amber-400/25"
 					: props.entry.stats.unlocked
 						? "border-slate-800/90"
 						: "border-slate-800/60 opacity-65",
-			].join(" ")}
+			]}
 		>
 			<div class="flex items-start justify-between gap-2">
 				<div>
@@ -389,26 +381,9 @@ function FundingActionCard(props: FundingActionCardProps) {
 									</div>
 									<div class="mt-1 flex flex-wrap gap-1">
 										<For each={band.items}>
-											{(ref) => {
-												const item = () => catalog.itemById.get(ref.itemId);
-												const qty = () => props.ownedQty(ref.itemId);
-												return (
-													<a
-														href={`/items/${ref.itemId}`}
-														class="inline-flex items-center gap-1 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-200 hover:text-amber-200 hover:underline"
-													>
-														<span>
-															{ref.amount}×{" "}
-															{item()?.name ?? `Item #${ref.itemId}`}
-														</span>
-														<Show when={qty() !== null}>
-															<span class="font-mono text-slate-500 tabular-nums">
-																({qty()})
-															</span>
-														</Show>
-													</a>
-												);
-											}}
+											{(ref) => (
+												<ItemChip itemId={ref.itemId} amount={ref.amount} />
+											)}
 										</For>
 									</div>
 								</div>
@@ -426,34 +401,18 @@ function FundingActionCard(props: FundingActionCardProps) {
 					</div>
 					<div class="flex flex-wrap gap-1.5">
 						<For each={props.entry.commoditySwaps}>
-							{(sw) => {
-								const item = () => catalog.itemById.get(sw.itemId);
-								return (
-									<a
-										href={`/items/${sw.itemId}`}
-										data-testid={`funding-swap-${props.entry.action.id}-${sw.itemId}`}
-										class={[
-											"inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition hover:border-amber-400/60",
-											sw.unlocked
-												? "border-sky-500/30 bg-sky-500/10 text-sky-200"
-												: "border-slate-800 bg-slate-950/60 text-slate-500",
-										].join(" ")}
-									>
-										<span>
-											{sw.effectiveAmount}×{" "}
-											<Show when={sw.effectiveAmount !== sw.baseAmount}>
-												<span class="text-slate-500 line-through">
-													{sw.baseAmount}
-												</span>{" "}
-											</Show>
-											{item()?.name ?? `Item #${sw.itemId}`}
-										</span>
-										<span class="font-mono text-[10px] opacity-80 tabular-nums">
-											T{sw.minTier} · {formatChancePct(sw.chance)}
-										</span>
-									</a>
-								);
-							}}
+							{(sw) => (
+								<ItemChip
+									itemId={sw.itemId}
+									amount={sw.effectiveAmount}
+									baseAmount={sw.baseAmount}
+									tag={`T${sw.minTier} · ${formatChancePct(sw.chance)}`}
+									variant="sky"
+									dimmed={!sw.unlocked}
+									showOwned={false}
+									testId={`funding-swap-${props.entry.action.id}-${sw.itemId}`}
+								/>
+							)}
 						</For>
 					</div>
 				</div>

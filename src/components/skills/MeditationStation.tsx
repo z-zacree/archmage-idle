@@ -1,15 +1,15 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { getCatalog } from "../../domain/catalog";
+import { ITEM_IDS } from "../../domain/ids";
 import { evaluateMeditationData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
+import { compressionBadge, formatChancePct, formatDuration, formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-import { formatChancePct, formatDuration } from "./stationFormat";
 
 function ItemLinkPill(props: { itemId: number; amount?: number; ownedQty: number | null }) {
-	const catalog = getCatalog();
-	const item = () => catalog.itemById.get(props.itemId);
+	const session = useSession();
+	const item = () => session.catalog.itemById.get(props.itemId);
 	return (
 		<a
 			href={`/items/${props.itemId}`}
@@ -46,29 +46,27 @@ export function MeditationStation(props: {
 		return list.filter((c) => c.stats.unlocked);
 	});
 
-	const ownedQty = (itemId: number): number | null => {
-		const save = session.activeSave();
-		return save ? (save.inventory.get(itemId) ?? 0) : null;
-	};
+	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	return (
 		<div data-testid="meditation-station" class="space-y-4">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<Tabs
-					value={subView()}
-					onChange={(v) => setSubView(v as "actions" | "upgrades")}
-					aria-label="Meditation Views"
-				>
+			<Tabs
+				value={subView()}
+				onChange={(v) => setSubView(v === "upgrades" ? "upgrades" : "actions")}
+				aria-label="Meditation Views"
+				class="space-y-4"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<Tabs.List class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/80 p-1">
 						<Tabs.Trigger
 							value="actions"
 							data-testid="meditation-tab-actions"
 							class={[
-								"cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition",
+								"cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
 								subView() === "actions"
 									? "bg-amber-400/15 text-amber-200"
 									: "text-slate-400 hover:text-slate-200",
-							].join(" ")}
+							]}
 						>
 							Concept Actions ({data().concepts.length})
 						</Tabs.Trigger>
@@ -76,33 +74,35 @@ export function MeditationStation(props: {
 							value="upgrades"
 							data-testid="meditation-tab-upgrades"
 							class={[
-								"cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition",
+								"cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
 								subView() === "upgrades"
 									? "bg-amber-400/15 text-amber-200"
 									: "text-slate-400 hover:text-slate-200",
-							].join(" ")}
+							]}
 						>
 							Concept Upgrades ({data().totalUpgradeRanks}/{data().maxUpgradeRanks})
 						</Tabs.Trigger>
 					</Tabs.List>
-				</Tabs>
 
-				<div class="flex flex-wrap items-center gap-2 text-[11px]">
-					<ItemLinkPill itemId={830} ownedQty={ownedQty(830)} />
-					<ItemLinkPill itemId={831} ownedQty={ownedQty(831)} />
+					<div class="flex flex-wrap items-center gap-2 text-[11px]">
+						<ItemLinkPill
+							itemId={ITEM_IDS.SILVER_STONE}
+							ownedQty={ownedQty(ITEM_IDS.SILVER_STONE)}
+						/>
+						<ItemLinkPill
+							itemId={ITEM_IDS.GOLD_STONE}
+							ownedQty={ownedQty(ITEM_IDS.GOLD_STONE)}
+						/>
+					</div>
 				</div>
-			</div>
 
-			<Show
-				when={subView() === "actions"}
-				fallback={
-					<div data-testid="concept-upgrades-view" class="space-y-4">
-						<For each={data().concepts}>
-							{(concept) => {
-								const upgrades = () =>
-									props.hideLocked
-										? concept.upgrades.filter((u) => u.unlocked)
-										: concept.upgrades;
+				<Tabs.Content value="upgrades" data-testid="concept-upgrades-view" class="space-y-4">
+					<For each={data().concepts}>
+						{(concept) => {
+							const upgrades = () =>
+								props.hideLocked
+									? concept.upgrades.filter((u) => u.unlocked)
+									: concept.upgrades;
 								return (
 									<Show when={upgrades().length > 0}>
 										<section
@@ -206,10 +206,10 @@ export function MeditationStation(props: {
 								);
 							}}
 						</For>
-					</div>
-				}
-			>
-				<div
+				</Tabs.Content>
+
+				<Tabs.Content
+					value="actions"
 					data-testid="meditation-actions-grid"
 					class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
 				>
@@ -278,19 +278,15 @@ export function MeditationStation(props: {
 												)}
 												isCodexMode={data().isCodexMode}
 												tone="sky"
-												badge={
-													concept.stats.compression > 1
-														? `×${concept.stats.compression.toFixed(1)}`
-														: undefined
-												}
+												badge={compressionBadge(concept.stats.compression)}
 												testId={`stat-time-${concept.action.id}`}
 											/>
 											<StatBreakdownPopover
 												breakdown={concept.stats.xp}
 												shortLabel="XP"
-												displayValue={Math.round(
+												displayValue={formatInt(
 													concept.stats.xp.effectiveValue,
-												).toLocaleString()}
+												)}
 												isCodexMode={data().isCodexMode}
 												tone="amber"
 												testId={`stat-xp-${concept.action.id}`}
@@ -318,16 +314,22 @@ export function MeditationStation(props: {
 										</div>
 
 										<div class="flex flex-wrap gap-1.5 border-t border-slate-800/70 pt-2">
-											<ItemLinkPill itemId={830} ownedQty={ownedQty(830)} />
-											<ItemLinkPill itemId={831} ownedQty={ownedQty(831)} />
+											<ItemLinkPill
+												itemId={ITEM_IDS.SILVER_STONE}
+												ownedQty={ownedQty(ITEM_IDS.SILVER_STONE)}
+											/>
+											<ItemLinkPill
+												itemId={ITEM_IDS.GOLD_STONE}
+												ownedQty={ownedQty(ITEM_IDS.GOLD_STONE)}
+											/>
 										</div>
 									</div>
 								</article>
 							);
 						}}
 					</For>
-				</div>
-			</Show>
+				</Tabs.Content>
+			</Tabs>
 		</div>
 	);
 }
