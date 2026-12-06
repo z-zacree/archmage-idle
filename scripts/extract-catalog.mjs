@@ -246,14 +246,18 @@ function build(version, E) {
     skillingBonusDescription: p.skillingBonusDescription, skillingChannel: p.skillingChannel ?? null,
     targetSkillId: p.targetSkillId ?? null,
   }));
+  const CONCEPT_AL_GATES = [1, 15, 35, 55, 75, 100];
   const concepts = E.KA.map((c) => ({
-    id: c.id, name: c.name, description: c.description, actionId: c.actionId ?? null,
-    upgrades: (c.upgrades ?? []).map((u) => ({
+    id: c.id, name: c.name, description: c.description, actionId: c.actionId ?? c.id,
+    upgrades: (c.upgrades ?? []).map((u, idx) => ({
       id: u.id, name: u.name, description: u.description, maxLevel: u.maxLevel ?? 8,
-      requiredActionLevel: u.requiredActionLevel ?? u.unlockActionLevel ?? 1,
+      requiredActionLevel: u.requiredActionLevel ?? u.unlockActionLevel ?? CONCEPT_AL_GATES[idx] ?? 1,
       bonusId: u.bonusId, bonusPerLevel: u.bonusPerLevel ?? u.valuePerLevel ?? u.value ?? null,
       channel: u.channel ?? 'multiplicative', targetSkillId: u.targetSkillId ?? null,
-      stoneItemId: u.stoneItemId ?? null, epiphanyItemId: u.epiphanyItemId ?? null,
+      stoneItemId: u.costType === 'gold' ? 831 : 830,
+      epiphanyItemId: u.epiphanyCostItemId ?? null,
+      baseStoneCost: safe(() => j.conceptUpgrades.getUpgradeCost(u.id), 1),
+      baseEpiphanyCost: u.epiphanyCostItemId ? safe(() => j.conceptUpgrades.getEpiphanyCost(u.id), 1) : 0,
     })),
   }));
   const mercantileTree = Object.values(E.mee).sort((a, b) => a.id - b.id).map((n) => ({

@@ -78,7 +78,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 			"Requires Appraisal",
 		);
 		await expect(page.getByTestId("skill-unlock-requirements")).toContainText("Guild Rank 3+");
-		await expect(page.getByTestId("specialized-station-placeholder")).toBeVisible();
+		await expect(page.getByTestId("chronomancy-station")).toBeVisible();
 		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(10);
 
 		// Clicking an item chip on Research navigates to /items/:id

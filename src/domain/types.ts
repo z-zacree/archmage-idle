@@ -239,6 +239,8 @@ export interface ConceptUpgradeDef {
 	targetSkillId: number | null;
 	stoneItemId: number | null;
 	epiphanyItemId: number | null;
+	baseStoneCost?: number;
+	baseEpiphanyCost?: number;
 }
 
 export interface ConceptDef {
@@ -687,4 +689,166 @@ export interface LocationsFilterOptions {
 	dungeonsOnly: boolean;
 	status: LocationStatusFilter;
 	search: string;
+}
+
+export interface MeditationConceptUpgradeView {
+	id: number;
+	conceptId: number;
+	conceptName: string;
+	name: string;
+	description: string;
+	rank: number;
+	maxLevel: number;
+	requiredActionLevel: number;
+	conceptActionLevel: number;
+	unlocked: boolean;
+	stoneItemId: number;
+	baseStoneCost: number;
+	epiphanyItemId: number | null;
+	baseEpiphanyCost: number;
+}
+
+export interface MeditationConceptGroup {
+	conceptId: number;
+	name: string;
+	description: string;
+	action: ActionDef;
+	stats: ActionStats;
+	silverStoneChance: StatBreakdown;
+	goldStoneChance: StatBreakdown;
+	upgrades: MeditationConceptUpgradeView[];
+}
+
+export interface MeditationData {
+	isCodexMode: boolean;
+	concepts: MeditationConceptGroup[];
+	totalUpgradeRanks: number;
+	maxUpgradeRanks: number;
+}
+
+export interface SpiritView {
+	id: number;
+	slotId: number;
+	name: string;
+	description: string;
+	effectLabel: string;
+	progressionLevel: number;
+	backendActionId: number;
+	bonusId: number;
+	bonusMode: string;
+	unlocked: boolean;
+	permanentlyActive: boolean;
+	slotted: boolean;
+	level: number;
+	progress: number;
+	currentBonusValue: number;
+	maxBonusValue: number;
+	currentBonusLabel: string;
+	maxBonusLabel: string;
+	baseGoldCost: number;
+	effectiveGoldCost: number;
+	effectiveItemCosts: ItemRef[];
+}
+
+export interface SpiritSlotView {
+	id: number;
+	name: string;
+	description: string;
+	color: string;
+	unlockGoldCost: number;
+	unlocked: boolean;
+	selectedSpiritId: number | null;
+	spirits: SpiritView[];
+}
+
+export interface SummoningData {
+	isCodexMode: boolean;
+	anchoringStats: ActionStats;
+	passiveCycleSeconds: number;
+	passiveAnchorXpMultiplier: StatBreakdown;
+	slottedCount: number;
+	activeSoulCostPerCycle: number;
+	goldDiscount: StatBreakdown;
+	itemDiscount: StatBreakdown;
+	unlockedSpiritsCount: number;
+	totalSpiritsCount: number;
+	slots: SpiritSlotView[];
+}
+
+export type SigilryShape = "circle" | "triangle" | "square" | "pentagon" | "hexagon";
+export type SigilrySubstrate = "paper" | "stone" | "bone" | "essence";
+export type SigilryOutcomeTier = "cracked" | "inert" | "utility" | "perfect" | "unique";
+
+export interface SigilryOutcomeView {
+	itemId: number;
+	tier: SigilryOutcomeTier;
+	baseChance: number;
+	effectiveChance: number;
+	amount: number;
+	ownedQty: number | null;
+	discovered: boolean;
+	weightBoosted: boolean;
+}
+
+export interface SigilryRecipeView {
+	action: ActionDef;
+	shape: SigilryShape;
+	substrate: SigilrySubstrate;
+	stats: ActionStats;
+	difficulty: number;
+	harmonization: StatBreakdown;
+	successRate: StatBreakdown;
+	backfireStunMs: number;
+	goldCost: number;
+	outcomes: SigilryOutcomeView[];
+}
+
+export interface SigilryShapeGroup {
+	shape: SigilryShape;
+	label: string;
+	recipes: Record<SigilrySubstrate, SigilryRecipeView>;
+}
+
+export interface SigilryData {
+	isCodexMode: boolean;
+	sigilrySkillLevel: number;
+	globalHarmonization: StatBreakdown;
+	shapes: SigilryShapeGroup[];
+}
+
+export interface ChronomancyEraView {
+	id: number;
+	name: string;
+	level: number;
+	maxLevel: number;
+	isLeastStable: boolean;
+}
+
+export interface ChronomancyWarpView {
+	action: ActionDef;
+	stats: ActionStats;
+	targetLabel: string;
+	warpMultiplier: StatBreakdown | null;
+}
+
+export interface ChronomancyStabilizeView {
+	action: ActionDef;
+	stats: ActionStats;
+	targetEraIds: number[];
+	targetEraLabels: string[];
+	timeCrystalCost: number;
+	stabilityPerCompletion: StatBreakdown;
+}
+
+export interface ChronomancyData {
+	isCodexMode: boolean;
+	eras: ChronomancyEraView[];
+	totalStability: number;
+	maxStability: number;
+	expRatio: number;
+	eraEchoBonus: StatBreakdown;
+	eraCastSpeedBonus: StatBreakdown;
+	potency: StatBreakdown;
+	warpActions: ChronomancyWarpView[];
+	stabilizeActions: ChronomancyStabilizeView[];
 }

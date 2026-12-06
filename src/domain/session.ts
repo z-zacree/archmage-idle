@@ -6,18 +6,28 @@ import {
 	evaluateSkillBonusSummary,
 } from "./bonusEngine";
 import { evaluateLocationStats } from "./locations";
+import {
+	evaluateChronomancyData,
+	evaluateMeditationData,
+	evaluateSigilryData,
+	evaluateSummoningData,
+} from "./specializedSkills";
 import type { DecodedSave } from "./saveTypes";
 import type {
 	ActionStats,
 	ActionStatsOptions,
+	ChronomancyData,
 	CompletionBreakdown,
 	EvaluatedSave,
 	LocationStats,
+	MeditationData,
 	ReconstructedSkillState,
 	SaveSnapshot,
 	SaveSnapshotSummary,
+	SigilryData,
 	SkillBonusSummary,
 	SnapshotDiff,
+	SummoningData,
 } from "./types";
 
 export const AT1_PREFIX = "AT1:";
@@ -599,6 +609,10 @@ export interface CompanionSession {
 	getActionStats(actionId: number, options?: ActionStatsOptions): ActionStats;
 	getSkillBonusSummary(skillId: number): SkillBonusSummary;
 	getLocationStats(locationId: number): LocationStats;
+	getMeditationData(): MeditationData;
+	getSummoningData(): SummoningData;
+	getSigilryData(): SigilryData;
+	getChronomancyData(): ChronomancyData;
 	importSave(rawInput: string, customName?: string): EvaluatedSave;
 	restoreSnapshot(snapshotId: string): EvaluatedSave | null;
 	renameSnapshot(snapshotId: string, name: string): void;
@@ -670,6 +684,11 @@ export function createCompanionSession(
 			evaluateSkillBonusSummary(catalog, activeEvaluated, skillId, activeBonusEngine),
 		getLocationStats: (locationId: number) =>
 			evaluateLocationStats(catalog, activeEvaluated, locationId, activeBonusEngine),
+		getMeditationData: () => evaluateMeditationData(catalog, activeEvaluated, activeBonusEngine),
+		getSummoningData: () => evaluateSummoningData(catalog, activeEvaluated, activeBonusEngine),
+		getSigilryData: () => evaluateSigilryData(catalog, activeEvaluated, activeBonusEngine),
+		getChronomancyData: () =>
+			evaluateChronomancyData(catalog, activeEvaluated, activeBonusEngine),
 
 		importSave(rawInput: string, customName?: string): EvaluatedSave {
 			const trimmed = rawInput.trim();

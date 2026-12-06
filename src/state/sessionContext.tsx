@@ -5,10 +5,14 @@ import { createCompanionSession, SaveDecodeError, type StorageAdapter } from "..
 import type {
 	ActionStats,
 	ActionStatsOptions,
+	ChronomancyData,
 	EvaluatedSave,
 	LocationStats,
+	MeditationData,
 	SaveSnapshot,
+	SigilryData,
 	SkillBonusSummary,
+	SummoningData,
 } from "../domain/types";
 
 export interface SessionContextValue {
@@ -30,6 +34,10 @@ export interface SessionContextValue {
 	getActionStats: (actionId: number, options?: ActionStatsOptions) => ActionStats;
 	getSkillBonusSummary: (skillId: number) => SkillBonusSummary;
 	getLocationStats: (locationId: number) => LocationStats;
+	getMeditationData: () => MeditationData;
+	getSummoningData: () => SummoningData;
+	getSigilryData: () => SigilryData;
+	getChronomancyData: () => ChronomancyData;
 }
 
 const SessionContext = createContext<SessionContextValue>();
@@ -123,6 +131,22 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		getLocationStats: (locationId: number) => {
 			activeSave();
 			return session.getLocationStats(locationId);
+		},
+		getMeditationData: () => {
+			activeSave();
+			return session.getMeditationData();
+		},
+		getSummoningData: () => {
+			activeSave();
+			return session.getSummoningData();
+		},
+		getSigilryData: () => {
+			activeSave();
+			return session.getSigilryData();
+		},
+		getChronomancyData: () => {
+			activeSave();
+			return session.getChronomancyData();
 		},
 	};
 

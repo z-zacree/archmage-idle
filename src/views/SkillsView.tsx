@@ -1,9 +1,21 @@
 import { Switch } from "@kobalte/core/switch";
 import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	Match,
+	Show,
+	Switch as SolidSwitch,
+} from "solid-js";
 import { Icon } from "../components/Icons";
 import { StatBreakdownPopover } from "../components/StatBreakdownPopover";
+import { ChronomancyStation } from "../components/skills/ChronomancyStation";
+import { MeditationStation } from "../components/skills/MeditationStation";
+import { SigilryStation } from "../components/skills/SigilryStation";
+import { SummoningStation } from "../components/skills/SummoningStation";
 import { getCatalog } from "../domain/catalog";
 import type { ActionDef, ActionStats, SkillDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
@@ -24,22 +36,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const SPECIALIZED_SKILL_NOTES: Record<number, { layout: string; detail: string }> = {
-	6: {
-		layout: "Meditation & Concept Upgrades",
-		detail: "8 Concept actions and the 48-upgrade Transcendent Stone matrix are scheduled for the specialized station views.",
-	},
-	8: {
-		layout: "Summoning & 42 Spirits",
-		detail: "Active/Passive Anchoring header and 6 Spirit Slot cards expanding to all 42 Spirits.",
-	},
-	9: {
-		layout: "Chronomancy Timeline",
-		detail: "4-Era Stability panel (0–400), 5 Warp Actions, and 9 Stabilize Actions.",
-	},
-	10: {
-		layout: "Sigilry Scribing Table",
-		detail: "5 Shape cards (Circle → Hexagon) with substrate selector, Harmonization math, and 5-tier outcomes.",
-	},
 	12: {
 		layout: "Scavenging Locations",
 		detail: "Searchable conquered Location list with adjacent-hex XP synergy and Mysterious Artifact search chances.",
@@ -1057,39 +1053,66 @@ export function SkillsView() {
 					</div>
 				</header>
 
-				{/* Card-Grid Skills (Research, Runecraft, Alchemy, Attunement, Academy) */}
+				{/* Specialized Stations (#20) & Card-Grid Skills (#18) */}
 				<Show
 					when={isCardGridSkill()}
 					fallback={
-						<div
-							data-testid="specialized-station-placeholder"
-							class="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 text-xs text-slate-300"
+						<SolidSwitch
+							fallback={
+								<div
+									data-testid="specialized-station-placeholder"
+									class="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 text-xs text-slate-300"
+								>
+									<div class="flex items-center gap-2 text-sm font-semibold text-slate-100">
+										<Icon name="sparkle" class="h-4 w-4 text-amber-300" />
+										<span>
+											{SPECIALIZED_SKILL_NOTES[selectedSkillId()]?.layout ??
+												selectedSkill().name}
+										</span>
+									</div>
+									<p class="mt-1.5 text-slate-400">
+										{SPECIALIZED_SKILL_NOTES[selectedSkillId()]?.detail ??
+											"Dedicated station layout coming in a follow-up ticket."}
+									</p>
+									<div class="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-slate-300 tabular-nums">
+										<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
+											Catalog Actions: {visibleSkillActions().length}
+										</span>
+										<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
+											Milestones Loaded: {bonusSummary().milestones.length}/10
+										</span>
+										<Show when={selectedSkill().actionLevelBonuses.length > 0}>
+											<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
+												AL Bonus Rules:{" "}
+												{selectedSkill().actionLevelBonuses.length}
+											</span>
+										</Show>
+									</div>
+								</div>
+							}
 						>
-							<div class="flex items-center gap-2 text-sm font-semibold text-slate-100">
-								<Icon name="sparkle" class="h-4 w-4 text-amber-300" />
-								<span>
-									{SPECIALIZED_SKILL_NOTES[selectedSkillId()]?.layout ??
-										selectedSkill().name}
-								</span>
-							</div>
-							<p class="mt-1.5 text-slate-400">
-								{SPECIALIZED_SKILL_NOTES[selectedSkillId()]?.detail ??
-									"Dedicated station layout coming in a follow-up ticket."}
-							</p>
-							<div class="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-slate-300 tabular-nums">
-								<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
-									Catalog Actions: {visibleSkillActions().length}
-								</span>
-								<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
-									Milestones Loaded: {bonusSummary().milestones.length}/10
-								</span>
-								<Show when={selectedSkill().actionLevelBonuses.length > 0}>
-									<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
-										AL Bonus Rules: {selectedSkill().actionLevelBonuses.length}
-									</span>
-								</Show>
-							</div>
-						</div>
+							<Match when={selectedSkillId() === 6}>
+								<MeditationStation
+									hideLocked={hideLocked()}
+									highlightedActionId={deepLinkedActionId()}
+								/>
+							</Match>
+							<Match when={selectedSkillId() === 8}>
+								<SummoningStation hideLocked={hideLocked()} />
+							</Match>
+							<Match when={selectedSkillId() === 10}>
+								<SigilryStation
+									hideLocked={hideLocked()}
+									highlightedActionId={deepLinkedActionId()}
+								/>
+							</Match>
+							<Match when={selectedSkillId() === 9}>
+								<ChronomancyStation
+									hideLocked={hideLocked()}
+									highlightedActionId={deepLinkedActionId()}
+								/>
+							</Match>
+						</SolidSwitch>
 					}
 				>
 					<Show when={categories().length > 2}>
