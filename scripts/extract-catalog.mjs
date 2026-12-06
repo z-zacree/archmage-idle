@@ -1,0 +1,437 @@
+#!/usr/bin/env node
+/**
+ * Extracts the Archmage Idle static Catalog from Steam's app.asar into
+ * src/data/catalog-<version>.json.
+ *
+ *   node scripts/extract-catalog.mjs [--asar "<app.asar>"] [--out "<file.json>"]
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ASAR =
+  'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Archmage Idle\\resources\\app.asar';
+
+function parseArgs(argv) {
+  const args = { asar: DEFAULT_ASAR, out: null };
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--asar' && argv[i + 1]) args.asar = argv[++i];
+    else if (argv[i] === '--out' && argv[i + 1]) args.out = argv[++i];
+  }
+  return args;
+}
+
+function readAsar(asarPath) {
+  const fd = fs.openSync(asarPath, 'r');
+  try {
+    const h = Buffer.alloc(16);
+    fs.readSync(fd, h, 0, 16, 0);
+    const base = 8 + h.readUInt32LE(4);
+    const jsonLen = h.readUInt32LE(12);
+    const jb = Buffer.alloc(jsonLen);
+    fs.readSync(fd, jb, 0, jsonLen, 16);
+    const header = JSON.parse(jb.toString('utf8'));
+    const read = (e) => {
+      const b = Buffer.alloc(e.size);
+      fs.readSync(fd, b, 0, e.size, base + Number(e.offset));
+      return b.toString('utf8');
+    };
+    const pkg = JSON.parse(read(header.files['package.json']));
+    const assets = header.files.dist.files.assets.files;
+    const name = Object.keys(assets).find((k) => /^GameRoot-.*\.js$/.test(k));
+    if (!name) throw new Error('GameRoot-*.js not found in app.asar');
+    return { version: pkg.version, code: read(assets[name]) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Evaluate the engine part of the game bundle in a sandbox and return its registries. */
+function loadEngine(code) {
+  const cut = code.indexOf('function vL(){var n=["2017555QSwMke"');
+  if (cut < 0) {
+    throw new Error(
+      'Engine boundary marker not found: the game bundle layout changed. Update loadEngine() in extract-catalog.mjs.',
+    );
+  }
+  let head = code.slice(0, cut);
+  const imp = head.match(/import\{([^}]+)\}from"\.\/index-[^"]+";/);
+  if (!imp) throw new Error('index-*.js import not found');
+  const mocks = imp[1]
+    .split(',')
+    .map((p) => (p.split(' as ')[1] || p).trim())
+    .map((alias) =>
+      alias === 'c'
+        ? `const c = (s, p) => !p ? s : String(s).replace(/\\{(\\w+)\\}/g, (_, k) => p[k] !== undefined ? p[k] : '{' + k + '}');`
+        : `const ${alias} = new Proxy(function(){}, { get: (t, p) => p === 'isNativePlatform' ? () => false : p === 'getPlatform' ? () => 'web' : () => ({}), apply: () => ({}) });`,
+    )
+    .join('\n');
+  head = head.replace(imp[0], mocks);
+
+  const noop = () => {};
+  const store = { getItem: () => null, setItem: noop, removeItem: noop };
+  const sandbox = {
+    console: { ...console, log: noop, warn: noop, info: noop, debug: noop },
+    Math, Date, Map, Set, WeakMap, WeakSet, Array, Object, Number, String, Boolean, Symbol,
+    Proxy, Reflect, RegExp, Error, TypeError, RangeError, JSON, Uint8Array, Int32Array,
+    Float64Array, ArrayBuffer, Promise, parseInt, parseFloat, isNaN, isFinite,
+    encodeURIComponent, decodeURIComponent,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    crypto: { randomUUID: () => '00000000-0000-0000-0000-000000000000' },
+    window: {
+      location: { href: 'http://localhost', search: '' },
+      addEventListener: noop, removeEventListener: noop, localStorage: store,
+      matchMedia: () => ({ matches: false, addEventListener: noop }),
+    },
+    document: { createElement: () => ({ style: {}, getContext: () => null }), addEventListener: noop, visibilityState: 'visible' },
+    localStorage: store,
+    navigator: { userAgent: 'node', language: 'en-US' },
+    performance: { now: () => 0 },
+    setTimeout: () => 0, clearTimeout: noop, setInterval: () => 0, clearInterval: noop,
+    requestAnimationFrame: () => 0, cancelAnimationFrame: noop,
+    __E__: {},
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+
+  const names = ['j', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e',
+    'KA', 'mee', 'WX', 'xv', 'oUe', 'fUe', 'gre', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
+    '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'WZe', 'UVe', 'cS', 'qp'];
+  const exportBlock = names.map((n) => `__E__[${JSON.stringify(n)}] = ${n};`).join('\n');
+  vm.runInNewContext(head + '\n' + exportBlock, sandbox, { timeout: 20000 });
+  return sandbox.__E__;
+}
+
+function build(version, E) {
+  const { j } = E;
+  j.par.setNgPlusTier?.(0);
+  try { j.refreshDerivedGameData?.(); } catch { j.par.initializeSkillBonuses?.(); }
+  j.map.initializeMap?.();
+  j.xp.initializeSkillsAndExperience?.();
+  try { j.quests.initializeQuests?.(); } catch { /* optional */ }
+
+  const safe = (fn, fallback = null) => {
+    try {
+      const v = fn();
+      return typeof v === 'number' && Number.isNaN(v) ? fallback : v;
+    } catch { return fallback; }
+  };
+  const CHROMATIC_BY_TIER = [615, 616, 617, 618, 619, 623];
+
+  const unlockBySkill = new Map(E.Yg.map((u) => [u.skillId, u]));
+  const skills = Object.values(E.Ls).sort((a, b) => a.id - b.id).map((s) => {
+    const u = unlockBySkill.get(s.id);
+    return {
+      id: s.id, name: s.name, color: s.color, palette: E.LUe[s.id] ?? null,
+      description: s.description, actionVerb: s.actionVerb,
+      startingTier: s.startingTier, completionTier: s.completionTier,
+      unlock: u ? {
+        cost: u.cost, tier: u.tier, prerequisiteSkillId: u.prerequisiteSkillId ?? null,
+        requiredGuildRank: u.requirements?.guildRank ?? null,
+        listedGold: safe(() => j.shop.getSkillUnlockListedGold(s.id), u.cost),
+      } : null,
+      milestones: (E.d7.get(s.id)?.bonuses ?? []).map((b) => ({
+        level: b.level, bonusId: b.bonusId, value: b.value,
+        targetSkillId: b.targetSkillId ?? null, channel: b.channel ?? null,
+        ngPlusAdditiveBonusPerTier: b.ngPlusAdditiveBonusPerTier ?? null,
+      })),
+      actionLevelBonuses: (E.G$.get(s.id)?.bonuses ?? []).map((b) => ({
+        bonusId: b.bonusId, value: b.value, interval: b.interval,
+        channel: b.channel ?? 'additive', description: b.description ?? null,
+      })),
+    };
+  });
+
+  const actions = Object.values(E.AC).sort((a, b) => a.id - b.id).map((a) => {
+    const sig = E.Y$[a.id] ?? null;
+    let chromaticRuneId = null;
+    if (a.skillId === 3 && a.category !== 'tomes' && a.itemOutputs?.length) {
+      const tier = E.WZe.get(a.itemOutputs[0].itemId);
+      if (tier !== undefined) chromaticRuneId = CHROMATIC_BY_TIER[tier] ?? null;
+    }
+    return {
+      id: a.id, skillId: a.skillId, name: a.name, description: a.description,
+      progressionLevel: a.progressionLevel ?? 1, actionTimeMs: a.actionTimeMs ?? 3000,
+      baseXp: safe(() => Math.floor(j.balance.getExperienceGainForAction((a.actionTimeMs ?? 3000) / 1000, a.skillId, a.category))),
+      category: a.category ?? null, tier: a.tier ?? 0,
+      hiddenFromActionLists: !!a.hiddenFromActionLists,
+      excludeFromExperience: !!a.excludeFromExperience, peerGroup: a.peerGroup ?? null,
+      unlockGoldCost: safe(() => j.actionUnlock.getEffectiveUnlockCost(a.id)) ?? (a.progressionLevel <= 1 ? 0 : null),
+      goldCost: a.goldCost ?? null, manaCost: a.manaCost ?? null,
+      successRate: a.successRate ?? null, instability: a.instability ?? null,
+      backfireStunMs: a.backfireStunMs ?? null,
+      itemInputs: (a.itemInputs ?? []).map((i) => ({
+        itemId: i.itemId, amount: i.amount ?? i.baseAmount ?? 1, priorSkillId: i.priorSkillId ?? null,
+      })),
+      selectableInputs: (a.selectableInputs ?? []).map((i) => ({
+        itemId: i.itemId, amount: i.amount ?? i.baseAmount ?? 1, outputMultiplier: i.outputMultiplier ?? 1,
+      })),
+      itemOutputs: (a.itemOutputs ?? []).map((o) => ({ itemId: o.itemId, chance: o.chance ?? 1, amount: o.amount ?? 1 })),
+      failureOutputs: (a.failureOutputs ?? []).map((o) => ({ itemId: o.itemId, amount: o.amount ?? 1 })),
+      requirementBands: a.requirementBands ?? null,
+      sigilryConfig: sig,
+      sigilryDifficulty: sig ? safe(() => j.sigilry.getActionScribingDifficulty(a.id)) : null,
+      sigilryOutcomes: sig ? safe(() => j.sigilry.getActionOutcomeChances(a.id)) : null,
+      chromaticRuneId,
+      commoditySwaps: E.A9e[a.id] ?? null,
+      studyCandidates: a.skillId === 13 && a.category === 'study' ? safe(() => j.appraisal.getStudyCandidateItemIds(a.id)) : null,
+      warpSpec: E.UVe[a.id] ?? null,
+    };
+  });
+
+  const locations = Object.values(E.F$).sort((a, b) => a.difficulty - b.difficulty || a.id - b.id).map((loc) => {
+    const art = E.Qu.get(loc.id) ?? null;
+    const baseSouls = safe(() => j.par.parSoulsPerEncounter(loc.difficulty, loc.id), 1);
+    return {
+      id: loc.id, name: loc.name, description: loc.description, coords: loc.coords,
+      element: loc.element ?? 'neutral', isDungeon: !!loc.isDungeon, difficulty: loc.difficulty,
+      conquestRequired: loc.conquestRequired, enemyName: loc.enemyName ?? null,
+      enemyHealthMultiplier: loc.enemyHealthMultiplier ?? 1,
+      adjacentIds: loc.adjacentIds ?? [], abilityIds: loc.abilityIds ?? [],
+      dropTable: (loc.dropTable ?? []).map((d) => ({ itemId: d.itemId, chance: d.chance, amount: d.amount ?? 1 })),
+      firstTimeReward: loc.firstTimeReward ?? null,
+      conqueredReward: safe(() => j.map.getConqueredReward(loc.id)),
+      baseSouls: Math.max(1, Math.floor(baseSouls * (loc.isDungeon ? 1.5 : 1))),
+      baseEnemyHp: safe(() => Math.floor(E.cS(loc.difficulty, loc.id) * (loc.isDungeon ? 1.5 : 1))),
+      baseEnemyDmg: safe(() => Math.round(E.qp(loc.difficulty, loc.id) * 10) / 10),
+      mysteriousArtifactId: art?.uidItemId ?? null, curioId: art?.identifiedGenericItemId ?? null,
+      artifactLevel: art?.artifactLevel ?? null, uniqueArtifactPool: art?.uniquePool ?? [],
+      artifactDropChance: safe(() => j.scavenging.getArtifactDropChanceForLocation(loc.id), 0),
+      diplomacyTribute: safe(() => j.diplomacy.getTributeCost(loc.id)),
+    };
+  });
+
+  const aspects = ['circle', 'triangle', 'square', 'pentagon', 'hexagon'].map((shape, idx) => {
+    const cfg = j.aspects.getTierConfigByShape(shape);
+    const n = E.IXe[cfg.tierIndex];
+    return {
+      tier: cfg.tierIndex, shape, aspectItemId: cfg.aspectItemId,
+      multiplier: Number((1.25 ** (idx + 1)).toFixed(4)),
+      sigils: cfg.sigilItemIds.map((itemId, i, arr) => ({
+        itemId,
+        amount: i === 0 ? n.cracked : i === arr.length - 1 ? n.shapeUnique : n.actionUnique,
+        role: i === 0 ? 'cracked' : i === arr.length - 1 ? 'shapeUnique' : 'actionUnique',
+      })),
+      dungeonDrops: cfg.dungeonLootItemIds.map((itemId, i) => ({ itemId, amount: 1, locationId: cfg.dungeonLocationIds[i] })),
+    };
+  });
+
+  const spiritSlots = E.xo.map((s) => ({ id: s.id, name: s.name, description: s.description, color: s.color, unlockGoldCost: s.unlockGoldCost, spiritIds: s.spiritIds }));
+  const spirits = E.qc.map((s) => ({
+    id: s.id, slotId: s.slotId, name: s.name, description: s.description,
+    progressionLevel: s.progressionLevel, backendActionId: s.backendActionId, goldCost: s.goldCost,
+    itemCosts: (s.itemCosts ?? []).map((c) => ({ itemId: c.itemId, amount: c.amount ?? c.baseAmount ?? 1 })),
+    effectLabel: s.effectLabel, bonusId: s.bonusId, maxBonus: s.maxBonus, bonusMode: s.bonusMode,
+    targetSkillId: s.bonusSkillId ?? s.targetSkillId ?? null,
+  }));
+  const wizards = Object.values(E.bV).sort((a, b) => a.id - b.id).map((w) => ({
+    id: w.id, name: w.name, title: w.title, description: w.description, type: w.type,
+    element: w.element ?? 'neutral', unlockSource: w.unlockSource, unlockRequirement: w.unlockRequirement ?? null,
+    growthExponent: w.growthExponent ?? 1, spellIds: w.spellIds ?? [],
+  }));
+  const wizardSpells = Object.values(E.mXe).sort((a, b) => a.id - b.id).map((s) => ({
+    id: s.id, name: s.name, description: s.description, type: s.type, element: s.element ?? null,
+    baseCooldownMs: s.baseCooldownMs ?? null, baseDamage: s.baseDamage ?? null,
+    bonusId: s.bonusEffect?.bonusId ?? s.bonusId ?? null,
+    targetSkillId: s.bonusEffect?.skillId ?? s.targetSkillId ?? null,
+    baseBonusValue: s.bonusEffect?.baseValue ?? s.baseBonusValue ?? s.bonusValue ?? null,
+    maxBonusMultiplier: s.bonusEffect?.maxMultiplier ?? s.maxBonusMultiplier ?? null,
+    channel: s.bonusEffect?.channel ?? s.channel ?? null,
+    scaling: s.scaling ?? null,
+  }));
+  const sigilPassives = Object.entries(E.gre).map(([id, p]) => ({
+    itemId: Number(id), combatBonusId: p.combatBonusId, combatBonusValue: p.combatBonusValue,
+    combatBonusDescription: p.combatBonusDescription, combatChannel: p.combatChannel ?? null,
+    skillingBonusId: p.skillingBonusId, skillingBonusValue: p.skillingBonusValue,
+    skillingBonusDescription: p.skillingBonusDescription, skillingChannel: p.skillingChannel ?? null,
+    targetSkillId: p.skillingSkillId ?? p.targetSkillId ?? null,
+  }));
+  const CONCEPT_AL_GATES = [1, 15, 35, 55, 75, 100];
+  const concepts = E.KA.map((c) => ({
+    id: c.id, name: c.name, description: c.description, actionId: c.actionId ?? c.id,
+    upgrades: (c.upgrades ?? []).map((u, idx) => ({
+      id: u.id, name: u.name, description: u.description, maxLevel: u.maxPurchases ?? u.maxLevel ?? 8,
+      requiredActionLevel: u.requiredExperience ?? u.requiredActionLevel ?? u.unlockActionLevel ?? CONCEPT_AL_GATES[idx] ?? 1,
+      bonusId: u.bonusId, bonusPerLevel: u.bonusValuePerLevel ?? u.bonusPerLevel ?? u.valuePerLevel ?? u.value ?? null,
+      channel: u.bonusChannel ?? u.channel ?? 'multiplicative', targetSkillId: u.skillId ?? u.targetSkillId ?? null,
+      stoneItemId: u.costType === 'gold' ? 831 : 830,
+      epiphanyItemId: u.epiphanyCostItemId ?? null,
+      baseStoneCost: safe(() => j.conceptUpgrades.getUpgradeCost(u.id), 1),
+      baseEpiphanyCost: u.epiphanyCostItemId ? safe(() => j.conceptUpgrades.getEpiphanyCost(u.id), 1) : 0,
+    })),
+  }));
+  const mercantileTree = Object.values(E.mee).sort((a, b) => a.id - b.id).map((n) => {
+    const bonusValues =
+      n.bonusValueByLevel ??
+      (n.bonusId != null
+        ? Array.from({ length: n.maxLevel }, (_, idx) => safe(() => E.WX(n, idx + 1), null)).filter(
+            (v) => v != null,
+          )
+        : null);
+    return {
+      id: n.id, row: n.row, col: n.col, name: n.name, description: n.description,
+      maxLevel: n.maxLevel, sealCostByLevel: n.sealCostByLevel, bonusId: n.bonusId ?? null,
+      bonusPerLevel: n.bonusValuePerLevel ?? n.bonusPerLevel ?? n.valuePerLevel ?? null,
+      bonusValues: bonusValues && bonusValues.length > 0 ? bonusValues : null,
+      channel: n.bonusChannel ?? n.channel ?? null,
+      targetSkillId: n.skillId ?? n.targetSkillId ?? null,
+    };
+  });
+  const astralWeb = E.xv.map((n) => {
+    const d = E.oUe[n.id] ?? {};
+    return {
+      id: n.id, q: n.q, r: n.r, ring: n.ring, index: n.index, category: n.category,
+      name: d.name ?? n.name, description: d.description ?? n.description, effect: d.effect ?? null,
+    };
+  });
+  const alteredWorlds = [...E.fUe.entries()].map(([id, w]) => ({ id: Number(id), key: w.key, pairs: w.pairs, strengths: w.strengths }));
+  const elixirs = Object.values(E.vte).map((e) => ({
+    id: e.id, name: e.name, description: e.description, applicableSkillIds: e.applicableSkillIds ?? [],
+    bonusType: e.bonusType, bonusValue: e.bonusValue,
+  }));
+  const potions = Object.entries(E.xwe).map(([id, p]) => ({ id: Number(id), damageMultiplier: p.damageMultiplier, wizardCastSpeedBonus: p.wizardCastSpeedBonus ?? 0 }));
+  const tonics = Object.entries(E.$7e).map(([id, t]) => ({ id: Number(id), name: t.name, effects: t.effects ?? [] }));
+  const tomes = Object.values(E.dJe).map((t) => ({
+    itemId: t.itemId,
+    elementType: t.elementType,
+    progressionRank: t.progressionRank,
+    arcanePulseMultiplier: t.arcanePulseMultiplier,
+    wizardSpellDamageMultiplier: t.wizardSpellDamageMultiplier,
+    wizardCastRateBonus: t.wizardCastRateBonus,
+  }));
+  const vipRanks = E.wI.map((v) => ({
+    id: v.id,
+    tier: v.tier,
+    name: v.name,
+    storageSlots: v.storageSlots,
+    bonusFactors: v.bonusFactors ?? [],
+  }));
+  const guildShopRegs = new Map();
+  const origGuildReg = j.guildShop.registerBonus;
+  j.guildShop.registerBonus = (id, bonusId, value, isAdditive, skillId) => {
+    guildShopRegs.set(id, { bonusId, bonusValue: value, isAdditive: !!isAdditive, targetSkillId: skillId ?? null });
+  };
+  for (const g of E.Dte) {
+    safe(() => j.guildShop.applyPurchaseEffect(g.id), null);
+  }
+  j.guildShop.registerBonus = origGuildReg;
+
+  const guildShop = E.Dte.map((g) => {
+    const reg = guildShopRegs.get(g.id);
+    return {
+      id: g.id, name: g.name, description: g.description, cost: g.cost, maxPurchases: g.maxPurchases,
+      tier: g.tier, bonusId: reg?.bonusId ?? g.bonusId ?? null, bonusValue: reg?.bonusValue ?? g.bonusValue ?? null,
+      targetSkillId: reg?.targetSkillId ?? g.targetSkillId ?? null, storageSlots: g.storageSlots ?? null,
+    };
+  });
+  const shopMaterials = E.Tp.map((s) => ({ itemId: s.itemId, name: s.name, description: s.description, baseCost: s.baseCost }));
+  const itemTransforms = Object.values(E._V).map((t) => ({
+    inputItemId: t.inputItemId, outputItemId: t.outputItemId, outputAmount: t.outputAmount ?? 1,
+    costGold: t.cost?.gold ?? 0, costItems: t.cost?.items ?? [],
+  }));
+  const cauldronBuffs = Object.entries(E.XC).map(([element, b]) => ({ element, bonusId: b.bonusId, name: b.name, channel: b.channel, bonusScale: b.bonusScale }));
+  const bonusDefs = Object.fromEntries(Object.entries(E.Yu).map(([id, b]) => [id, {
+    id: Number(id), name: b.name, format: b.format ?? null, isRate: !!b.isRate, isGlobal: !!b.isGlobal,
+    displayAsCostMultiplier: !!b.displayAsCostMultiplier,
+  }]));
+  if (!bonusDefs['2253']) {
+    bonusDefs['2253'] = {
+      id: 2253, name: 'Elixir Potency', format: 'multiplier', isRate: false, isGlobal: true,
+      displayAsCostMultiplier: false,
+    };
+  }
+
+  // Post-extraction schema assertions so silent 100%-null drift cannot recur
+  const assertNonEmpty = (label, arr, pred) => {
+    if (!arr.some(pred)) throw new Error(`Catalog extraction assertion failed: 0 populated entries for ${label}`);
+  };
+  assertNonEmpty('concepts.upgrades.bonusPerLevel', concepts.flatMap((c) => c.upgrades), (u) => u.bonusPerLevel != null);
+  assertNonEmpty('mercantileTree.bonusValues', mercantileTree, (n) => Array.isArray(n.bonusValues) && n.bonusValues.length > 0);
+  assertNonEmpty('guildShop.bonusId', guildShop, (g) => g.bonusId != null);
+  assertNonEmpty('wizardSpells.bonusId', wizardSpells, (s) => s.bonusId != null);
+  assertNonEmpty('spirits.targetSkillId', spirits, (s) => s.targetSkillId != null);
+  assertNonEmpty('sigilPassives.targetSkillId', sigilPassives, (p) => p.targetSkillId != null);
+
+  // ---- acquisition sources for every item ----
+  const sources = new Map();
+  const add = (itemId, src) => {
+    if (!itemId) return;
+    if (!sources.has(itemId)) sources.set(itemId, []);
+    const list = sources.get(itemId);
+    const key = JSON.stringify(src);
+    if (!list.some((x) => JSON.stringify(x) === key)) list.push(src);
+  };
+
+  for (const act of actions) {
+    for (const o of act.itemOutputs) add(o.itemId, { kind: 'action', actionId: act.id, skillId: act.skillId, chance: o.chance, amount: o.amount });
+    for (const f of act.failureOutputs) add(f.itemId, { kind: 'action_failure', actionId: act.id, skillId: act.skillId, chance: act.successRate != null ? Number((1 - act.successRate).toFixed(4)) : 0.5, amount: f.amount });
+    if (act.chromaticRuneId) add(act.chromaticRuneId, { kind: 'chromatic_proc', actionId: act.id, skillId: 3, chance: 0.02, amount: 1 });
+    for (const o of act.sigilryOutcomes ?? []) add(o.itemId, { kind: 'sigilry', actionId: act.id, skillId: 10, chance: o.chance, amount: o.amount ?? 1 });
+    if (act.commoditySwaps) {
+      const total = act.commoditySwaps.reduce((a, s) => a + (s.weight || 0), 0);
+      for (const s of act.commoditySwaps) add(s.itemId, { kind: 'commodity_swap', actionId: act.id, skillId: 14, chance: total > 0 ? s.weight / total : 0, amount: s.amount ?? 1, minTier: s.minTier ?? 1 });
+    }
+  }
+
+  const research = actions.filter((a) => a.skillId === 1).sort((a, b) => a.progressionLevel - b.progressionLevel || a.id - b.id);
+  const epiphanies = [[501, 0, 0.005], [500, 1, 0.001], [502, 2, 0.0002], [503, 3, 0.00005]];
+  research.forEach((act, idx) => {
+    add(570, { kind: 'action', actionId: act.id, skillId: 1, chance: 0.1, amount: 1, note: 'Bonus Paper Scrap drop' });
+    for (const [itemId, minIdx, chance] of epiphanies) {
+      if (idx >= minIdx) add(itemId, { kind: 'epiphany', actionId: act.id, skillId: 1, chance, amount: 1 });
+    }
+    add(830, { kind: 'stone_seeker', actionId: act.id, skillId: 1, chance: Number(((0.01 * act.actionTimeMs) / 10000).toFixed(5)), amount: 1 });
+  });
+
+  add(562, { kind: 'ubiquitous', label: 'Any Non-Research Action', detail: 'Generated on every non-Research completion once Field Research is unlocked.', chance: 1, amount: 1 });
+  add(3, { kind: 'ubiquitous', label: 'All 64 Combat Locations', detail: 'Awarded on every combat victory (x1.5 in Dungeons).', chance: 1, amount: 1 });
+
+  for (const loc of locations) {
+    for (const d of loc.dropTable) {
+      add(d.itemId, { kind: 'combat_drop', locationId: loc.id, difficulty: loc.difficulty, chance: d.chance, amount: d.amount });
+      if (!loc.isDungeon) add(d.itemId, { kind: 'scavenging', locationId: loc.id, difficulty: loc.difficulty, chance: d.chance, amount: d.amount });
+    }
+    if (loc.firstTimeReward?.itemId) add(loc.firstTimeReward.itemId, { kind: 'first_victory', locationId: loc.id, difficulty: loc.difficulty, chance: 1, amount: loc.firstTimeReward.amount });
+    if (loc.conqueredReward?.itemId) add(loc.conqueredReward.itemId, { kind: 'conquest_reward', locationId: loc.id, difficulty: loc.difficulty, chance: 1, amount: loc.conqueredReward.amount });
+    if (loc.mysteriousArtifactId) {
+      add(loc.mysteriousArtifactId, { kind: 'scavenging_artifact', locationId: loc.id, difficulty: loc.difficulty, chance: loc.artifactDropChance, amount: 1 });
+      if (loc.curioId) add(loc.curioId, { kind: 'appraisal_identify', inputItemId: loc.mysteriousArtifactId, locationId: loc.id, difficulty: loc.difficulty, artifactLevel: loc.artifactLevel, chance: 0.75, amount: 1 });
+      for (const u of loc.uniqueArtifactPool) add(u, { kind: 'appraisal_identify', inputItemId: loc.mysteriousArtifactId, locationId: loc.id, difficulty: loc.difficulty, artifactLevel: loc.artifactLevel, chance: 0.25 / loc.uniqueArtifactPool.length, amount: 1 });
+    }
+  }
+  for (const a of aspects) add(a.aspectItemId, { kind: 'aspect_forge', tier: a.tier, shape: a.shape, sigils: a.sigils, dungeonDrops: a.dungeonDrops, chance: 1, amount: 1 });
+  for (const s of shopMaterials) add(s.itemId, { kind: 'gold_shop', goldCost: s.baseCost, chance: 1, amount: 1, label: 'Gold Shop' });
+  for (const t of itemTransforms) add(t.outputItemId, { kind: 'item_transform', inputItemId: t.inputItemId, costGold: t.costGold, costItems: t.costItems, amount: t.outputAmount, chance: 1 });
+
+  const items = Object.values(E.mo).sort((a, b) => a.id - b.id).map((it) => {
+    const acquisitionSources = sources.get(it.id) ?? [];
+    return {
+      id: it.id, name: it.name, rarity: it.rarity ?? 'common', category: it.category ?? 'material',
+      description: it.description ?? '', stackable: !!it.stackable, sellValue: it.sellValue ?? 0,
+      tier: it.tier ?? null, isLegacy: acquisitionSources.length === 0, acquisitionSources,
+    };
+  });
+
+  return {
+    version, saveSchema: 17, extractedAt: new Date().toISOString(),
+    skills, actions, items, locations, wizards, wizardSpells, spiritSlots, spirits,
+    sigilPassives, aspects, concepts, mercantileTree, astralWeb, alteredWorlds,
+    elixirs, potions, tonics, tomes, vipRanks, cauldronBuffs, guildShop, shopMaterials, itemTransforms, bonusDefs,
+  };
+}
+
+const args = parseArgs(process.argv);
+if (!fs.existsSync(args.asar)) {
+  console.error(`app.asar not found at ${args.asar}`);
+  process.exit(1);
+}
+const { version, code } = readAsar(args.asar);
+const catalog = build(version, loadEngine(code));
+const out = args.out ?? path.join(repoRoot, 'src', 'data', `catalog-${version}.json`);
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, JSON.stringify(catalog));
+const legacy = catalog.items.filter((i) => i.isLegacy);
+console.log(`Wrote ${out}: v${version}, ${catalog.items.length} items (${legacy.length} legacy), ${catalog.actions.length} actions, ${catalog.locations.length} locations`);

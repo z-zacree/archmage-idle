@@ -1,0 +1,336 @@
+import { describe, expect, it } from "vitest";
+import { evaluateActionStats } from "./bonusEngine";
+import { getCatalog } from "./catalog";
+import type { DecodedSave, SavedQuest } from "./saveTypes";
+import {
+	computeSnapshotDiff,
+	createCompanionSession,
+	decodeSaveString,
+	encodeSaveString,
+	MAX_SNAPSHOTS,
+	SaveDecodeError,
+	type StorageAdapter,
+} from "./session";
+
+function createMemoryStorage(): StorageAdapter {
+	const store = new Map<string, string>();
+	return {
+		getItem: (k) => store.get(k) ?? null,
+		setItem: (k, v) => {
+			store.set(k, v);
+		},
+		removeItem: (k) => {
+			store.delete(k);
+		},
+	};
+}
+
+function sampleStandardSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
+	return {
+		version: 17,
+		appVersion: "3.0.10",
+		gameVersion: "3.0.10",
+		timestamp: 1765000000000,
+		activeGameMode: "standard",
+		player: {
+			gold: 54000,
+			guildMarks: 85,
+		},
+		unlock: {
+			unlockedSkills: [1, 15, 3, 8],
+		},
+		actionUnlock: {
+			unlockedActions: [1, 2, 3, 200, 701, 1200],
+		},
+		xp: {
+			// Deliberately put a fake stale saved skill level (99) on Research to prove we recompute strictly from Action Levels!
+			progress: [{ skillId: 1, level: 99, skillPoints: 9999, selectedActionId: 1 }],
+			actionExperience: [
+				{ actionId: 1, actionLevel: 50, experience: 120 }, // +49 SP
+				{ actionId: 2, actionLevel: 41, experience: 0 }, // +40 SP => 89 SP total on Research (12 actions)
+				{ actionId: 701, actionLevel: 21, experience: 0 }, // Spirit 1 backend action => +20 SP on Summoning
+			],
+			locationExperience: [
+				{ skillId: 12, locationId: 1, actionLevel: 11, experience: 0 }, // Scavenging on Loc 1 => +10 SP
+			],
+		},
+		inventory: {
+			items: [
+				[556, 250],
+				[310, 40],
+				[1000, 1],
+			],
+			totalFound: [
+				[556, 500],
+				[310, 100],
+				[1000, 1],
+				[600, 25],
+			],
+		},
+		map: {
+			currentLocationId: 100,
+			locationProgress: [
+				{ locationId: 1, victories: 15, conquered: true },
+				{ locationId: 100, victories: 5, conquered: false },
+			],
+		},
+		quests: {
+			quests: [0, 1, 2, 1000, 1001].map((questId): [number, SavedQuest] => [
+				questId,
+				{ questId, status: "completed" },
+			]),
+		},
+		wizards: {
+			wizards: [
+				[1000, { wizardId: 1000, isUnlocked: true, level: 20, xp: 0, xpToNextLevel: 100, currentRole: "commander" }],
+				[1020, { wizardId: 1020, isUnlocked: true, level: 15, xp: 0, xpToNextLevel: 100, currentRole: "assistant" }],
+			],
+		},
+		...overrides,
+	};
+}
+
+describe("Companion Session Seam (#15)", () => {
+	const catalog = getCatalog();
+
+	it("reads decoded object records, tuple metadata, and derives guildRank & unlockedSpirits from authentic save fields", () => {
+		const session = createCompanionSession(createMemoryStorage(), catalog);
+		const active = session.importSave(encodeSaveString(sampleStandardSave({
+			inventory: { items: [[556, 250, 1], [310, 40]] },
+			conceptUpgrades: { upgrades: { "3000": 2 } },
+			chronomancy: { eras: [{ id: 1, level: 7, stabilityPoints: 50 }] },
+		})));
+
+		expect(active.actionLevels.get(1)).toBe(50);
+		expect(active.actionExperience.get(1)).toBe(120);
+		expect(active.locationLevels.get("12:1")).toBe(11);
+		expect(active.locationVictories.get(1)).toBe(15);
+		expect(active.inventory.get(556)).toBe(250);
+		expect(active.saveOneItems.has(556)).toBe(true);
+		expect(active.saveOneItems.has(310)).toBe(false);
+		expect(active.unlockedSpirits.has(1)).toBe(true); // Spirit 1 backendActionId=701 in actionUnlock
+		expect(active.guildRank).toBe(1); // 5 completed quests -> Rank 1 (3..9)
+		expect(active.conceptLevels.get(3000)).toBe(2);
+		expect(active.eraLevels[1]).toBe(7);
+		expect(active.totalEraStability).toBe(7);
+
+		const expectedGuildPercent =
+			((5 / 111 + 2 / catalog.wizards.length +
+				35 / (catalog.wizards.length * 100)) / 3) * 100;
+		expect(active.completion.guildPercent).toBeCloseTo(expectedGuildPercent, 2);
+	});
+
+	it("supplies timestamp and game mode without reshaping decoded collections", () => {
+		const payload = {
+			xp: { actionExperience: [{ actionId: 1, actionLevel: 2, experience: 3 }] },
+		};
+		const decoded = decodeSaveString(JSON.stringify(payload));
+
+		expect(decoded.activeGameMode).toBe("standard");
+		expect(Number.isFinite(decoded.timestamp)).toBe(true);
+		expect(decoded.xp).toEqual(payload.xp);
+	});
+
+
+	it("decodes AT1 saves (including Unicode and cloud key dictionaries) and reconstructs Skill Levels strictly from Action Levels", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+		expect(session.getActiveSave()).toBeNull();
+
+		const encoded = encodeSaveString(
+			sampleStandardSave({
+				appVersion: "3.0.10-★Ω",
+				player: { gold: 54000, guildMarks: 85 },
+			}),
+		);
+		expect(encoded.startsWith("AT1:")).toBe(true);
+		expect(decodeSaveString(encoded).appVersion).toBe("3.0.10-★Ω");
+
+		const active = session.importSave(encoded);
+		expect(active.gold).toBe(54000);
+		expect(active.guildMarks).toBe(85);
+		expect(active.guildRank).toBe(1);
+		expect(active.versionMismatch).toBe(false);
+
+		// Research has 89 SP across 12 tracked actions -> reconstructed level must NOT be the stale 99!
+		const research = active.skills.get(1)!;
+		expect(research.skillPoints).toBe(89);
+		expect(research.level).toBeGreaterThan(15);
+		expect(research.level).toBeLessThan(35);
+
+		// Conquered loc 1 unlocks adjacent starter hexes (100, 200, 300)
+		expect(active.conqueredLocations.has(1)).toBe(true);
+		expect(active.accessibleLocations.has(100)).toBe(true);
+		expect(active.completion.totalPercent).toBeGreaterThan(0);
+		expect(active.completion.conqueredLocations).toBe(1);
+		expect(active.completion.discoveredItems).toBe(4);
+
+		// Cloud compressed format ({ c: 1, k, d }) also decodes cleanly
+		const cloudPayload = encodeSaveString({
+			c: 1,
+			k: ["version", "gameVersion", "timestamp", "activeGameMode", "player", "gold"],
+			d: { _0: 17, _1: "3.0.10", _2: 1765000999000, _3: "standard", _4: { _5: 77777 } },
+		});
+		const cloudLoaded = session.importSave(cloudPayload);
+		expect(cloudLoaded.gold).toBe(77777);
+	});
+
+	it("rejects Turbo saves and corrupted inputs without wiping the existing active save", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+
+		session.importSave(encodeSaveString(sampleStandardSave()));
+		expect(session.getActiveSave()?.gold).toBe(54000);
+
+		const turboEncoded = encodeSaveString(
+			sampleStandardSave({ activeGameMode: "turbo", timestamp: 1765000010000 }),
+		);
+		expect(() => session.importSave(turboEncoded)).toThrowError(SaveDecodeError);
+		try {
+			session.importSave(turboEncoded);
+		} catch (e) {
+			expect((e as SaveDecodeError).code).toBe("UNSUPPORTED_TURBO_MODE");
+			expect((e as SaveDecodeError).message).toMatch(/Turbo mode/i);
+		}
+
+		expect(() => session.importSave("")).toThrowError(SaveDecodeError);
+		expect(() => session.importSave("not-an-at1-save")).toThrowError(SaveDecodeError);
+		expect(() => session.importSave("AT1:corrupted===")).toThrowError(SaveDecodeError);
+
+		// Existing active save remains completely intact
+		expect(session.getActiveSave()?.gold).toBe(54000);
+	});
+
+	it("flags versionMismatch on non-3.0.10 Standard saves and computes NG+ Animus Completion Log weights", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+
+		const ngSave = sampleStandardSave({
+			gameVersion: "3.1.2",
+			activeGameMode: "standard_ng_plus_2",
+			worldEngine: {
+				attempt: {
+					id: "attempt-1",
+					parentId: null,
+					sequence: 1,
+					worldId: 60001,
+					definitionRevision: 1,
+					startedAt: 1765000000000,
+					endedAt: null,
+					completion: 0,
+					status: "active",
+				},
+			},
+			animus: {
+				componentRanks: [
+					[3100, 3],
+					[3101, 3],
+					[3200, 3],
+				], // 9 / 117 ranks
+			},
+		});
+
+		const loaded = session.importSave(encodeSaveString(ngSave));
+		expect(loaded.versionMismatch).toBe(true);
+		expect(loaded.version).toBe("3.1.2");
+		expect(loaded.ngPlusTier).toBe(2);
+		expect(loaded.activeWorldId).toBe(60001);
+		expect(loaded.completion.isNgPlus).toBe(true);
+		expect(loaded.completion.animusPercent).toBeCloseTo((9 / 117) * 100, 1);
+	});
+
+	it("persists across reload, deduplicates by timestamp, caps at 20 snapshots, and supports Rename, Restore, Delete, Clear, and Diff", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+
+		const firstRaw = encodeSaveString(
+			sampleStandardSave({
+				timestamp: 1000,
+				player: { gold: 1000, guildMarks: 0 },
+			}),
+		);
+		session.importSave(firstRaw);
+		const firstId = session.getSnapshots()[0].id;
+
+		// Duplicate timestamp updates in place instead of creating a duplicate entry
+		session.importSave(firstRaw);
+		expect(session.getSnapshots()).toHaveLength(1);
+		expect(session.getSnapshots()[0].id).toBe(firstId);
+
+		// Import 22 newer timestamps -> capped at MAX_SNAPSHOTS (20), newest first
+		for (let i = 1; i <= 22; i++) {
+			session.importSave(
+				encodeSaveString(
+					sampleStandardSave({
+						timestamp: 1000 + i * 1000,
+						player: { gold: 1000 + i * 500, guildMarks: i },
+						xp: { actionExperience: [{ actionId: 1, actionLevel: 10 + i, experience: 0 }] },
+					}),
+				),
+			);
+		}
+		expect(session.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
+		expect(session.getSnapshots()[0].timestamp).toBe(23000);
+
+		// New session over same storage restores active save and snapshots automatically
+		const reloaded = createCompanionSession(storage, catalog);
+		expect(reloaded.getActiveSave()?.gold).toBe(12000);
+		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
+
+		// Rename & Restore older snapshot
+		const olderSnap = reloaded.getSnapshots()[5];
+		reloaded.renameSnapshot(olderSnap.id, "Milestone Checkpoint");
+		expect(reloaded.getSnapshots().find((s) => s.id === olderSnap.id)?.name).toBe(
+			"Milestone Checkpoint",
+		);
+
+		const newestSummary = reloaded.getSnapshots()[0].summary;
+		const diff = computeSnapshotDiff(newestSummary, olderSnap.summary);
+		expect(diff.goldDelta).toBeGreaterThan(0);
+		expect(diff.sumSkillLevelsDelta).toBeGreaterThanOrEqual(0);
+
+		reloaded.restoreSnapshot(olderSnap.id);
+		expect(reloaded.getActiveSave()?.gold).toBe(olderSnap.summary.gold);
+
+		// Clear Active Save returns to Codex mode while preserving snapshots
+		reloaded.clearActiveSave();
+		expect(reloaded.getActiveSave()).toBeNull();
+		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
+
+		// Delete snapshot removes it cleanly
+		reloaded.deleteSnapshot(olderSnap.id);
+		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS - 1);
+	});
+
+	it("exposes evaluate(evaluateActionStats) through CompanionSession in both Codex mode and Save-loaded mode (#18)", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+
+		// Codex mode -> Base Values
+		const codexStats = session.evaluate((c, s) => evaluateActionStats(c, s, 1));
+		expect(codexStats.isCodexMode).toBe(true);
+		expect(codexStats.durationMs).toBe(2000);
+		expect(codexStats.xp.effectiveValue).toBe(6);
+
+		// Save-loaded mode -> live Effective Values with itemized Stat Breakdown
+		session.importSave(
+			encodeSaveString(
+				sampleStandardSave({
+					xp: {
+						actionExperience: [{ actionId: 1, actionLevel: 50, experience: 0 }],
+					},
+					conceptUpgrades: { upgrades: { "3000": 4 } }, // +20% Research XP
+					guildShop: { purchases: { "6": 2 } }, // +10% additive Global XP
+				}),
+			),
+		);
+		const liveStats = session.evaluate((c, s) => evaluateActionStats(c, s, 1));
+		expect(liveStats.isCodexMode).toBe(false);
+		expect(liveStats.actionLevel).toBe(50);
+		// Research AL 50 => x1.25 Rate -> duration = floor(2000 / 1.25) = 1600ms
+		expect(liveStats.durationMs).toBe(1600);
+		// XP = floor(6 * 1.20 * 1.10) = 7
+		expect(liveStats.xp.effectiveValue).toBe(7);
+		expect(liveStats.xp.factors.length).toBeGreaterThanOrEqual(2);
+	});
+});
