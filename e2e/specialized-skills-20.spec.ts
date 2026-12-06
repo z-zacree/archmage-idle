@@ -36,7 +36,7 @@ test.describe("Specialized Skills #20: Meditation, Summoning, Sigilry & Chronoma
 		await expect(page.locator('[data-testid^="sigilry-shape-"]')).toHaveCount(5);
 		await expect(page.getByTestId("sigilry-shape-circle")).toContainText("Scribe Paper Circle");
 
-		// Switch substrate to Stone -> recipes update immediately
+		// Switch substrate to Stone -> scribing actions update immediately
 		await page.getByTestId("sigilry-substrate-stone").click();
 		await expect(page.getByTestId("sigilry-shape-circle")).toContainText("Scribe Stone Circle");
 		await expect(page.locator('[data-testid^="sigilry-outcome-901-"]')).toHaveCount(5);

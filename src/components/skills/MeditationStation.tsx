@@ -4,17 +4,7 @@ import { getCatalog } from "../../domain/catalog";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-
-function formatPct(val: number): string {
-	const pct = val * 100;
-	if (pct >= 10) return `${Number(pct.toFixed(1))}%`;
-	return `${Number(pct.toFixed(2))}%`;
-}
-
-function formatDuration(ms: number): string {
-	if (ms < 1000) return `${Math.round(ms)} ms`;
-	return `${Number((ms / 1000).toFixed(2))}s`;
-}
+import { formatChancePct, formatDuration } from "./stationFormat";
 
 function ItemLinkPill(props: { itemId: number; amount?: number; ownedQty: number | null }) {
 	const catalog = getCatalog();
@@ -307,7 +297,7 @@ export function MeditationStation(props: {
 											<StatBreakdownPopover
 												breakdown={concept.silverStoneChance}
 												shortLabel="Silver"
-												displayValue={formatPct(
+												displayValue={formatChancePct(
 													concept.silverStoneChance.effectiveValue,
 												)}
 												isCodexMode={data().isCodexMode}
@@ -317,7 +307,7 @@ export function MeditationStation(props: {
 											<StatBreakdownPopover
 												breakdown={concept.goldStoneChance}
 												shortLabel="Gold"
-												displayValue={formatPct(
+												displayValue={formatChancePct(
 													concept.goldStoneChance.effectiveValue,
 												)}
 												isCodexMode={data().isCodexMode}

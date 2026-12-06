@@ -3,15 +3,7 @@ import { getCatalog } from "../../domain/catalog";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-
-function formatDuration(ms: number): string {
-	if (ms < 1000) return `${Math.round(ms)} ms`;
-	return `${Number((ms / 1000).toFixed(2))}s`;
-}
-
-function formatPct(val: number): string {
-	return `+${Number((val * 100).toFixed(2))}%`;
-}
+import { formatChancePct, formatDuration, formatSignedPct } from "./stationFormat";
 
 export function ChronomancyStation(props: {
 	hideLocked: boolean;
@@ -64,7 +56,7 @@ export function ChronomancyStation(props: {
 						<StatBreakdownPopover
 							breakdown={data().eraEchoBonus}
 							shortLabel="Era Echo"
-							displayValue={formatPct(data().eraEchoBonus.effectiveValue)}
+							displayValue={formatSignedPct(data().eraEchoBonus.effectiveValue)}
 							isCodexMode={data().isCodexMode}
 							tone="purple"
 							testId="chronomancy-era-echo"
@@ -72,7 +64,7 @@ export function ChronomancyStation(props: {
 						<StatBreakdownPopover
 							breakdown={data().eraCastSpeedBonus}
 							shortLabel="Cast Speed"
-							displayValue={formatPct(data().eraCastSpeedBonus.effectiveValue)}
+							displayValue={formatSignedPct(data().eraCastSpeedBonus.effectiveValue)}
 							isCodexMode={data().isCodexMode}
 							tone="sky"
 							testId="chronomancy-era-cast"
@@ -159,7 +151,7 @@ export function ChronomancyStation(props: {
 												fallback={
 													<span class="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
 														<Icon name="lock" class="h-3 w-3" />
-														Lv {warp.action.progressionLevel}
+														Locked · Lv {warp.action.progressionLevel}
 													</span>
 												}
 											>
@@ -221,6 +213,10 @@ export function ChronomancyStation(props: {
 																</span>
 																<span class="font-mono text-[10px] text-emerald-300 tabular-nums">
 																	×{out.amount}
+																	<Show when={out.chance < 1}>
+																		{" "}
+																		({formatChancePct(out.chance)})
+																	</Show>
 																</span>
 																<Show when={qty() !== null}>
 																	<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-slate-400 tabular-nums">
@@ -288,7 +284,7 @@ export function ChronomancyStation(props: {
 												fallback={
 													<span class="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
 														<Icon name="lock" class="h-3 w-3" />
-														Lv {stab.action.progressionLevel}
+														Locked · Lv {stab.action.progressionLevel}
 													</span>
 												}
 											>

@@ -3,18 +3,7 @@ import { getCatalog } from "../../domain/catalog";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-
-function formatGold(gold: number): string {
-	if (gold >= 1e9) return `${Number((gold / 1e9).toFixed(2))}B`;
-	if (gold >= 1e6) return `${Number((gold / 1e6).toFixed(1))}M`;
-	if (gold >= 1e3) return `${Number((gold / 1e3).toFixed(1))}k`;
-	return `${gold.toLocaleString()}g`;
-}
-
-function formatDuration(ms: number): string {
-	if (ms < 1000) return `${Math.round(ms)} ms`;
-	return `${Number((ms / 1000).toFixed(2))}s`;
-}
+import { formatDuration, formatGold } from "./stationFormat";
 
 export function SummoningStation(props: { hideLocked: boolean }) {
 	const catalog = getCatalog();
@@ -40,7 +29,7 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 	const visibleSlots = createMemo(() => {
 		const slots = data().slots;
 		if (!props.hideLocked) return slots;
-		return slots.filter((s) => s.unlocked);
+		return slots.filter((s) => s.unlocked && s.spirits.some((sp) => sp.unlocked));
 	});
 
 	return (
@@ -225,7 +214,7 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 																				name="lock"
 																				class="h-2.5 w-2.5"
 																			/>
-																			Req Lv{" "}
+																			Locked · Lv{" "}
 																			{sp.progressionLevel}
 																		</span>
 																	}

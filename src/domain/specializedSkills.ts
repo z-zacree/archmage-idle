@@ -14,10 +14,10 @@ import type {
 	EvaluatedSave,
 	MeditationConceptGroup,
 	MeditationData,
+	SigilryActionView,
 	SigilryData,
 	SigilryOutcomeTier,
 	SigilryOutcomeView,
-	SigilryRecipeView,
 	SigilryShape,
 	SigilryShapeGroup,
 	SigilrySubstrate,
@@ -140,8 +140,6 @@ export function evaluateMeditationData(
 	prebuiltEngine?: BonusEngine,
 ): MeditationData {
 	const engine = save ? (prebuiltEngine ?? buildBonusEngine(catalog, save)) : undefined;
-	const stoneBonusBd = engine ? engine.evaluateGlobal(2650, "archmage") : null;
-	const stoneSeekerBd = engine ? engine.evaluateGlobal(2853, "archmage") : null;
 
 	let totalUpgradeRanks = 0;
 	let maxUpgradeRanks = 0;
@@ -158,7 +156,7 @@ export function evaluateMeditationData(
 		let silverStoneChance: StatBreakdown;
 		let goldStoneChance: StatBreakdown;
 
-		if (!save || !stoneBonusBd) {
+		if (!save || !engine) {
 			silverStoneChance = createBaseBreakdown("Silver Stone Chance", silverBase, "percent");
 			goldStoneChance = createBaseBreakdown("Gold Stone Chance", goldBase, "percent");
 		} else {
@@ -178,16 +176,14 @@ export function evaluateMeditationData(
 						]
 					: [];
 
+			// Evaluate 2650 with AL steps inside the additive channel (no over-compounding, no Research-only Stone Seeker 2853)
+			const stoneBd = engine.evaluateGlobal(2650, "archmage", alFactors);
+
 			const rawSilver = combineBreakdown(
 				"Silver Stone Chance",
 				silverBase,
-				[stoneBonusBd],
-				[
-					...alFactors,
-					...(stoneSeekerBd && stoneSeekerBd.effectiveValue > 0
-						? stoneSeekerBd.factors
-						: []),
-				],
+				[stoneBd],
+				[],
 				"percent",
 			);
 			silverStoneChance = {
@@ -198,8 +194,8 @@ export function evaluateMeditationData(
 			const rawGold = combineBreakdown(
 				"Gold Stone Chance",
 				goldBase,
-				[stoneBonusBd],
-				alFactors,
+				[stoneBd],
+				[],
 				"percent",
 			);
 			goldStoneChance = {
@@ -394,7 +390,7 @@ export function evaluateSigilryData(
 	}
 
 	const shapes: SigilryShapeGroup[] = SIGILRY_SHAPES.map(({ shape, label }) => {
-		const recipes = {} as Record<SigilrySubstrate, SigilryRecipeView>;
+		const actionsBySubstrate = {} as Record<SigilrySubstrate, SigilryActionView>;
 
 		for (const { id: substrate } of SIGILRY_SUBSTRATES) {
 			const action = byKey.get(`${shape}:${substrate}`)!;
@@ -496,7 +492,7 @@ export function evaluateSigilryData(
 				weightBoosted: w.weightBoosted,
 			}));
 
-			recipes[substrate] = {
+			actionsBySubstrate[substrate] = {
 				action,
 				shape,
 				substrate,
@@ -510,7 +506,7 @@ export function evaluateSigilryData(
 			};
 		}
 
-		return { shape, label, recipes };
+		return { shape, label, actionsBySubstrate };
 	});
 
 	return {
@@ -580,6 +576,9 @@ export function evaluateChronomancyData(
 	const stabilityProdBd = engine
 		? engine.evaluateGlobal(2255, "archmage")
 		: createBaseBreakdown("Stability Production", 1, "multiplier");
+	const catchUpBd = engine
+		? engine.evaluateGlobal(2256, "archmage")
+		: createBaseBreakdown("Timeline Catch-Up", 1, "multiplier");
 
 	const warpActions: ChronomancyWarpView[] = chronoActions
 		.filter((a) => a.category === "warp")
@@ -650,23 +649,36 @@ export function evaluateChronomancyData(
 
 			const baseStab = 100 + 100 * expRatio;
 			const alPotency = stats.actionLevel * 0.005;
-			const totalPotency = globalPotency.effectiveValue + alPotency;
-			const extraFactors: BonusFactor[] = [
-				{
-					id: `2102:potency:${action.id}`,
-					bonusId: 2102,
-					label: `Chronomancy Potency (+${(totalPotency * 100).toFixed(1)}%)`,
-					sourceCategory: "actionLevel",
-					channel: "multiplicative",
-					value: 1 + totalPotency,
-					actorScope: "all",
-				},
-			];
+			const potencyWithAl = engine
+				? engine.evaluateGlobal(2102, "archmage", [
+						{
+							id: `2102:al:${action.id}`,
+							bonusId: 2102,
+							label: `Action Lv ${stats.actionLevel} Potency`,
+							sourceCategory: "actionLevel",
+							channel: "additive",
+							value: alPotency,
+							actorScope: "all",
+						},
+					])
+				: createBaseBreakdown("Chronomancy Potency", alPotency, "percent");
+			const potencyPart: StatBreakdown = {
+				...potencyWithAl,
+				combinedMultiplier: 1 + potencyWithAl.effectiveValue,
+			};
+
+			const targetsLeastStable = targetEraIds.some(
+				(eraId) => eras.find((e) => e.id === eraId)?.isLeastStable,
+			);
+			const stabParts = [stats.output, stabilityProdBd, potencyPart];
+			if (targetsLeastStable && catchUpBd.factors.length > 0) {
+				stabParts.push(catchUpBd);
+			}
 			const combined = combineBreakdown(
 				"Stability / Completion",
 				baseStab,
-				[stats.output, stabilityProdBd],
-				extraFactors,
+				stabParts,
+				[],
 				"flat",
 				targetEraIds.length > 1
 					? `Split evenly across ${targetEraIds.length} eras`

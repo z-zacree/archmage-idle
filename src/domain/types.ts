@@ -790,7 +790,7 @@ export interface SigilryOutcomeView {
 	weightBoosted: boolean;
 }
 
-export interface SigilryRecipeView {
+export interface SigilryActionView {
 	action: ActionDef;
 	shape: SigilryShape;
 	substrate: SigilrySubstrate;
@@ -806,7 +806,7 @@ export interface SigilryRecipeView {
 export interface SigilryShapeGroup {
 	shape: SigilryShape;
 	label: string;
-	recipes: Record<SigilrySubstrate, SigilryRecipeView>;
+	actionsBySubstrate: Record<SigilrySubstrate, SigilryActionView>;
 }
 
 export interface SigilryData {

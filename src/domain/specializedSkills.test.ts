@@ -141,7 +141,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 		const codexSig = session.getSigilryData();
 		expect(codexSig.shapes).toHaveLength(5);
 		expect(codexSig.shapes[0].shape).toBe("circle");
-		expect(codexSig.shapes[0].recipes.paper.outcomes).toHaveLength(5);
+		expect(codexSig.shapes[0].actionsBySubstrate.paper.outcomes).toHaveLength(5);
 
 		// Sigilry action 900 (Paper Circle, difficulty 107) at AL 50 + Concept 3027 (Harmonization Lv 5 = +10)
 		// + Astral Web 61018 Steady Scribing (+5% Sigilry Success) + 61039 Missing Pieces (x2 unowned weight)
@@ -171,7 +171,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 		);
 
 		const sig = session.getSigilryData();
-		const paperCircle = sig.shapes[0].recipes.paper;
+		const paperCircle = sig.shapes[0].actionsBySubstrate.paper;
 		// Harmonization = sigilrySkillLevel + AL(50) + globalHarmonization(10)
 		const expectedHarm = sig.sigilrySkillLevel + 50 + 10;
 		expect(paperCircle.harmonization.effectiveValue).toBe(expectedHarm);
@@ -230,7 +230,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 						],
 					},
 					worldEngine: {
-						allocated: [61004], // Resonant Timeline x1.2 Era Stability Echo
+						allocated: [61004, 61014], // Resonant Timeline x1.2 Echo, Timeline Catch-Up x1.25 Least-Stable Stability
 					},
 				}),
 			),
@@ -255,9 +255,22 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 
 		const stabPresent = chrono.stabilizeActions.find((s) => s.action.id === 805)!;
 		expect(stabPresent.timeCrystalCost).toBe(5);
-		// Base (100 + 100 * 0.5) = 150, scaled by potency & output
+		// Base (100 + 100 * 0.5) = 150, scaled by potency & output (Present is NOT least-stable)
 		expect(stabPresent.stabilityPerCompletion.effectiveValue).toBeGreaterThanOrEqual(
 			150 * 1.25 - 0.01,
+		);
+		expect(
+			stabPresent.stabilityPerCompletion.factors.some((f) => f.id === "2256:astral:61014"),
+		).toBe(false);
+
+		// Future (807) IS least-stable (level 0) -> Timeline Catch-Up (61014, x1.25) applies!
+		const stabFuture = chrono.stabilizeActions.find((s) => s.action.id === 807)!;
+		expect(
+			stabFuture.stabilityPerCompletion.factors.some((f) => f.id === "2256:astral:61014"),
+		).toBe(true);
+		expect(stabFuture.stabilityPerCompletion.effectiveValue).toBeCloseTo(
+			stabPresent.stabilityPerCompletion.effectiveValue * 1.25,
+			0,
 		);
 	});
 });

@@ -6,6 +6,7 @@ import type { SigilryOutcomeTier, SigilrySubstrate } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { formatChancePct, formatDuration } from "./stationFormat";
 
 const OUTCOME_TIER_STYLE: Record<SigilryOutcomeTier, { label: string; cls: string }> = {
 	cracked: { label: "Cracked", cls: "border-slate-700 bg-slate-800/80 text-slate-300" },
@@ -14,18 +15,6 @@ const OUTCOME_TIER_STYLE: Record<SigilryOutcomeTier, { label: string; cls: strin
 	perfect: { label: "Perfect", cls: "border-purple-500/40 bg-purple-500/15 text-purple-200" },
 	unique: { label: "Unique", cls: "border-amber-400/50 bg-amber-400/15 text-amber-200" },
 };
-
-function formatPct(val: number): string {
-	const pct = val * 100;
-	if (pct >= 10) return `${Number(pct.toFixed(1))}%`;
-	if (pct >= 1) return `${Number(pct.toFixed(2))}%`;
-	return `${Number(pct.toFixed(3))}%`;
-}
-
-function formatDuration(ms: number): string {
-	if (ms < 1000) return `${Math.round(ms)} ms`;
-	return `${Number((ms / 1000).toFixed(2))}s`;
-}
 
 export function SigilryStation(props: {
 	hideLocked: boolean;
@@ -46,12 +35,11 @@ export function SigilryStation(props: {
 		const sub = substrate();
 		const shapes = data().shapes;
 		if (!props.hideLocked) return shapes;
-		return shapes.filter((g) => g.recipes[sub].stats.unlocked);
+		return shapes.filter((g) => g.actionsBySubstrate[sub].stats.unlocked);
 	});
 
 	return (
 		<div data-testid="sigilry-station" class="space-y-4">
-			{/* Substrate Selector + Global Harmonization */}
 			<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-3.5">
 				<Tabs
 					value={substrate()}
@@ -90,25 +78,24 @@ export function SigilryStation(props: {
 				</div>
 			</div>
 
-			{/* 5 Shape Cards */}
 			<div class="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
 				<For each={visibleShapes()}>
 					{(shapeGroup) => {
-						const recipe = () => shapeGroup.recipes[substrate()];
-						const isLocked = () => !recipe().stats.unlocked;
+						const scribingAction = () => shapeGroup.actionsBySubstrate[substrate()];
+						const isLocked = () => !scribingAction().stats.unlocked;
 						const highlighted = () =>
-							props.highlightedActionId === recipe().action.id;
+							props.highlightedActionId === scribingAction().action.id;
 						const outcomes = () => {
-							const list = recipe().outcomes;
-							if (!props.hideLocked || data().isCodexMode) return list;
+							const list = scribingAction().outcomes;
+							if (!props.hideLocked) return list;
 							return list.filter((o) => o.discovered || (o.ownedQty ?? 0) > 0);
 						};
 
 						return (
 							<article
-								id={`action-card-${recipe().action.id}`}
+								id={`action-card-${scribingAction().action.id}`}
 								data-testid={`sigilry-shape-${shapeGroup.shape}`}
-								data-action-id={recipe().action.id}
+								data-action-id={scribingAction().action.id}
 								data-locked={isLocked() ? "true" : "false"}
 								class={[
 									"flex flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-4 transition",
@@ -123,14 +110,14 @@ export function SigilryStation(props: {
 										<div>
 											<div class="flex flex-wrap items-center gap-2">
 												<h3 class="text-sm font-semibold text-slate-100">
-													{recipe().action.name}
+													{scribingAction().action.name}
 												</h3>
 												<span class="rounded border border-purple-400/30 bg-purple-500/10 px-1.5 py-0.25 font-mono text-[10px] text-purple-200 tabular-nums">
-													Difficulty {recipe().difficulty}
+													Difficulty {scribingAction().difficulty}
 												</span>
 											</div>
 											<p class="mt-0.5 text-[11px] text-slate-400">
-												{recipe().action.description}
+												{scribingAction().action.description}
 											</p>
 										</div>
 
@@ -139,71 +126,73 @@ export function SigilryStation(props: {
 											fallback={
 												<span class="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
 													<Icon name="lock" class="h-3 w-3" />
-													Locked · Lv {recipe().action.progressionLevel}
+													Locked · Lv{" "}
+													{scribingAction().action.progressionLevel}
 												</span>
 											}
 										>
 											<span class="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-200 tabular-nums">
 												{data().isCodexMode
-													? `Lv ${recipe().action.progressionLevel}`
-													: `AL ${recipe().stats.actionLevel}/100`}
+													? `Lv ${scribingAction().action.progressionLevel}`
+													: `AL ${scribingAction().stats.actionLevel}/100`}
 											</span>
 										</Show>
 									</div>
 
-									{/* Stat Chips */}
 									<div class="flex flex-wrap gap-1.5">
 										<StatBreakdownPopover
-											breakdown={recipe().harmonization}
+											breakdown={scribingAction().harmonization}
 											shortLabel="Harm."
-											displayValue={`${Math.round(recipe().harmonization.effectiveValue)}/${recipe().difficulty}`}
+											displayValue={`${Math.round(scribingAction().harmonization.effectiveValue)}/${scribingAction().difficulty}`}
 											isCodexMode={data().isCodexMode}
 											tone="purple"
 											testId={`sigilry-harm-${shapeGroup.shape}`}
 										/>
 										<StatBreakdownPopover
-											breakdown={recipe().successRate}
+											breakdown={scribingAction().successRate}
 											shortLabel="Success"
-											displayValue={formatPct(
-												recipe().successRate.effectiveValue,
+											displayValue={formatChancePct(
+												scribingAction().successRate.effectiveValue,
 											)}
 											isCodexMode={data().isCodexMode}
 											tone="emerald"
 											testId={`sigilry-success-${shapeGroup.shape}`}
 										/>
 										<StatBreakdownPopover
-											breakdown={recipe().stats.duration}
+											breakdown={scribingAction().stats.duration}
 											shortLabel="Time"
-											displayValue={formatDuration(recipe().stats.durationMs)}
+											displayValue={formatDuration(
+												scribingAction().stats.durationMs,
+											)}
 											isCodexMode={data().isCodexMode}
 											tone="sky"
 										/>
 										<StatBreakdownPopover
-											breakdown={recipe().stats.xp}
+											breakdown={scribingAction().stats.xp}
 											shortLabel="XP"
 											displayValue={Math.round(
-												recipe().stats.xp.effectiveValue,
+												scribingAction().stats.xp.effectiveValue,
 											).toLocaleString()}
 											isCodexMode={data().isCodexMode}
 											tone="amber"
 										/>
 										<span class="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-mono text-[10px] text-rose-200 tabular-nums">
-											Backfire: {(recipe().backfireStunMs / 1000).toFixed(1)}s
+											Backfire:{" "}
+											{(scribingAction().backfireStunMs / 1000).toFixed(1)}s
 											stun
 										</span>
 									</div>
 
-									{/* Inputs */}
 									<div class="flex flex-wrap items-center gap-1.5 text-[11px]">
 										<span class="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
 											Cost:
 										</span>
-										<Show when={recipe().goldCost > 0}>
+										<Show when={scribingAction().goldCost > 0}>
 											<span class="rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
-												{recipe().goldCost.toLocaleString()}g
+												{scribingAction().goldCost.toLocaleString()}g
 											</span>
 										</Show>
-										<For each={recipe().action.itemInputs}>
+										<For each={scribingAction().action.itemInputs}>
 											{(inp) => {
 												const item = () => catalog.itemById.get(inp.itemId);
 												const qty = () => ownedQty(inp.itemId);
@@ -229,70 +218,98 @@ export function SigilryStation(props: {
 										</For>
 									</div>
 
-									{/* 5 Possible Outcomes */}
 									<div class="border-t border-slate-800/80 pt-2.5">
 										<div class="mb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
 											<span>Possible Outcomes ({outcomes().length}/5)</span>
 											<span>Weight %</span>
 										</div>
-										<div class="space-y-1">
-											<For each={outcomes()}>
-												{(o) => {
-													const item = () =>
-														catalog.itemById.get(o.itemId);
-													const style = () => OUTCOME_TIER_STYLE[o.tier];
-													return (
-														<div
-															data-testid={`sigilry-outcome-${recipe().action.id}-${o.itemId}`}
-															class="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-slate-950/60 px-2.5 py-1 text-xs"
-														>
-															<div class="flex min-w-0 items-center gap-2">
-																<span
-																	class={[
-																		"shrink-0 rounded border px-1.5 py-0.25 text-[9px] font-semibold uppercase",
-																		style().cls,
-																	].join(" ")}
-																>
-																	{style().label}
-																</span>
-																<a
-																	href={`/items/${o.itemId}`}
-																	data-testid={`sigilry-outcome-link-${o.itemId}`}
-																	class="truncate font-medium text-slate-200 transition hover:text-amber-200"
-																>
-																	{item()?.name ??
-																		`Item #${o.itemId}`}
-																</a>
-																<Show when={o.weightBoosted}>
-																	<span class="rounded border border-amber-400/35 bg-amber-400/12 px-1 text-[9px] font-semibold text-amber-200">
-																		×2 Unowned
-																	</span>
-																</Show>
-															</div>
-
-															<div class="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
-																<Show when={o.ownedQty !== null}>
+										<Show
+											when={outcomes().length > 0}
+											fallback={
+												<div class="rounded-md border border-slate-800/70 bg-slate-950/50 px-2.5 py-2 text-[11px] text-slate-500">
+													All 5 outcomes are undiscovered. Turn off Hide
+													Locked to reveal them.
+												</div>
+											}
+										>
+											<div class="space-y-1">
+												<For each={outcomes()}>
+													{(o) => {
+														const item = () =>
+															catalog.itemById.get(o.itemId);
+														const style = () =>
+															OUTCOME_TIER_STYLE[o.tier];
+														const undiscovered = () =>
+															!data().isCodexMode &&
+															!o.discovered &&
+															(o.ownedQty ?? 0) === 0;
+														return (
+															<div
+																data-testid={`sigilry-outcome-${scribingAction().action.id}-${o.itemId}`}
+																class={[
+																	"flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-slate-950/60 px-2.5 py-1 text-xs",
+																	undiscovered()
+																		? "opacity-70"
+																		: "",
+																].join(" ")}
+															>
+																<div class="flex min-w-0 items-center gap-2">
 																	<span
-																		class={
-																			o.ownedQty! > 0
-																				? "text-emerald-300"
-																				: "text-slate-500"
-																		}
+																		class={[
+																			"shrink-0 rounded border px-1.5 py-0.25 text-[9px] font-semibold uppercase",
+																			style().cls,
+																		].join(" ")}
 																	>
-																		{o.ownedQty! > 0
-																			? `Owned: ${o.ownedQty}`
-																			: "Unowned"}
+																		{style().label}
 																	</span>
-																</Show>
-																<span class="text-sky-200">
-																	{formatPct(o.effectiveChance)}
-																</span>
+																	<a
+																		href={`/items/${o.itemId}`}
+																		data-testid={`sigilry-outcome-link-${o.itemId}`}
+																		class="truncate font-medium text-slate-200 transition hover:text-amber-200"
+																	>
+																		{item()?.name ??
+																			`Item #${o.itemId}`}
+																	</a>
+																	<Show when={o.weightBoosted}>
+																		<span class="rounded border border-amber-400/35 bg-amber-400/12 px-1 text-[9px] font-semibold text-amber-200">
+																			×2 Unowned
+																		</span>
+																	</Show>
+																</div>
+
+																<div class="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
+																	<Show
+																		when={!data().isCodexMode}
+																	>
+																		<span
+																			class={
+																				(o.ownedQty ?? 0) >
+																				0
+																					? "text-emerald-300"
+																					: o.discovered
+																						? "text-sky-300/80"
+																						: "text-slate-500"
+																			}
+																		>
+																			{(o.ownedQty ?? 0) > 0
+																				? `Owned: ${o.ownedQty}`
+																				: o.discovered
+																					? "Discovered"
+																					: "Undiscovered"}
+																		</span>
+																	</Show>
+																	<span class="text-sky-200">
+																		{formatChancePct(
+																			o.effectiveChance,
+																		)}
+																	</span>
+																</div>
 															</div>
-														</div>
-													);
-												}}
-											</For>
-										</div>
+														);
+													}}
+												</For>
+											</div>
+										</Show>
 									</div>
 								</div>
 							</article>
