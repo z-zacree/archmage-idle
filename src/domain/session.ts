@@ -164,12 +164,35 @@ export function decodeSaveString(rawInput: string): DecodedSave {
 }
 
 export function readMapEntries<K extends string | number, V>(
-	raw: [K, V][] | Record<string, V> | undefined | null,
+	raw: [K, V][] | V[] | Record<string, V> | undefined | null,
+	key?: string | ((entry: Record<string, unknown>) => string | number),
 ): [string, V][] {
-	if (!raw) return [];
-	if (Array.isArray(raw)) return raw.map(([k, v]) => [String(k), v]);
-	if (typeof raw === "object") return Object.entries(raw);
-	return [];
+	if (!raw || typeof raw !== "object") return [];
+	if (!Array.isArray(raw)) return Object.entries(raw);
+
+	const entries: [string, V][] = [];
+
+	for (const entry of raw) {
+		if (Array.isArray(entry)) {
+			if (entry.length >= 2) {
+				entries.push([String(entry[0]), entry[1]]);
+			}
+			continue;
+		}
+
+		if (!entry || typeof entry !== "object" || key === undefined) {
+			continue;
+		}
+
+		const record = entry as Record<string, unknown>;
+		const id = typeof key === "function" ? key(record) : record[key];
+
+		if (typeof id === "string" || typeof id === "number") {
+			entries.push([String(id), entry]);
+		}
+	}
+
+	return entries;
 }
 
 /** Exact Skill Points -> Skill Level curve (E8e = 1.5, CUe = 0.5). */
@@ -238,7 +261,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	const actionLevels = new Map<number, number>();
 	const actionExperience = new Map<number, number>();
 
-	for (const [k, v] of readMapEntries(save.xp?.actionExperience)) {
+	for (const [k, v] of readMapEntries(save.xp?.actionExperience, "actionId")) {
 		const id = Number(k);
 		if (Number.isFinite(id) && v && typeof v === "object") {
 			actionLevels.set(
@@ -250,7 +273,10 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	}
 
 	const locationLevels = new Map<string, number>();
-	for (const [k, v] of readMapEntries(save.xp?.locationExperience)) {
+	for (const [k, v] of readMapEntries(
+		save.xp?.locationExperience,
+		(entry) => `${entry.skillId}:${entry.locationId}`,
+	)) {
 		if (v && typeof v === "object") {
 			locationLevels.set(
 				k,
@@ -288,7 +314,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 
 	const conqueredLocations = new Set<number>();
 	const locationVictories = new Map<number, number>();
-	for (const [k, prog] of readMapEntries(save.map?.locationProgress)) {
+	for (const [k, prog] of readMapEntries(save.map?.locationProgress, "locationId")) {
 		const locId = Number(k);
 		if (!Number.isFinite(locId) || !prog || typeof prog !== "object") continue;
 		const victories = Number(prog.victories ?? 0);
@@ -376,7 +402,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 		if (n > 0) mercantileLevels.set(Number(k), n);
 	}
 	const eraLevels: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
-	for (const [k, v] of readMapEntries(save.chronomancy?.eras)) {
+	for (const [k, v] of readMapEntries(save.chronomancy?.eras, "id")) {
 		const eraId = Number(k);
 		if (eraId >= 1 && eraId <= 4 && v && typeof v === "object") {
 			eraLevels[eraId] = Math.max(0, Math.min(100, Math.floor(Number(v.level ?? 0))));
