@@ -3,6 +3,8 @@ import { getCatalog } from "../domain/catalog";
 import { computeSnapshotDiff } from "../domain/session";
 import { useSession } from "../state/sessionContext";
 import { Icon } from "../components/Icons";
+import { Tooltip } from "@kobalte/core/tooltip";
+import { CustomTooltip } from "../components/CustomTooltip";
 
 function formatSigned(val: number, decimals = 0): string {
 	const rounded = decimals > 0 ? Number(val.toFixed(decimals)) : Math.round(val);
@@ -17,6 +19,8 @@ export function OverviewView() {
 	const session = useSession();
 	const dungeonCount = catalog.locations.filter((l) => l.isDungeon).length;
 	const [selectedBaselineId, setSelectedBaselineId] = createSignal<string>("");
+
+	console.log(session.activeSave()?.skills);
 
 	const otherSnapshots = createMemo(() => {
 		const activeId = session.activeSnapshotId();
@@ -401,14 +405,7 @@ export function OverviewView() {
 							const spRatio = () => {
 								const st = skillState();
 								if (!st) return 0;
-								return st.level >= 100
-									? 100
-									: Math.min(
-											100,
-											(st.skillPointsIntoLevel /
-												Math.max(1, st.skillPointsForNextLevel)) *
-												100,
-										);
+								return (st.skillPoints / Math.max(1, st.maxSkillPoints)) * 100;
 							};
 
 							return (
@@ -436,21 +433,29 @@ export function OverviewView() {
 											when={skillState()}
 											fallback={
 												<span class="font-mono text-[11px] text-slate-400 tabular-nums">
-													T{skill.startingTier}–{skill.completionTier}
+													Levels 1 - 100
 												</span>
 											}
 										>
 											{(st) => (
 												<span class="font-mono text-[11px] text-slate-200 tabular-nums">
 													{st().unlocked ? `Lv ${st().level}` : "Locked"}{" "}
-													· {st().milestonesUnlocked}/10 MS
+													· {st().milestonesUnlocked}/10 Milestones
 												</span>
 											)}
 										</Show>
 									</div>
 									<Show when={skillState()}>
 										{(st) => (
-											<div class="mt-2 flex items-center gap-2">
+											<CustomTooltip
+												triggerClass="mt-2 flex w-full items-center gap-2"
+												content={
+													<>
+														{st().skillPoints}/{st().maxSkillPoints} SP
+														({spRatio().toFixed(2)}%)
+													</>
+												}
+											>
 												<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
 													<div
 														class="h-full rounded-full"
@@ -460,10 +465,12 @@ export function OverviewView() {
 														}}
 													/>
 												</div>
-												<span class="font-mono text-[10px] text-slate-400 tabular-nums">
-													{st().skillPoints} SP
-												</span>
-											</div>
+
+												<div class="flex w-12 font-mono text-[10px] text-slate-400 tabular-nums">
+													<span class="flex-1">{st().skillPoints} </span>
+													<span>SP</span>
+												</div>
+											</CustomTooltip>
 										)}
 									</Show>
 								</a>
