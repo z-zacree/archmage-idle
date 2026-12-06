@@ -65,7 +65,7 @@ export function LocationMasterDetail<T extends LocationListItem>(
 					testId={props.searchTestId}
 				/>
 
-				<div class="mt-2.5 flex max-h-[560px] flex-col gap-1 overflow-y-auto pr-0.5">
+				<div class="mt-2.5 flex max-h-140 flex-col gap-1 overflow-y-auto pr-0.5">
 					<Show
 						when={filteredLocations().length > 0}
 						fallback={

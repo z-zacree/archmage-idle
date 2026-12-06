@@ -3,12 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { evaluateAppraisalData } from "../../domain/skills";
 import type { AppraisalStudyActionView } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import {
-	compressionBadge,
-	formatDuration,
-	formatInt,
-	formatSignedPct,
-} from "../../ui/format";
+import { compressionBadge, formatDuration, formatInt, formatSignedPct } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { EmptyState } from "../ui/EmptyState";
@@ -72,7 +67,9 @@ export function AppraisalStation(props: AppraisalStationProps) {
 			const artName = catalog.itemById.get(a.mysteriousArtifactId)?.name.toLowerCase() ?? "";
 			if (artName.includes(q)) return true;
 			const curioName =
-				a.curioId != null ? (catalog.itemById.get(a.curioId)?.name.toLowerCase() ?? "") : "";
+				a.curioId != null
+					? (catalog.itemById.get(a.curioId)?.name.toLowerCase() ?? "")
+					: "";
 			if (curioName.includes(q)) return true;
 			return a.uniqueArtifactPool.some((uid) =>
 				(catalog.itemById.get(uid)?.name.toLowerCase() ?? "").includes(q),
@@ -103,14 +100,14 @@ export function AppraisalStation(props: AppraisalStationProps) {
 						<Tabs.Trigger
 							value="study"
 							data-testid="appraisal-tab-study"
-							class="cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-100 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none data-[selected]:bg-amber-500/15 data-[selected]:text-amber-200"
+							class="cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-100 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none data-selected:bg-amber-500/15 data-selected:text-amber-200"
 						>
 							Study ({data().studyActions.length})
 						</Tabs.Trigger>
 						<Tabs.Trigger
 							value="identify"
 							data-testid="appraisal-tab-identify"
-							class="cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-100 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none data-[selected]:bg-amber-500/15 data-[selected]:text-amber-200"
+							class="cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-100 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none data-selected:bg-amber-500/15 data-selected:text-amber-200"
 						>
 							Identify ({data().artifacts.length})
 						</Tabs.Trigger>
@@ -119,7 +116,9 @@ export function AppraisalStation(props: AppraisalStationProps) {
 					<div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
 						<span class="rounded-md border border-slate-800 bg-slate-950/80 px-2.5 py-1 font-mono tabular-nums">
 							2nd Outcome Threshold:{" "}
-							<strong class="text-amber-300">+{data().secondOutcomeThreshold} Lv</strong>
+							<strong class="text-amber-300">
+								+{data().secondOutcomeThreshold} Lv
+							</strong>
 						</span>
 						<Show when={data().curioStudyXpBonus.factors.length > 0}>
 							<StatBreakdownPopover
@@ -135,7 +134,8 @@ export function AppraisalStation(props: AppraisalStationProps) {
 								data-testid="appraisal-sages-monocle-badge"
 								class="rounded-md border border-purple-500/35 bg-purple-500/10 px-2 py-1 font-mono text-[11px] text-purple-200"
 							>
-								Sage&apos;s Monocle ({formatSignedPct(data().sagesMonocleXpBonus)} Curio XP)
+								Sage&apos;s Monocle ({formatSignedPct(data().sagesMonocleXpBonus)}{" "}
+								Curio XP)
 							</span>
 						</Show>
 						<Show when={data().relicOfPreservationActive}>
@@ -144,7 +144,8 @@ export function AppraisalStation(props: AppraisalStationProps) {
 								class="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] text-emerald-200"
 							>
 								Relic of Preservation (
-								{formatSignedPct(data().relicOfPreservationXpBonus)} XP when preserved)
+								{formatSignedPct(data().relicOfPreservationXpBonus)} XP when
+								preserved)
 							</span>
 						</Show>
 					</div>
@@ -159,8 +160,9 @@ export function AppraisalStation(props: AppraisalStationProps) {
 								data-testid="appraisal-study-empty"
 								class="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-400"
 							>
-								No Study Actions match the current filter. Turn off &ldquo;Hide Locked&rdquo;
-								to inspect all {data().studyActions.length} Study Actions.
+								No Study Actions match the current filter. Turn off &ldquo;Hide
+								Locked&rdquo; to inspect all {data().studyActions.length} Study
+								Actions.
 							</div>
 						}
 					>
@@ -182,7 +184,11 @@ export function AppraisalStation(props: AppraisalStationProps) {
 				</Tabs.Content>
 
 				{/* Identify Tab */}
-				<Tabs.Content value="identify" class="space-y-4" data-testid="appraisal-identify-view">
+				<Tabs.Content
+					value="identify"
+					class="space-y-4"
+					data-testid="appraisal-identify-view"
+				>
 					{/* Identify Action Header */}
 					<section class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4">
 						<div class="flex flex-wrap items-center justify-between gap-2">
@@ -191,8 +197,9 @@ export function AppraisalStation(props: AppraisalStationProps) {
 									{data().identifyAction.name}
 								</h3>
 								<p class="mt-0.5 text-xs text-slate-400">
-									Consumes 1 Mysterious Artifact from Scavenging to uncover a Location
-									Curio or Unique Artifact (no Echo or Resource Preservation).
+									Consumes 1 Mysterious Artifact from Scavenging to uncover a
+									Location Curio or Unique Artifact (no Echo or Resource
+									Preservation).
 								</p>
 							</div>
 							<div class="flex flex-wrap gap-1.5">

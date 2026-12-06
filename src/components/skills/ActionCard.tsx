@@ -72,7 +72,7 @@ function ActionItemChip(props: {
 				<span
 					data-testid={`item-chip-owned-${props.itemId}`}
 					class={[
-						"rounded px-1 py-0.25 font-mono text-[9px] tabular-nums",
+						"rounded px-1 py-px font-mono text-[9px] tabular-nums",
 						(ownedQty() ?? 0) > 0
 							? "bg-slate-800/90 text-amber-200"
 							: "bg-slate-950/70 text-slate-500",
@@ -141,7 +141,7 @@ export function ActionCard(props: ActionCardProps) {
 								{(cat) => (
 									<span
 										class={[
-											"rounded-full border px-1.5 py-0.25 text-[10px] font-medium capitalize",
+											"rounded-full border px-1.5 py-px text-[10px] font-medium capitalize",
 											CATEGORY_BADGE_TONES[cat()] ??
 												"border-slate-700 bg-slate-800/70 text-slate-300",
 										]}
