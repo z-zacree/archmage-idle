@@ -54,7 +54,7 @@ export interface ActionDef {
 	hiddenFromActionLists: boolean;
 	excludeFromExperience: boolean;
 	peerGroup: string | null;
-	unlockGoldCost: number | null;
+	unlockGoldCost: number | { gold: number } | null;
 	goldCost: number | null;
 	manaCost: number | null;
 	successRate: number | null;
@@ -265,7 +265,7 @@ export interface AstralWebNodeDef {
 	r: number;
 	ring: number;
 	index: number;
-	category: string;
+	category: number;
 	name: string;
 	description: string;
 	effect: {
@@ -274,6 +274,7 @@ export interface AstralWebNodeDef {
 		value?: number;
 		channel?: string;
 		skillId?: number;
+		actorScope?: ActorScope;
 	} | null;
 }
 
@@ -326,32 +327,37 @@ export interface CatalogData {
 	wizards: {
 		id: number;
 		name: string;
-		title?: string;
-		description?: string;
+		title: string;
+		description: string;
 		type: string;
 		element: string;
+		unlockSource: string;
+		unlockRequirement: number | null;
+		growthExponent: number;
 		spellIds: number[];
-		[k: string]: unknown;
 	}[];
 	wizardSpells: {
 		id: number;
 		name: string;
-		type?: string;
-		bonusId?: number | null;
-		targetSkillId?: number | null;
-		baseBonusValue?: number | null;
-		maxBonusMultiplier?: number | null;
-		channel?: string | null;
-		[k: string]: unknown;
+		description: string;
+		type: string;
+		element: string | null;
+		baseCooldownMs: number | null;
+		baseDamage: number | null;
+		bonusId: number | null;
+		targetSkillId: number | null;
+		baseBonusValue: number | null;
+		maxBonusMultiplier: number | null;
+		channel: string | null;
+		scaling: { perLevel: number } | null;
 	}[];
 	spiritSlots: {
 		id: number;
 		name: string;
-		description?: string;
-		color?: string;
+		description: string;
+		color: string;
 		spiritIds: number[];
 		unlockGoldCost: number;
-		[k: string]: unknown;
 	}[];
 	spirits: SpiritDef[];
 	sigilPassives: SigilPassiveDef[];
@@ -389,7 +395,7 @@ export interface CatalogData {
 		targetSkillId: number | null;
 		storageSlots: number | null;
 	}[];
-	shopMaterials: { itemId: number; name: string; baseCost: number; [k: string]: unknown }[];
+	shopMaterials: { itemId: number; name: string; description: string; baseCost: number }[];
 	itemTransforms: {
 		inputItemId: number;
 		outputItemId: number;

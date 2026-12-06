@@ -621,10 +621,7 @@ export function createCompanionSession(
 			const trimmed = rawInput.trim();
 			const decoded = decodeSaveString(trimmed);
 			const evaluated = evaluateSaveState(decoded, catalog);
-			console.log({ evaluated });
 			const summary = summarizeEvaluatedSave(evaluated);
-
-			// console.log({trimmed, decoded, evaluated, summary});
 
 			const existingIdx = state.snapshots.findIndex((s) => s.timestamp === decoded.timestamp);
 			let snap: SaveSnapshot;
