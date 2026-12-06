@@ -570,11 +570,8 @@ export function SkillsView() {
 		});
 	});
 
-	const lockedCount = createMemo(
-		() => actionEntries().filter((e) => !e.stats.unlocked).length,
-	);
+	const lockedCount = createMemo(() => actionEntries().filter((e) => !e.stats.unlocked).length);
 
-	// Reset category when switching skills
 	createEffect(
 		() => selectedSkillId(),
 		() => {
@@ -582,7 +579,6 @@ export function SkillsView() {
 		},
 	);
 
-	// Scroll deep-linked action into view if present
 	createEffect(
 		() => deepLinkedActionId(),
 		(actionId) => {
@@ -639,6 +635,9 @@ export function SkillsView() {
 								if (!s) return 0;
 								return (s.skillPoints / Math.max(1, s.maxSkillPoints)) * 100;
 							};
+
+							console.log(skill);
+
 							return (
 								<button
 									type="button"
@@ -671,7 +670,9 @@ export function SkillsView() {
 													fallback={
 														<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/80 tabular-nums">
 															<Icon name="lock" class="h-2.5 w-2.5" />
-															{skill.unlock ? `${formatGoldCompact(skill.unlock.cost)}g` : "Locked"}
+															{skill.unlock
+																? `${formatGoldCompact(skill.unlock.cost)}g`
+																: "Locked"}
 														</span>
 													}
 												>
@@ -689,9 +690,14 @@ export function SkillsView() {
 														`Lv ${s().level}`
 													) : (
 														<>
-															<Icon name="lock" class="h-2.5 w-2.5 text-amber-300/80" />
+															<Icon
+																name="lock"
+																class="h-2.5 w-2.5 text-amber-300/80"
+															/>
 															<span class="text-amber-300/80">
-																{skill.unlock ? `${formatGoldCompact(skill.unlock.cost)}g` : "Locked"}
+																{skill.unlock
+																	? `${formatGoldCompact(skill.unlock.cost)}g`
+																	: "Locked"}
 															</span>
 														</>
 													)}
@@ -749,10 +755,14 @@ export function SkillsView() {
 													>
 														<Icon name="lock" class="h-3 w-3" />
 														Unlock: {formatGoldCompact(u().cost)}g
-														<Show when={u().prerequisiteSkillId != null}>
+														<Show
+															when={u().prerequisiteSkillId != null}
+														>
 															{" "}
 															· Req{" "}
-															{catalog.skillById.get(u().prerequisiteSkillId!)?.name ??
+															{catalog.skillById.get(
+																u().prerequisiteSkillId!,
+															)?.name ??
 																`Skill ${u().prerequisiteSkillId}`}
 														</Show>
 													</span>
@@ -763,7 +773,9 @@ export function SkillsView() {
 								>
 									{(st) => (
 										<span
-											data-testid={st().unlocked ? undefined : "skill-unlock-cost"}
+											data-testid={
+												st().unlocked ? undefined : "skill-unlock-cost"
+											}
 											class={[
 												"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
 												st().unlocked
@@ -783,7 +795,6 @@ export function SkillsView() {
 							<p class="text-xs text-slate-400">{selectedSkill().description}</p>
 						</div>
 
-						{/* Hide Locked Toggle (Kobalte Switch, OFF by default) */}
 						<div class="flex items-center gap-2">
 							<Switch
 								checked={hideLocked()}
@@ -801,12 +812,16 @@ export function SkillsView() {
 								<Switch.Control
 									class={[
 										"inline-flex h-4 w-7 items-center rounded-full p-0.5 transition",
-										hideLocked() ? "bg-amber-400/80 justify-end" : "bg-slate-700 justify-start",
+										hideLocked()
+											? "bg-amber-400/80 justify-end"
+											: "bg-slate-700 justify-start",
 									].join(" ")}
 								>
 									<Switch.Thumb class="h-3 w-3 rounded-full bg-slate-950 shadow-sm" />
 								</Switch.Control>
-								<Switch.Label class="cursor-pointer select-none">Hide Locked</Switch.Label>
+								<Switch.Label class="cursor-pointer select-none">
+									Hide Locked
+								</Switch.Label>
 								<Show when={lockedCount() > 0}>
 									<span class="rounded bg-slate-800 px-1.5 py-0.25 font-mono text-[10px] text-slate-300 tabular-nums">
 										{lockedCount()}
@@ -944,7 +959,10 @@ export function SkillsView() {
 									class="rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.5 text-[10px] font-medium text-purple-200"
 								>
 									Altered World Swap: from{" "}
-									{catalog.skillById.get(bonusSummary().swappedWithSkillId!)?.name}
+									{
+										catalog.skillById.get(bonusSummary().swappedWithSkillId!)
+											?.name
+									}
 								</span>
 							</Show>
 						</div>
@@ -1024,7 +1042,6 @@ export function SkillsView() {
 						</div>
 					}
 				>
-					{/* Category Filter Pills (Kobalte Tabs when >1 category exists) */}
 					<Show when={categories().length > 2}>
 						<Tabs
 							value={selectedCategory()}

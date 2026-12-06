@@ -1,4 +1,5 @@
 import type { Catalog } from "./catalog";
+import type { SavedWizard } from "./saveTypes";
 import type {
 	ActionStats,
 	ActionStatsOptions,
@@ -8,6 +9,7 @@ import type {
 	EffectiveMilestone,
 	EvaluatedSave,
 	SkillBonusSummary,
+	SkillMilestoneDef,
 	StatBreakdown,
 } from "./types";
 
@@ -52,10 +54,6 @@ function getUsableInventoryQty(save: EvaluatedSave, itemId: number): number {
 	}
 	return qty;
 }
-
-// ============================================================
-// Static v3.0.10 Spec Tables for Catalog Entries Missing Fields
-// ============================================================
 
 interface ConceptSpec {
 	perLevel: number;
@@ -209,10 +207,6 @@ const WIZARD_PASSIVE_SPECS: Record<number, WizardPassiveSpec> = {
 	1210: { bonusId: 2802, base: 0.1, maxMult: 4, channel: "multiplicative" }, // Murkveil: Mana Regen
 };
 
-// ============================================================
-// Bonus Container (pt) & Bonus Engine
-// ============================================================
-
 export class BonusContainer {
 	readonly bonusId: number;
 	readonly label: string;
@@ -355,6 +349,14 @@ export class BonusEngine {
 		this.getOrCreateSkill(skillId, norm).register({ ...factor, bonusId: norm, skillId });
 	}
 
+	registerScoped(factor: BonusFactor, targetSkillId?: number | null): void {
+		if (targetSkillId != null && isSkillScopedBonusId(factor.bonusId)) {
+			this.registerSkill(targetSkillId, factor);
+		} else {
+			this.registerGlobal(factor);
+		}
+	}
+
 	evaluateGlobal(
 		bonusId: number,
 		actor: Exclude<ActorScope, "all"> = "archmage",
@@ -386,10 +388,6 @@ export class BonusEngine {
 	}
 }
 
-// ============================================================
-// Helper: Milestone Value Calculation
-// ============================================================
-
 export function computeMilestoneEffectiveValue(
 	rawValue: number,
 	isMultiplicative: boolean,
@@ -419,18 +417,104 @@ export function formatMilestoneValue(value: number, format: string, channel: Bon
 	return `${sign}${Number(value.toFixed(2))}`;
 }
 
-// ============================================================
-// Build 1:1 Bonus Engine from EvaluatedSave
-// ============================================================
+function createBaseBreakdown(
+	label: string,
+	baseValue: number,
+	unit: StatBreakdown["unit"],
+): StatBreakdown {
+	return {
+		label,
+		baseValue,
+		effectiveValue: baseValue,
+		multiplicativeProduct: 1,
+		additiveSum: 0,
+		combinedMultiplier: 1,
+		factors: [],
+		unit,
+	};
+}
+
+function resolveMilestone(
+	engine: BonusEngine,
+	ms: SkillMilestoneDef,
+	skillId: number,
+	ngPlusTier: number,
+) {
+	const meta = engine.getBonusMeta(ms.bonusId);
+	const isMult = ms.channel ? ms.channel === "multiplicative" : meta.format === "multiplier";
+	const channel: BonusChannel = isMult ? "multiplicative" : "additive";
+	const effectiveValue = computeMilestoneEffectiveValue(
+		ms.value,
+		isMult,
+		ngPlusTier,
+		ms.ngPlusAdditiveBonusPerTier,
+	);
+	const targetSkillId = ms.targetSkillId ?? (isSkillScopedBonusId(ms.bonusId) ? skillId : null);
+	return { meta, channel, effectiveValue, targetSkillId };
+}
+
+function resolveWizardRole(
+	wiz: SavedWizard,
+	def: Catalog["wizards"][number],
+	commanderId: number | null,
+	acolyteId: number | null,
+): string {
+	if (wiz.currentRole) return wiz.currentRole;
+	if (def.type === "major") return commanderId === def.id ? "commander" : "manager";
+	return acolyteId === def.id ? "acolyte" : "assistant";
+}
+
+function computeFieldResearchState(save: EvaluatedSave | null) {
+	const unlocked = save?.raw.shop?.fieldResearchPurchased === true;
+	const stock = save?.inventory.get(562) ?? 0;
+	const spendRate = Number(save?.raw.research?.fieldResearchSpendRate ?? 0);
+	const hasVip1 = (save?.raw.iap?.purchasedPacks ?? []).includes(100);
+	const maxBoost = hasVip1 ? 5 : 2;
+	const rateMultiplier =
+		unlocked && spendRate > 0 && stock > 0 ? 1 + maxBoost * (spendRate / 10) : 1;
+	return { unlocked, stock, spendRate, maxBoost, rateMultiplier };
+}
+
+function computeActiveCauldronState(catalog: Catalog, save: EvaluatedSave | null) {
+	const raw = save?.raw.cauldron;
+	const active = Boolean(raw?.unlocked && raw.burningEnabled && raw.currentElement);
+	const tier = clamp(Math.floor(Number(raw?.currentTier ?? 0)), 0, 5);
+	const hearthActive = active && Boolean(raw?.hearthEnabled && raw.hearthUnlocked !== false);
+	const crucibleActive = active && Boolean(raw?.crucibleEnabled && raw.crucibleUnlocked !== false);
+	const magnitudeMultiplier = (hearthActive ? 2 : 1) * (crucibleActive ? 2 : 1);
+	const buff: Catalog["cauldronBuffs"][number] | null = active
+		? (catalog.cauldronBuffs.find((b) => b.element === raw?.currentElement) ?? null)
+		: null;
+	const delta = buff
+		? CAULDRON_TIER_BASE[tier] * buff.bonusScale * (magnitudeMultiplier / 4)
+		: 0;
+	const chambers =
+		hearthActive && crucibleActive
+			? "Hearth+Crucible"
+			: hearthActive
+				? "Hearth"
+				: crucibleActive
+					? "Crucible"
+					: "Base";
+	return {
+		active,
+		element: active ? (raw?.currentElement ?? null) : null,
+		tier,
+		hearthEnabled: Boolean(raw?.hearthEnabled),
+		crucibleEnabled: Boolean(raw?.crucibleEnabled),
+		magnitudeMultiplier,
+		buff,
+		delta,
+		chambers,
+	};
+}
 
 export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEngine {
 	const engine = new BonusEngine(catalog, save.activeWorldId);
 	const raw = save.raw;
 
-	// ---- 1. Astral Web Nodes (register first so dependent multipliers like 2934 & 2942 are ready) ----
-	const allocatedNodes = Array.isArray(raw.worldEngine?.allocated)
-		? raw.worldEngine!.allocated
-		: [];
+	// Astral Web nodes register first so downstream strength multipliers (2934, 2942) are ready
+	const allocatedNodes = raw.worldEngine?.allocated ?? [];
 	const astralById = new Map(catalog.astralWeb.map((n) => [n.id, n]));
 	for (const nodeId of allocatedNodes) {
 		const node = astralById.get(nodeId);
@@ -438,7 +522,6 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		if (!node || !eff || eff.bonusId == null || eff.value == null) continue;
 		const channel: BonusChannel =
 			eff.channel === "multiplicative" ? "multiplicative" : "additive";
-		const actorScope: ActorScope = eff.actorScope ?? "all";
 		const factor: BonusFactor = {
 			id: `${eff.bonusId}:astral:${node.id}`,
 			bonusId: eff.bonusId,
@@ -446,7 +529,7 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 			sourceCategory: "astralWeb",
 			channel,
 			value: eff.value,
-			actorScope,
+			actorScope: eff.actorScope ?? "all",
 			skillId: eff.target === "skill" ? eff.skillId : undefined,
 		};
 		if (eff.target === "skill" && eff.skillId != null) {
@@ -456,53 +539,38 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		}
 	}
 
-	// ---- 2. VIP Ranks & IAP Packs (save.raw.iap.purchasedPacks) ----
-	const purchasedPacks = new Set<number>(
-		Array.isArray(raw.iap?.purchasedPacks) ? raw.iap!.purchasedPacks : [],
-	);
+	const purchasedPacks = new Set<number>(raw.iap?.purchasedPacks ?? []);
 	for (const rank of catalog.vipRanks) {
 		if (!purchasedPacks.has(rank.id)) continue;
 		rank.bonusFactors.forEach((bf, idx) => {
 			if (bf.bonusId == null || bf.value == null) return;
 			const meta = engine.getBonusMeta(bf.bonusId);
-			const channel: BonusChannel = bf.channel
+			const isMult = bf.channel
 				? bf.channel === "multiplicative"
-					? "multiplicative"
-					: "additive"
-				: meta.format === "multiplier"
-					? "multiplicative"
-					: "additive";
+				: meta.format === "multiplier";
 			engine.registerGlobal({
 				id: `${bf.bonusId}:vip:${rank.id}:${idx}`,
 				bonusId: bf.bonusId,
 				label: `VIP ${rank.tier} (${rank.name})`,
 				sourceCategory: "vip",
-				channel,
+				channel: isMult ? "multiplicative" : "additive",
 				value: bf.value,
 				actorScope: "all",
 			});
 		});
 	}
 	if (purchasedPacks.has(8)) {
-		// IAP Pack 8: Animus Augment -> Animus-scoped x1.1 XP & x1.1 Output
-		engine.registerGlobal({
-			id: "2001:iap:animus_augment",
-			bonusId: 2001,
-			label: "Animus Augment",
-			sourceCategory: "iap",
-			channel: "multiplicative",
-			value: 1.1,
-			actorScope: "animus",
-		});
-		engine.registerGlobal({
-			id: "2012:iap:animus_augment",
-			bonusId: 2012,
-			label: "Animus Augment",
-			sourceCategory: "iap",
-			channel: "multiplicative",
-			value: 1.1,
-			actorScope: "animus",
-		});
+		for (const bonusId of [2001, 2012]) {
+			engine.registerGlobal({
+				id: `${bonusId}:iap:animus_augment`,
+				bonusId,
+				label: "Animus Augment",
+				sourceCategory: "iap",
+				channel: "multiplicative",
+				value: 1.1,
+				actorScope: "animus",
+			});
+		}
 	}
 	const vipPlusFlags: [number, number, string][] = [
 		[9, 2949, "VIP+ 1: Chromatic Crafting"],
@@ -511,59 +579,47 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		[12, 2952, "VIP+ 5: Early Spillover"],
 	];
 	for (const [packId, bonusId, label] of vipPlusFlags) {
-		if (purchasedPacks.has(packId)) {
-			engine.registerGlobal({
-				id: `${bonusId}:iap:${packId}`,
-				bonusId,
-				label,
-				sourceCategory: "vip",
-				channel: "additive",
-				value: 1,
-				actorScope: "all",
-			});
-		}
+		if (!purchasedPacks.has(packId)) continue;
+		engine.registerGlobal({
+			id: `${bonusId}:iap:${packId}`,
+			bonusId,
+			label,
+			sourceCategory: "vip",
+			channel: "additive",
+			value: 1,
+			actorScope: "all",
+		});
 	}
 
-	// ---- 3. Skill Milestones (2 + ngPlusTier scaling & Altered World swaps) ----
+	// Skill Milestones (2 + ngPlusTier scaling & Altered World swaps)
 	for (const skill of catalog.skills) {
 		const st = save.skills.get(skill.id);
-		if (!st || !st.unlocked) continue;
-		const sourceSkillId = engine.getMilestoneSourceSkillId(skill.id);
-		const sourceSkill = catalog.skillById.get(sourceSkillId) ?? skill;
+		if (!st?.unlocked) continue;
+		const sourceSkill = catalog.skillById.get(engine.getMilestoneSourceSkillId(skill.id)) ?? skill;
 		for (const ms of sourceSkill.milestones) {
 			if (st.level < ms.level) continue;
-			const meta = engine.getBonusMeta(ms.bonusId);
-			const isMult = ms.channel
-				? ms.channel === "multiplicative"
-				: meta.format === "multiplier";
-			const channel: BonusChannel = isMult ? "multiplicative" : "additive";
-			const effectiveValue = computeMilestoneEffectiveValue(
-				ms.value,
-				isMult,
+			const { channel, effectiveValue, targetSkillId } = resolveMilestone(
+				engine,
+				ms,
+				skill.id,
 				save.ngPlusTier,
-				ms.ngPlusAdditiveBonusPerTier,
 			);
-			const targetSkillId =
-				ms.targetSkillId ?? (isSkillScopedBonusId(ms.bonusId) ? skill.id : null);
-			const factor: BonusFactor = {
-				id: `${ms.bonusId}:milestone:${skill.id}:${ms.level}`,
-				bonusId: ms.bonusId,
-				label: `${skill.name} Lv ${ms.level} Milestone`,
-				sourceCategory: "milestone",
-				channel,
-				value: effectiveValue,
-				actorScope: "all",
-				skillId: targetSkillId ?? undefined,
-			};
-			if (targetSkillId != null && isSkillScopedBonusId(ms.bonusId)) {
-				engine.registerSkill(targetSkillId, factor);
-			} else {
-				engine.registerGlobal(factor);
-			}
+			engine.registerScoped(
+				{
+					id: `${ms.bonusId}:milestone:${skill.id}:${ms.level}`,
+					bonusId: ms.bonusId,
+					label: `${skill.name} Lv ${ms.level} Milestone`,
+					sourceCategory: "milestone",
+					channel,
+					value: effectiveValue,
+					actorScope: "all",
+					skillId: targetSkillId ?? undefined,
+				},
+				targetSkillId,
+			);
 		}
 	}
 
-	// ---- 4. Attunement Derived Flat Arcane Pulse Damage ----
 	const attState = save.skills.get(15);
 	if (attState?.unlocked && attState.level > 1) {
 		engine.registerGlobal({
@@ -577,7 +633,6 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		});
 	}
 
-	// ---- 5. Concept Upgrades ----
 	const meditationStrength = engine.getSourceStrength("meditation");
 	const conceptUpgradeById = new Map(
 		catalog.concepts.flatMap((c) => c.upgrades.map((u) => [u.id, u] as const)),
@@ -588,29 +643,25 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		const spec = CONCEPT_SPECS[upgradeId];
 		if (!def || !spec) continue;
 		const delta = spec.perLevel * level * meditationStrength;
-		const value = spec.channel === "multiplicative" ? 1 + delta : delta;
 		const targetSkillId =
 			def.targetSkillId ??
 			spec.targetSkillId ??
 			(isSkillScopedBonusId(def.bonusId) ? inferSkillIdFromText(def.description) : null);
-		const factor: BonusFactor = {
-			id: `${def.bonusId}:concept:${upgradeId}`,
-			bonusId: def.bonusId,
-			label: `Concept: ${def.name} (Lv ${level})`,
-			sourceCategory: "concept",
-			channel: spec.channel,
-			value,
-			actorScope: "all",
-			skillId: targetSkillId ?? undefined,
-		};
-		if (targetSkillId != null && isSkillScopedBonusId(def.bonusId)) {
-			engine.registerSkill(targetSkillId, factor);
-		} else {
-			engine.registerGlobal(factor);
-		}
+		engine.registerScoped(
+			{
+				id: `${def.bonusId}:concept:${upgradeId}`,
+				bonusId: def.bonusId,
+				label: `Concept: ${def.name} (Lv ${level})`,
+				sourceCategory: "concept",
+				channel: spec.channel,
+				value: spec.channel === "multiplicative" ? 1 + delta : delta,
+				actorScope: "all",
+				skillId: targetSkillId ?? undefined,
+			},
+			targetSkillId,
+		);
 	}
 
-	// ---- 6. Mercantile Skill Tree ----
 	const mercantileStrength = engine.getSourceStrength("mercantile");
 	const mercNodeById = new Map(catalog.mercantileTree.map((n) => [n.id, n]));
 	for (const [nodeId, level] of save.mercantileLevels.entries()) {
@@ -619,51 +670,44 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		if (!spec) continue;
 		const node = mercNodeById.get(nodeId);
 		const delta = spec.perLevel * level * mercantileStrength;
-		const value = spec.channel === "multiplicative" ? 1 + delta : delta;
-		const factor: BonusFactor = {
-			id: `${spec.bonusId}:mercantile:${nodeId}`,
-			bonusId: spec.bonusId,
-			label: `Mercantile: ${node?.name ?? `Node ${nodeId}`} (Lv ${level})`,
-			sourceCategory: "mercantile",
-			channel: spec.channel,
-			value,
-			actorScope: "all",
-			skillId: spec.targetSkillId,
-		};
-		if (spec.targetSkillId != null && isSkillScopedBonusId(spec.bonusId)) {
-			engine.registerSkill(spec.targetSkillId, factor);
-		} else {
-			engine.registerGlobal(factor);
-		}
+		engine.registerScoped(
+			{
+				id: `${spec.bonusId}:mercantile:${nodeId}`,
+				bonusId: spec.bonusId,
+				label: `Mercantile: ${node?.name ?? `Node ${nodeId}`} (Lv ${level})`,
+				sourceCategory: "mercantile",
+				channel: spec.channel,
+				value: spec.channel === "multiplicative" ? 1 + delta : delta,
+				actorScope: "all",
+				skillId: spec.targetSkillId,
+			},
+			spec.targetSkillId,
+		);
 	}
 
-	// ---- 7. Guild Shop (Additive Channel Nuance!) ----
-	const guildPurchases = raw.guildShop?.purchases ?? {};
+	// Guild Shop uses the additive channel
 	const guildItemById = new Map(catalog.guildShop.map((g) => [g.id, g]));
-	for (const [rawId, rawRanks] of Object.entries(guildPurchases)) {
+	for (const [rawId, rawRanks] of Object.entries(raw.guildShop?.purchases ?? {})) {
 		const id = Number(rawId);
 		const ranks = Math.max(0, Math.floor(Number(rawRanks ?? 0)));
 		const spec = GUILD_SHOP_SPECS[id];
 		if (!spec || ranks <= 0) continue;
 		const item = guildItemById.get(id);
-		const factor: BonusFactor = {
-			id: `${spec.bonusId}:guildShop:${id}`,
-			bonusId: spec.bonusId,
-			label: `Guild Shop: ${item?.name ?? `#${id}`} (Rk ${ranks})`,
-			sourceCategory: "guildShop",
-			channel: "additive",
-			value: spec.perRank * ranks,
-			actorScope: "all",
-			skillId: spec.targetSkillId,
-		};
-		if (spec.targetSkillId != null && isSkillScopedBonusId(spec.bonusId)) {
-			engine.registerSkill(spec.targetSkillId, factor);
-		} else {
-			engine.registerGlobal(factor);
-		}
+		engine.registerScoped(
+			{
+				id: `${spec.bonusId}:guildShop:${id}`,
+				bonusId: spec.bonusId,
+				label: `Guild Shop: ${item?.name ?? `#${id}`} (Rk ${ranks})`,
+				sourceCategory: "guildShop",
+				channel: "additive",
+				value: spec.perRank * ranks,
+				actorScope: "all",
+				skillId: spec.targetSkillId,
+			},
+			spec.targetSkillId,
+		);
 	}
 
-	// ---- 8. Gold Shop Permanent Bonuses ----
 	const lectureEff = Number(raw.shop?.lectureEfficiencyLevel ?? 0);
 	if (lectureEff > 0) {
 		engine.registerGlobal({
@@ -689,7 +733,6 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		});
 	}
 
-	// ---- 9. Unlocked Spirits (All unlocked spirits active permanently!) ----
 	const spiritStrength = engine.getSourceStrength("spirit");
 	for (const sp of catalog.spirits) {
 		if (!save.unlockedSpirits.has(sp.id)) continue;
@@ -697,105 +740,88 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		const progress = clamp((lv - 1) / 99, 0, 1);
 		if (progress <= 0) continue;
 		const isMult = sp.bonusMode === "multiplicative";
-		const channel: BonusChannel = isMult ? "multiplicative" : "additive";
-		const value = isMult
-			? 1 + (sp.maxBonus - 1) * progress * spiritStrength
-			: sp.maxBonus * progress * spiritStrength;
 		const targetSkillId =
 			sp.targetSkillId ??
 			(isSkillScopedBonusId(sp.bonusId) ? inferSkillIdFromText(sp.effectLabel) : null);
-		const factor: BonusFactor = {
-			id: `${sp.bonusId}:spirit:${sp.id}`,
-			bonusId: sp.bonusId,
-			label: `Spirit: ${sp.name} (Lv ${lv})`,
-			sourceCategory: "spirit",
-			channel,
-			value,
-			actorScope: "all",
-			skillId: targetSkillId ?? undefined,
-		};
-		if (targetSkillId != null && isSkillScopedBonusId(sp.bonusId)) {
-			engine.registerSkill(targetSkillId, factor);
-		} else {
-			engine.registerGlobal(factor);
-		}
+		engine.registerScoped(
+			{
+				id: `${sp.bonusId}:spirit:${sp.id}`,
+				bonusId: sp.bonusId,
+				label: `Spirit: ${sp.name} (Lv ${lv})`,
+				sourceCategory: "spirit",
+				channel: isMult ? "multiplicative" : "additive",
+				value: isMult
+					? 1 + (sp.maxBonus - 1) * progress * spiritStrength
+					: sp.maxBonus * progress * spiritStrength,
+				actorScope: "all",
+				skillId: targetSkillId ?? undefined,
+			},
+			targetSkillId,
+		);
 	}
 
-	// ---- 10. Wizards (Manager/Assistant passives & Commander/Acolyte combat) ----
 	const wizardStrength = engine.getSourceStrength("wizard");
 	const wizardDefById = new Map(catalog.wizards.map((w) => [w.id, w]));
-	const wizardEntries = Array.isArray(raw.wizards?.wizards) ? raw.wizards!.wizards : [];
 	const loadoutCommanderId = raw.battle?.loadout?.commanderId ?? null;
 	const loadoutAcolyteId = raw.battle?.loadout?.apprenticeId ?? null;
 
-	for (const entry of wizardEntries) {
+	for (const entry of raw.wizards?.wizards ?? []) {
 		const wiz = Array.isArray(entry) ? entry[1] : entry;
-		if (!wiz || !wiz.isUnlocked) continue;
+		if (!wiz?.isUnlocked) continue;
 		const def = wizardDefById.get(wiz.wizardId);
 		if (!def) continue;
 		const lv = clamp(Math.floor(Number(wiz.level ?? 1)), 1, 102);
-		const role =
-			wiz.currentRole ??
-			(def.type === "major"
-				? loadoutCommanderId === def.id
-					? "commander"
-					: "manager"
-				: loadoutAcolyteId === def.id
-					? "acolyte"
-					: "assistant");
+		const role = resolveWizardRole(wiz, def, loadoutCommanderId, loadoutAcolyteId);
 
 		if (role === "manager" || role === "assistant") {
 			const progress = Math.pow(clamp((lv - 1) / 99, 0, 1), def.growthExponent);
 			for (const spellId of def.spellIds) {
 				const spec = WIZARD_PASSIVE_SPECS[spellId];
 				if (!spec) continue;
-				const mult = 1 + (spec.maxMult - 1) * progress;
-				const delta = spec.base * mult * wizardStrength;
-				const value = spec.channel === "multiplicative" ? 1 + delta : delta;
-				const factor: BonusFactor = {
-					id: `${spec.bonusId}:wizard:${def.id}:${spellId}`,
-					bonusId: spec.bonusId,
-					label: `Wizard: ${def.name} (Lv ${lv})`,
-					sourceCategory: "wizard",
-					channel: spec.channel,
-					value,
-					actorScope: "all",
-					skillId: spec.targetSkillId,
-				};
-				if (spec.targetSkillId != null && isSkillScopedBonusId(spec.bonusId)) {
-					engine.registerSkill(spec.targetSkillId, factor);
-				} else {
-					engine.registerGlobal(factor);
-				}
+				const delta = spec.base * (1 + (spec.maxMult - 1) * progress) * wizardStrength;
+				engine.registerScoped(
+					{
+						id: `${spec.bonusId}:wizard:${def.id}:${spellId}`,
+						bonusId: spec.bonusId,
+						label: `Wizard: ${def.name} (Lv ${lv})`,
+						sourceCategory: "wizard",
+						channel: spec.channel,
+						value: spec.channel === "multiplicative" ? 1 + delta : delta,
+						actorScope: "all",
+						skillId: spec.targetSkillId,
+					},
+					spec.targetSkillId,
+				);
 			}
-		} else if (role === "commander" || role === "acolyte") {
-			const linearProgress = clamp((lv - 1) / 99, 0, 1);
-			const burstBonusId = role === "commander" ? 2867 : 2868;
+			continue;
+		}
+		if (role !== "commander" && role !== "acolyte") continue;
+
+		const linearProgress = clamp((lv - 1) / 99, 0, 1);
+		const burstBonusId = role === "commander" ? 2867 : 2868;
+		engine.registerGlobal({
+			id: `${burstBonusId}:wizard:${def.id}`,
+			bonusId: burstBonusId,
+			label: `${role === "commander" ? "Commander" : "Acolyte"}: ${def.name} (Lv ${lv})`,
+			sourceCategory: "wizard",
+			channel: "multiplicative",
+			value: 1 + 3.25 * linearProgress * wizardStrength,
+			actorScope: "all",
+		});
+		const castSpeedSteps = lv >= 9 ? 1 + Math.floor((lv - 9) / 10) : 0;
+		if (castSpeedSteps > 0) {
 			engine.registerGlobal({
-				id: `${burstBonusId}:wizard:${def.id}`,
-				bonusId: burstBonusId,
-				label: `${role === "commander" ? "Commander" : "Acolyte"}: ${def.name} (Lv ${lv})`,
+				id: `2022:wizard:${def.id}`,
+				bonusId: 2022,
+				label: `${def.name} Cast Speed (Lv ${lv})`,
 				sourceCategory: "wizard",
-				channel: "multiplicative",
-				value: 1 + 3.25 * linearProgress * wizardStrength,
+				channel: "additive",
+				value: castSpeedSteps * 0.01 * wizardStrength,
 				actorScope: "all",
 			});
-			const castSpeedSteps = lv >= 9 ? 1 + Math.floor((lv - 9) / 10) : 0;
-			if (castSpeedSteps > 0) {
-				engine.registerGlobal({
-					id: `2022:wizard:${def.id}`,
-					bonusId: 2022,
-					label: `${def.name} Cast Speed (Lv ${lv})`,
-					sourceCategory: "wizard",
-					channel: "additive",
-					value: castSpeedSteps * 0.01 * wizardStrength,
-					actorScope: "all",
-				});
-			}
 		}
 	}
 
-	// ---- 11. Chronomancy Era Stability ----
 	const totalStability = save.totalEraStability;
 	if (totalStability > 0) {
 		const oddLevels = Math.ceil(totalStability / 2);
@@ -827,44 +853,27 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		}
 	}
 
-	// ---- 12. Runic Cauldron (Hearth x2, Crucible x2) ----
-	const cauldron = raw.cauldron;
-	if (cauldron?.unlocked && cauldron.burningEnabled && cauldron.currentElement) {
-		const buff = catalog.cauldronBuffs.find((b) => b.element === cauldron.currentElement);
-		const tier = clamp(Math.floor(Number(cauldron.currentTier ?? 0)), 0, 5);
-		if (buff) {
-			let mag = 1;
-			if (cauldron.hearthEnabled && cauldron.hearthUnlocked !== false) mag *= 2;
-			if (cauldron.crucibleEnabled && cauldron.crucibleUnlocked !== false) mag *= 2;
-			const delta = CAULDRON_TIER_BASE[tier] * buff.bonusScale * (mag / 4);
-			const isMult = buff.channel === "multiplicative";
-			const chambers =
-				mag === 4
-					? "Hearth+Crucible"
-					: cauldron.hearthEnabled
-						? "Hearth"
-						: cauldron.crucibleEnabled
-							? "Crucible"
-							: "Base";
-			engine.registerGlobal({
-				id: `${buff.bonusId}:cauldron:${buff.element}`,
-				bonusId: buff.bonusId,
-				label: `Cauldron T${tier} ${buff.element[0].toUpperCase() + buff.element.slice(1)} (${chambers})`,
-				sourceCategory: "cauldron",
-				channel: isMult ? "multiplicative" : "additive",
-				value: isMult ? 1 + delta : delta,
-				actorScope: "all",
-			});
-		}
+	const cauldronState = computeActiveCauldronState(catalog, save);
+	if (cauldronState.buff) {
+		const isMult = cauldronState.buff.channel === "multiplicative";
+		const elemName =
+			cauldronState.buff.element[0].toUpperCase() + cauldronState.buff.element.slice(1);
+		engine.registerGlobal({
+			id: `${cauldronState.buff.bonusId}:cauldron:${cauldronState.buff.element}`,
+			bonusId: cauldronState.buff.bonusId,
+			label: `Cauldron T${cauldronState.tier} ${elemName} (${cauldronState.chambers})`,
+			sourceCategory: "cauldron",
+			channel: isMult ? "multiplicative" : "additive",
+			value: isMult ? 1 + cauldronState.delta : cauldronState.delta,
+			actorScope: "all",
+		});
 	}
 
-	// ---- 13. Owned Inventory Sigil Passives ----
 	const sigilStrength = engine.getSourceStrength("sigil");
 	for (const sp of catalog.sigilPassives) {
 		if ((save.inventory.get(sp.itemId) ?? 0) <= 0) continue;
 		const itemName = catalog.itemById.get(sp.itemId)?.name ?? `Sigil ${sp.itemId}`;
 
-		// Combat Passive
 		if (sp.combatBonusId && sp.combatBonusValue) {
 			const meta = engine.getBonusMeta(sp.combatBonusId);
 			const isMult = sp.combatChannel
@@ -882,7 +891,6 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 			});
 		}
 
-		// Skilling Passive
 		if (sp.skillingBonusId && sp.skillingBonusValue) {
 			const meta = engine.getBonusMeta(sp.skillingBonusId);
 			const isMult = sp.skillingChannel
@@ -894,25 +902,22 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 				(isSkillScopedBonusId(sp.skillingBonusId)
 					? inferSkillIdFromText(sp.skillingBonusDescription)
 					: null);
-			const factor: BonusFactor = {
-				id: `${sp.skillingBonusId}:sigil:skill:${sp.itemId}`,
-				bonusId: sp.skillingBonusId,
-				label: `Sigil: ${itemName}`,
-				sourceCategory: "sigil",
-				channel: isMult ? "multiplicative" : "additive",
-				value: isMult ? 1 + delta : delta,
-				actorScope: "all",
-				skillId: targetSkillId ?? undefined,
-			};
-			if (targetSkillId != null && isSkillScopedBonusId(sp.skillingBonusId)) {
-				engine.registerSkill(targetSkillId, factor);
-			} else {
-				engine.registerGlobal(factor);
-			}
+			engine.registerScoped(
+				{
+					id: `${sp.skillingBonusId}:sigil:skill:${sp.itemId}`,
+					bonusId: sp.skillingBonusId,
+					label: `Sigil: ${itemName}`,
+					sourceCategory: "sigil",
+					channel: isMult ? "multiplicative" : "additive",
+					value: isMult ? 1 + delta : delta,
+					actorScope: "all",
+					skillId: targetSkillId ?? undefined,
+				},
+				targetSkillId,
+			);
 		}
 	}
 
-	// ---- 14. Equipped Skilling Artifact, Aspect & Tome ----
 	const loadout = raw.battle?.loadout;
 	if (loadout?.skillingArtifactId != null) {
 		const artId = loadout.skillingArtifactId;
@@ -1002,10 +1007,6 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 
 	return engine;
 }
-
-// ============================================================
-// Dynamic Action Stats Evaluation
-// ============================================================
 
 function combineMultiplicativeBreakdowns(
 	label: string,
@@ -1108,121 +1109,7 @@ export function evaluateActionStats(
 			action.selectableInputs.length > 0 ||
 			(action.requirementBands?.length ?? 0) > 0);
 
-	// ---- Codex Mode (save === null): pure Base Values ----
 	if (!save) {
-		const rate: StatBreakdown = {
-			label: "Action Rate",
-			baseValue: 1,
-			effectiveValue: 1,
-			multiplicativeProduct: 1,
-			additiveSum: 0,
-			combinedMultiplier: 1,
-			factors: [],
-			unit: "multiplier",
-		};
-		const duration: StatBreakdown = {
-			label: "Action Time",
-			baseValue: baseTimeSec,
-			effectiveValue: baseTimeSec,
-			multiplicativeProduct: 1,
-			additiveSum: 0,
-			combinedMultiplier: 1,
-			factors: [],
-			unit: "seconds",
-		};
-		const xp: StatBreakdown = {
-			label: "Action XP",
-			baseValue: baseXp,
-			effectiveValue: baseXp,
-			multiplicativeProduct: 1,
-			additiveSum: 0,
-			combinedMultiplier: 1,
-			factors: [],
-			unit: "xp",
-		};
-		const output: StatBreakdown = {
-			label: "Output Multiplier",
-			baseValue: 1,
-			effectiveValue: 1,
-			multiplicativeProduct: 1,
-			additiveSum: 0,
-			combinedMultiplier: 1,
-			factors: [],
-			unit: "multiplier",
-		};
-		const preserve: StatBreakdown = {
-			label: "Resource Preservation",
-			baseValue: 0,
-			effectiveValue: 0,
-			multiplicativeProduct: 1,
-			additiveSum: 0,
-			combinedMultiplier: 1,
-			factors: [],
-			unit: "percent",
-		};
-		const echo: StatBreakdown = {
-			label: "Echo Chance",
-			baseValue: 0,
-			effectiveValue: 0,
-			multiplicativeProduct: 1,
-			additiveSum: 0,
-			combinedMultiplier: 1,
-			factors: [],
-			unit: "percent",
-		};
-		const successRate: StatBreakdown | null =
-			action.successRate != null
-				? {
-						label: "Brew Success Rate",
-						baseValue: action.successRate,
-						effectiveValue: action.successRate,
-						multiplicativeProduct: 1,
-						additiveSum: 0,
-						combinedMultiplier: 1,
-						factors: [],
-						unit: "percent",
-					}
-				: null;
-		const manaCost: StatBreakdown | null =
-			action.manaCost != null
-				? {
-						label: "Mana Cost",
-						baseValue: action.manaCost,
-						effectiveValue: action.manaCost,
-						multiplicativeProduct: 1,
-						additiveSum: 0,
-						combinedMultiplier: 1,
-						factors: [],
-						unit: "mana",
-					}
-				: null;
-		const chromaticChance: StatBreakdown | null =
-			action.chromaticRuneId != null
-				? {
-						label: "Chromatic Rune Chance",
-						baseValue: 0,
-						effectiveValue: 0,
-						multiplicativeProduct: 1,
-						additiveSum: 0,
-						combinedMultiplier: 1,
-						factors: [],
-						unit: "percent",
-					}
-				: null;
-		const wizardXp: StatBreakdown | null =
-			action.skillId === 17
-				? {
-						label: "Wizard XP",
-						baseValue: 10,
-						effectiveValue: 10,
-						multiplicativeProduct: 1,
-						additiveSum: 0,
-						combinedMultiplier: 1,
-						factors: [],
-						unit: "xp",
-					}
-				: null;
-
 		return {
 			actionId: action.id,
 			skillId: action.skillId,
@@ -1230,25 +1117,32 @@ export function evaluateActionStats(
 			isCodexMode: true,
 			actionLevel: options.actionLevel ?? 1,
 			unlocked: action.progressionLevel <= 1,
-			rate,
-			duration,
+			rate: createBaseBreakdown("Action Rate", 1, "multiplier"),
+			duration: createBaseBreakdown("Action Time", baseTimeSec, "seconds"),
 			durationMs: action.actionTimeMs,
 			rawDurationMs: action.actionTimeMs,
 			compression: 1,
-			xp,
-			output,
-			preserve,
+			xp: createBaseBreakdown("Action XP", baseXp, "xp"),
+			output: createBaseBreakdown("Output Multiplier", 1, "multiplier"),
+			preserve: createBaseBreakdown("Resource Preservation", 0, "percent"),
 			preserveCap: 0.95,
 			preserveApplicable,
-			echo,
-			successRate,
-			manaCost,
-			chromaticChance,
-			wizardXp,
+			echo: createBaseBreakdown("Echo Chance", 0, "percent"),
+			successRate:
+				action.successRate != null
+					? createBaseBreakdown("Brew Success Rate", action.successRate, "percent")
+					: null,
+			manaCost:
+				action.manaCost != null
+					? createBaseBreakdown("Mana Cost", action.manaCost, "mana")
+					: null,
+			chromaticChance:
+				action.chromaticRuneId != null
+					? createBaseBreakdown("Chromatic Rune Chance", 0, "percent")
+					: null,
+			wizardXp: action.skillId === 17 ? createBaseBreakdown("Wizard XP", 10, "xp") : null,
 		};
 	}
-
-	// ---- Save-Loaded Mode: Full 1:1 Effective Values ----
 	const engine = prebuiltEngine ?? buildBonusEngine(catalog, save);
 	const actionLevel = clamp(
 		Math.floor(options.actionLevel ?? save.actionLevels.get(action.id) ?? 1),
@@ -1373,28 +1267,17 @@ export function evaluateActionStats(
 		});
 	}
 
-	// Field Research (Research skillId === 1)
-	const fieldResearchStock = save.inventory.get(562) ?? 0;
-	const fieldResearchRate = Number(save.raw.research?.fieldResearchSpendRate ?? 0);
-	const fieldResearchUnlocked = save.raw.shop?.fieldResearchPurchased === true;
-	if (
-		action.skillId === 1 &&
-		fieldResearchUnlocked &&
-		fieldResearchRate > 0 &&
-		fieldResearchStock > 0
-	) {
-		const hasVip1 = (save.raw.iap?.purchasedPacks ?? []).includes(100);
-		const maxBoost = hasVip1 ? 5 : 2;
-		const frMult = 1 + maxBoost * (fieldResearchRate / 10);
-		effectiveRate *= frMult;
-		postMult *= frMult;
+	const fr = action.skillId === 1 ? computeFieldResearchState(save) : null;
+	if (fr && fr.rateMultiplier > 1) {
+		effectiveRate *= fr.rateMultiplier;
+		postMult *= fr.rateMultiplier;
 		postFloorFactors.push({
 			id: "2948:fieldResearch",
 			bonusId: 2948,
-			label: `Field Research (Rate ${fieldResearchRate})`,
+			label: `Field Research (Rate ${fr.spendRate})`,
 			sourceCategory: "research",
 			channel: "multiplicative",
-			value: frMult,
+			value: fr.rateMultiplier,
 			actorScope: actor,
 		});
 	}
@@ -1771,10 +1654,6 @@ export function evaluateActionStats(
 	};
 }
 
-// ============================================================
-// Skill Header Bonus Summary (Milestones, Field Research, Mana, Cauldron)
-// ============================================================
-
 export function evaluateSkillBonusSummary(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
@@ -1795,19 +1674,12 @@ export function evaluateSkillBonusSummary(
 	const ngPlusTier = save?.ngPlusTier ?? 0;
 
 	const milestones: EffectiveMilestone[] = sourceSkill.milestones.map((ms) => {
-		const meta = engine.getBonusMeta(ms.bonusId);
-		const isMult = ms.channel
-			? ms.channel === "multiplicative"
-			: meta.format === "multiplier";
-		const channel: BonusChannel = isMult ? "multiplicative" : "additive";
-		const effectiveValue = computeMilestoneEffectiveValue(
-			ms.value,
-			isMult,
+		const { meta, channel, effectiveValue, targetSkillId } = resolveMilestone(
+			engine,
+			ms,
+			skillId,
 			ngPlusTier,
-			ms.ngPlusAdditiveBonusPerTier,
 		);
-		const targetSkillId =
-			ms.targetSkillId ?? (isSkillScopedBonusId(ms.bonusId) ? skillId : null);
 		const targetPrefix =
 			targetSkillId != null && isSkillScopedBonusId(ms.bonusId)
 				? `${catalog.skillById.get(targetSkillId)?.name ?? `Skill ${targetSkillId}`} `
@@ -1838,20 +1710,9 @@ export function evaluateSkillBonusSummary(
 			}
 		: null;
 
-	// Research Field Research summary
-	let fieldResearch: SkillBonusSummary["fieldResearch"] = null;
-	if (skillId === 1) {
-		const unlocked = save?.raw.shop?.fieldResearchPurchased === true;
-		const stock = save?.inventory.get(562) ?? 0;
-		const spendRate = Number(save?.raw.research?.fieldResearchSpendRate ?? 0);
-		const hasVip1 = (save?.raw.iap?.purchasedPacks ?? []).includes(100);
-		const maxBoost = hasVip1 ? 5 : 2;
-		const rateMultiplier =
-			unlocked && spendRate > 0 && stock > 0 ? 1 + maxBoost * (spendRate / 10) : 1;
-		fieldResearch = { unlocked, stock, spendRate, maxBoost, rateMultiplier };
-	}
+	const fieldResearch: SkillBonusSummary["fieldResearch"] =
+		skillId === 1 ? computeFieldResearchState(save) : null;
 
-	// Attunement Mana summary
 	let mana: SkillBonusSummary["mana"] = null;
 	if (skillId === 15) {
 		const attLevel = save ? (save.skills.get(15)?.level ?? 1) : 1;
@@ -1882,28 +1743,12 @@ export function evaluateSkillBonusSummary(
 		};
 	}
 
-	// Cauldron summary
-	const cauldronRaw = save?.raw.cauldron;
-	const cauldronActive = Boolean(
-		cauldronRaw?.unlocked && cauldronRaw.burningEnabled && cauldronRaw.currentElement,
-	);
-	let cauldronMag = 1;
-	if (cauldronActive && cauldronRaw) {
-		if (cauldronRaw.hearthEnabled && cauldronRaw.hearthUnlocked !== false) cauldronMag *= 2;
-		if (cauldronRaw.crucibleEnabled && cauldronRaw.crucibleUnlocked !== false) cauldronMag *= 2;
-	}
-	const cauldronTier = clamp(Math.floor(Number(cauldronRaw?.currentTier ?? 0)), 0, 5);
-	const cauldronBuff = cauldronActive
-		? catalog.cauldronBuffs.find((b) => b.element === cauldronRaw?.currentElement)
+	const cauldronState = computeActiveCauldronState(catalog, save);
+	const cauldronBuffLabel = cauldronState.buff
+		? cauldronState.buff.channel === "multiplicative"
+			? `${cauldronState.buff.name} ×${(1 + cauldronState.delta).toFixed(2)}`
+			: `${cauldronState.buff.name} +${(cauldronState.delta * 100).toFixed(1)}%`
 		: null;
-	let cauldronBuffLabel: string | null = null;
-	if (cauldronBuff) {
-		const delta = CAULDRON_TIER_BASE[cauldronTier] * cauldronBuff.bonusScale * (cauldronMag / 4);
-		cauldronBuffLabel =
-			cauldronBuff.channel === "multiplicative"
-				? `${cauldronBuff.name} ×${(1 + delta).toFixed(2)}`
-				: `${cauldronBuff.name} +${(delta * 100).toFixed(1)}%`;
-	}
 
 	return {
 		skillId,
@@ -1913,12 +1758,12 @@ export function evaluateSkillBonusSummary(
 		fieldResearch,
 		mana,
 		cauldron: {
-			active: cauldronActive,
-			element: cauldronActive ? (cauldronRaw?.currentElement ?? null) : null,
-			tier: cauldronTier,
-			hearthEnabled: Boolean(cauldronRaw?.hearthEnabled),
-			crucibleEnabled: Boolean(cauldronRaw?.crucibleEnabled),
-			magnitudeMultiplier: cauldronMag,
+			active: cauldronState.active,
+			element: cauldronState.element,
+			tier: cauldronState.tier,
+			hearthEnabled: cauldronState.hearthEnabled,
+			crucibleEnabled: cauldronState.crucibleEnabled,
+			magnitudeMultiplier: cauldronState.magnitudeMultiplier,
 			buffLabel: cauldronBuffLabel,
 		},
 	};

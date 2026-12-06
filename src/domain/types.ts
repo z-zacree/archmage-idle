@@ -430,9 +430,6 @@ export interface UsedInConsumer {
 	route: string;
 }
 
-// ============================================================
-// Save File & Companion Session Types
-// ============================================================
 export type ActorScope = "all" | "archmage" | "animus";
 export type BonusChannel = "multiplicative" | "additive";
 
