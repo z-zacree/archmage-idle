@@ -6,6 +6,7 @@ import type {
 	ActionStats,
 	ActionStatsOptions,
 	EvaluatedSave,
+	LocationStats,
 	SaveSnapshot,
 	SkillBonusSummary,
 } from "../domain/types";
@@ -28,6 +29,7 @@ export interface SessionContextValue {
 	clearActiveSave: () => void;
 	getActionStats: (actionId: number, options?: ActionStatsOptions) => ActionStats;
 	getSkillBonusSummary: (skillId: number) => SkillBonusSummary;
+	getLocationStats: (locationId: number) => LocationStats;
 }
 
 const SessionContext = createContext<SessionContextValue>();
@@ -117,6 +119,10 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		getSkillBonusSummary: (skillId: number) => {
 			activeSave();
 			return session.getSkillBonusSummary(skillId);
+		},
+		getLocationStats: (locationId: number) => {
+			activeSave();
+			return session.getLocationStats(locationId);
 		},
 	};
 

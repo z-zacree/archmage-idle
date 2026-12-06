@@ -5,12 +5,14 @@ import {
 	evaluateActionStats,
 	evaluateSkillBonusSummary,
 } from "./bonusEngine";
+import { evaluateLocationStats } from "./locations";
 import type { DecodedSave } from "./saveTypes";
 import type {
 	ActionStats,
 	ActionStatsOptions,
 	CompletionBreakdown,
 	EvaluatedSave,
+	LocationStats,
 	ReconstructedSkillState,
 	SaveSnapshot,
 	SaveSnapshotSummary,
@@ -596,6 +598,7 @@ export interface CompanionSession {
 	getSnapshots(): SaveSnapshot[];
 	getActionStats(actionId: number, options?: ActionStatsOptions): ActionStats;
 	getSkillBonusSummary(skillId: number): SkillBonusSummary;
+	getLocationStats(locationId: number): LocationStats;
 	importSave(rawInput: string, customName?: string): EvaluatedSave;
 	restoreSnapshot(snapshotId: string): EvaluatedSave | null;
 	renameSnapshot(snapshotId: string, name: string): void;
@@ -665,6 +668,8 @@ export function createCompanionSession(
 			evaluateActionStats(catalog, activeEvaluated, actionId, options, activeBonusEngine),
 		getSkillBonusSummary: (skillId: number) =>
 			evaluateSkillBonusSummary(catalog, activeEvaluated, skillId, activeBonusEngine),
+		getLocationStats: (locationId: number) =>
+			evaluateLocationStats(catalog, activeEvaluated, locationId, activeBonusEngine),
 
 		importSave(rawInput: string, customName?: string): EvaluatedSave {
 			const trimmed = rawInput.trim();
