@@ -857,12 +857,12 @@ export interface AppraisalStudyActionView {
 	action: ActionDef;
 	stats: ActionStats;
 	candidateItemIds: number[];
+	isCurioStudy: boolean;
 }
 
 export interface AppraisalArtifactEntryView {
 	locationId: number;
 	locationName: string;
-	element: string;
 	mysteriousArtifactId: number;
 	artifactLevel: number;
 	curioId: number | null;
@@ -873,10 +873,16 @@ export interface AppraisalArtifactEntryView {
 
 export interface AppraisalData {
 	isCodexMode: boolean;
+	skillUnlocked: boolean;
 	appraisalSkillLevel: number;
 	identifyAction: ActionDef;
 	identifyStats: ActionStats;
 	secondOutcomeThreshold: number;
+	curioStudyXpBonus: StatBreakdown;
+	sagesMonocleActive: boolean;
+	sagesMonocleXpBonus: number;
+	relicOfPreservationActive: boolean;
+	relicOfPreservationXpBonus: number;
 	studyActions: AppraisalStudyActionView[];
 	artifacts: AppraisalArtifactEntryView[];
 }
@@ -893,8 +899,8 @@ export interface MercantileFundingActionView {
 	}[];
 	commoditySwaps: {
 		itemId: number;
-		amount: number;
-		weight: number;
+		baseAmount: number;
+		effectiveAmount: number;
 		chance: number;
 		minTier: number;
 		unlocked: boolean;
@@ -913,14 +919,19 @@ export interface MercantileTreeNodeView {
 	unlocked: boolean;
 	sealCostByLevel: number[];
 	nextSealCost: number | null;
+	activeEffectLabel: string | null;
+	maxEffectLabel: string | null;
 }
 
 export interface MercantileData {
 	isCodexMode: boolean;
+	skillUnlocked: boolean;
 	mercantileSkillLevel: number;
+	sealItemId: number;
 	ownedMerchantSeals: number | null;
 	commoditySwapChance: number;
 	commoditySwapMaxTier: number;
+	commoditySwapQty: StatBreakdown;
 	upgradeDiscount: StatBreakdown;
 	fundingActions: MercantileFundingActionView[];
 	treeNodes: MercantileTreeNodeView[];
@@ -934,6 +945,13 @@ export interface ScavengingAdjacentSearchView {
 	artifactDropChance: number;
 }
 
+export interface ScavengingDropEntryView {
+	itemId: number;
+	chance: number;
+	baseAmount: number;
+	effectiveAmount: number;
+}
+
 export interface ScavengingLocationView {
 	location: LocationDef;
 	conquered: boolean;
@@ -943,17 +961,31 @@ export interface ScavengingLocationView {
 	xpBreakdown: StatBreakdown;
 	outputBreakdown: StatBreakdown;
 	adjacentLevelSum: number;
+	adjacentXpSynergyPct: number;
+	materialDrops: ScavengingDropEntryView[];
 	artifactChance: StatBreakdown;
+	ownedArtifactQty: number | null;
+	overStockpileCap: boolean;
 	adjacentConqueredSearches: ScavengingAdjacentSearchView[];
 	lensOfFortuneActive: boolean;
+	lensOfFortuneExtraChance: number;
 }
 
 export interface ScavengingData {
 	isCodexMode: boolean;
+	skillUnlocked: boolean;
 	scavengingSkillLevel: number;
 	stockpileAllowance: number;
 	lensOfFortuneEquipped: boolean;
+	lensOfFortuneExtraChance: number;
 	locations: ScavengingLocationView[];
+}
+
+export interface DiplomacyPrimaryTributeView {
+	itemId: number;
+	isGold: boolean;
+	baseAmount: number;
+	effectiveAmount: number;
 }
 
 export interface DiplomacyLocationView {
@@ -965,19 +997,18 @@ export interface DiplomacyLocationView {
 	stats: ActionStats;
 	xpBreakdown: StatBreakdown;
 	tributeReduction: StatBreakdown;
-	baseGoldTribute: number;
-	effectiveGoldTribute: number;
+	primaryTribute: DiplomacyPrimaryTributeView;
 	additionalItemTribute: {
 		itemId: number;
 		baseAmount: number;
 		effectiveAmount: number;
 	} | null;
 	enemyDpsReduction: number;
-	globalEnemyHpReduction: number;
 }
 
 export interface DiplomacyData {
 	isCodexMode: boolean;
+	skillUnlocked: boolean;
 	diplomacySkillLevel: number;
 	rangeLevel: number;
 	spilloverTiers: { distance: number; percent: number; active: boolean; source: string }[];

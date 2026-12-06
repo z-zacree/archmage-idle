@@ -3,335 +3,437 @@ import { getCatalog } from "../../domain/catalog";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-import { formatChancePct, formatDuration } from "./stationFormat";
+import {
+	ELEMENT_DOT,
+	compressionBadge,
+	formatChancePct,
+	formatDuration,
+	formatInt,
+	formatMultiplier,
+	getOwnedQty,
+} from "./stationFormat";
 
-const ELEMENT_DOT: Record<string, string> = {
-	neutral: "bg-emerald-400",
-	fire: "bg-orange-400",
-	ice: "bg-sky-400",
-	lightning: "bg-amber-400",
-};
+export interface ScavengingStationProps {
+	hideLocked: boolean;
+}
 
-export function ScavengingStation(props: { hideLocked: boolean }) {
+export function ScavengingStation(props: ScavengingStationProps) {
 	const catalog = getCatalog();
 	const session = useSession();
-	const [search, setSearch] = createSignal("");
-	const [selectedLocId, setSelectedLocId] = createSignal<number>(1);
-
 	const data = createMemo(() => session.getScavengingData());
+	const [search, setSearch] = createSignal("");
+	const [selectedLocationId, setSelectedLocationId] = createSignal<number>(1);
 
-	const ownedQty = (itemId: number): number | null => {
-		const save = session.activeSave();
-		return save ? (save.inventory.get(itemId) ?? 0) : null;
-	};
+	const ownedQty = (itemId: number): number | null => getOwnedQty(session.activeSave(), itemId);
 
 	const filteredLocations = createMemo(() => {
 		const q = search().trim().toLowerCase();
-		return data().locations.filter((entry) => {
-			if (props.hideLocked && !entry.unlocked) return false;
-			if (!q) return true;
-			if (entry.location.name.toLowerCase().includes(q)) return true;
-			if (entry.location.element.toLowerCase().includes(q)) return true;
-			return entry.location.dropTable.some((d) =>
-				(catalog.itemById.get(d.itemId)?.name.toLowerCase() ?? "").includes(q),
-			);
-		});
+		let list = data().locations;
+		if (props.hideLocked) list = list.filter((l) => l.unlocked);
+		if (!q) return list;
+		return list.filter(
+			(l) =>
+				l.location.name.toLowerCase().includes(q) ||
+				l.location.element.toLowerCase().includes(q),
+		);
 	});
 
 	const activeEntry = createMemo(() => {
 		const list = filteredLocations();
-		return (
-			list.find((e) => e.location.id === selectedLocId()) ??
-			list[0] ??
-			data().locations[0]
-		);
+		if (list.length === 0) return null;
+		return list.find((l) => l.location.id === selectedLocationId()) ?? list[0];
 	});
 
 	return (
 		<div
+			class="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"
 			data-testid="scavenging-station"
-			class="grid grid-cols-1 gap-4 lg:grid-cols-12"
 		>
 			{/* Left Searchable Location List */}
-			<aside class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-3 lg:col-span-5">
+			<aside class="flex flex-col rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-3">
 				<div class="relative">
-					<span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-slate-500">
+					<span
+						aria-hidden="true"
+						class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-slate-500"
+					>
 						<Icon name="search" class="h-3.5 w-3.5" />
 					</span>
 					<input
 						type="search"
+						aria-label="Search Scavenging Locations"
 						data-testid="scavenging-search-input"
-						placeholder="Search Locations or materials..."
+						placeholder="Search Locations..."
 						value={search()}
 						onInput={(e) => setSearch(e.currentTarget.value)}
-						class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 py-1.5 pr-2.5 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
+						class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 py-1.5 pr-2.5 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none"
 					/>
 				</div>
 
-				<div class="mt-2.5 max-h-[540px] space-y-1 overflow-y-auto pr-1">
-					<For each={filteredLocations()}>
-						{(entry) => {
-							const active = () => activeEntry()?.location.id === entry.location.id;
-							return (
-								<button
-									type="button"
-									data-testid={`scav-loc-${entry.location.id}`}
-									data-locked={entry.unlocked ? "false" : "true"}
-									onClick={() => setSelectedLocId(entry.location.id)}
-									class={[
-										"flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition",
-										active()
-											? "border-amber-400/45 bg-amber-400/10 text-slate-50"
-											: entry.unlocked
-												? "border-transparent text-slate-300 hover:bg-slate-800/50"
-												: "border-transparent text-slate-400 opacity-65 hover:bg-slate-800/40",
-									].join(" ")}
-								>
-									<div class="flex min-w-0 items-center gap-2">
-										<span
-											class={[
-												"h-2 w-2 shrink-0 rounded-full",
-												ELEMENT_DOT[entry.location.element] ?? "bg-slate-400",
-											].join(" ")}
-										/>
-										<span class="truncate font-medium">
-											{entry.location.name}
-										</span>
-									</div>
-									<span class="shrink-0 font-mono text-[10px] tabular-nums">
-										{entry.unlocked ? (
-											<span class="text-emerald-300">
-												Lv {entry.scavLevel}
-											</span>
-										) : (
-											<span class="inline-flex items-center gap-1 text-slate-500">
-												<Icon name="lock" class="h-2.5 w-2.5" />
-												Locked
-											</span>
-										)}
-									</span>
-								</button>
-							);
-						}}
-					</For>
+				<div class="mt-2.5 flex max-h-[560px] flex-col gap-1 overflow-y-auto pr-0.5">
+					<Show
+						when={filteredLocations().length > 0}
+						fallback={
+							<div
+								data-testid="scavenging-list-empty"
+								class="rounded-lg border border-dashed border-slate-800 px-3 py-4 text-center text-[11px] text-slate-400"
+							>
+								No Locations match your current search or filter.
+							</div>
+						}
+					>
+						<For each={filteredLocations()}>
+							{(locEntry) => {
+								const active = () =>
+									activeEntry()?.location.id === locEntry.location.id;
+								return (
+									<button
+										type="button"
+										aria-pressed={active() ? "true" : "false"}
+										data-testid={`scav-loc-${locEntry.location.id}`}
+										data-locked={locEntry.unlocked ? "false" : "true"}
+										onClick={() => setSelectedLocationId(locEntry.location.id)}
+										class={[
+											"flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
+											active()
+												? "border-amber-400/60 bg-amber-500/12 text-amber-100"
+												: locEntry.unlocked
+													? "border-transparent text-slate-300 hover:bg-slate-800/60"
+													: "border-transparent text-slate-500 opacity-75 hover:bg-slate-800/40",
+										].join(" ")}
+									>
+										<div class="flex min-w-0 items-center gap-2">
+											<span
+												aria-hidden="true"
+												class={[
+													"h-2 w-2 shrink-0 rounded-full",
+													ELEMENT_DOT[locEntry.location.element] ??
+														"bg-slate-400",
+												].join(" ")}
+											/>
+											<span class="truncate">{locEntry.location.name}</span>
+										</div>
+										<div class="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums">
+											<Show when={!locEntry.unlocked}>
+												<Icon name="lock" class="h-2.5 w-2.5 text-slate-500" />
+											</Show>
+											<span>Lv {locEntry.scavLevel}</span>
+										</div>
+									</button>
+								);
+							}}
+						</For>
+					</Show>
 				</div>
 			</aside>
 
-			{/* Right Location Scavenging Detail */}
-			<Show when={activeEntry()}>
-				{(entry) => {
-					const artItem = () =>
-						entry().location.mysteriousArtifactId != null
-							? catalog.itemById.get(entry().location.mysteriousArtifactId!)
-							: undefined;
-					return (
-						<section
-							data-testid="scavenging-detail"
-							class="space-y-4 rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4 lg:col-span-7"
+			{/* Right Detail Panel */}
+			<section class="space-y-4" data-testid="scavenging-detail">
+				<Show
+					when={activeEntry()}
+					fallback={
+						<div
+							data-testid="scavenging-detail-empty"
+							class="rounded-xl border border-dashed border-slate-800 bg-[#0d1424]/70 p-6 text-center text-xs text-slate-400"
 						>
-							<div class="flex flex-wrap items-start justify-between gap-2">
-								<div>
-									<div class="flex flex-wrap items-center gap-2">
-										<h3 class="text-base font-semibold text-slate-100">
-											{entry().location.name}
-										</h3>
-										<a
-											href={`/locations?loc=${entry().location.id}`}
-											class="text-[11px] text-sky-300 hover:underline"
-										>
-											View Location →
-										</a>
-									</div>
-									<p class="mt-0.5 text-xs text-slate-400">
-										{entry().location.description}
-									</p>
-								</div>
-
-								<Show
-									when={entry().unlocked}
-									fallback={
-										<span class="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-amber-300">
-											<Icon name="lock" class="h-3 w-3" />
-											Locked · Conquer Location
-										</span>
-									}
-								>
-									<span class="rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-200 tabular-nums">
-										Scavenging Lv {entry().scavLevel}/100
-									</span>
-								</Show>
-							</div>
-
-							<div class="flex flex-wrap gap-1.5">
-								<StatBreakdownPopover
-									breakdown={entry().stats.duration}
-									shortLabel="Time"
-									displayValue={formatDuration(entry().stats.durationMs)}
-									isCodexMode={data().isCodexMode}
-									tone="sky"
-								/>
-								<StatBreakdownPopover
-									breakdown={entry().xpBreakdown}
-									shortLabel="XP"
-									displayValue={Math.round(
-										entry().xpBreakdown.effectiveValue,
-									).toLocaleString()}
-									isCodexMode={data().isCodexMode}
-									tone="amber"
-									testId="scav-detail-xp"
-								/>
-								<StatBreakdownPopover
-									breakdown={entry().outputBreakdown}
-									shortLabel="Output"
-									displayValue={`×${Number(entry().outputBreakdown.effectiveValue.toFixed(2))}`}
-									isCodexMode={data().isCodexMode}
-									tone="emerald"
-								/>
-								<StatBreakdownPopover
-									breakdown={entry().artifactChance}
-									shortLabel="Artifact %"
-									displayValue={formatChancePct(
-										entry().artifactChance.effectiveValue,
-									)}
-									isCodexMode={data().isCodexMode}
-									tone="purple"
-									testId="scav-detail-artifact-chance"
-								/>
-							</div>
-
-							<div class="flex flex-wrap gap-2 font-mono text-[11px] text-slate-300 tabular-nums">
-								<span class="rounded-md border border-slate-800 bg-slate-900/80 px-2 py-1">
-									Stockpile Allowance: {data().stockpileAllowance}
-								</span>
-								<Show when={entry().adjacentLevelSum > 0}>
-									<span class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-emerald-200">
-										Adjacent XP Synergy: +{entry().adjacentLevelSum}%
-									</span>
-								</Show>
-								<Show when={entry().lensOfFortuneActive}>
-									<span class="rounded-md border border-amber-400/35 bg-amber-400/10 px-2 py-1 text-amber-200">
-										Lens of Fortune Active (+15% extra roll/neighbor)
-									</span>
-								</Show>
-							</div>
-
-							{/* Mysterious Artifact Target */}
-							<Show when={entry().location.mysteriousArtifactId != null}>
-								<div class="rounded-lg border border-purple-400/25 bg-purple-500/8 p-3">
-									<div class="text-[10px] font-semibold tracking-wider text-purple-200 uppercase">
-										Location Mysterious Artifact
-									</div>
-									<div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-										<a
-											href={`/items/${entry().location.mysteriousArtifactId!}`}
-											data-testid={`scav-artifact-link-${entry().location.mysteriousArtifactId!}`}
-											class="text-xs font-semibold text-purple-100 hover:text-amber-200 hover:underline"
-										>
-											{artItem()?.name ??
-												`Artifact #${entry().location.mysteriousArtifactId}`}
-										</a>
-										<span class="font-mono text-xs text-purple-200 tabular-nums">
-											{formatChancePct(entry().artifactChance.effectiveValue)}
-										</span>
-									</div>
-								</div>
-							</Show>
-
-							{/* Location Material Drops */}
-							<div class="border-t border-slate-800/80 pt-3">
-								<div class="mb-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-									Location Material Drops ({entry().location.dropTable.length})
-								</div>
-								<div class="flex flex-wrap gap-1.5">
-									<For each={entry().location.dropTable}>
-										{(drop) => {
-											const item = () => catalog.itemById.get(drop.itemId);
-											const qty = () => ownedQty(drop.itemId);
-											return (
+							No Scavenging Location matches the active search or &ldquo;Hide
+							Locked&rdquo; filter.
+						</div>
+					}
+				>
+					{(entry) => {
+						const lockedReason = () => {
+							if (!data().skillUnlocked) return "Locked · Unlock Scavenging";
+							if (!entry().conquered) return "Locked · Conquer Location";
+							return "Locked";
+						};
+						return (
+							<>
+								{/* Header & Stats */}
+								<div class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4">
+									<div class="flex flex-wrap items-start justify-between gap-2">
+										<div>
+											<div class="flex flex-wrap items-center gap-2">
+												<h3 class="text-base font-semibold text-slate-100">
+													{entry().location.name}
+												</h3>
+												<Show when={entry().location.isDungeon}>
+													<span class="rounded border border-purple-500/35 bg-purple-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200 uppercase">
+														Dungeon
+													</span>
+												</Show>
+												<Show when={!entry().unlocked}>
+													<span
+														data-testid="scav-detail-locked-badge"
+														class="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-400"
+													>
+														<Icon name="lock" class="h-2.5 w-2.5" />
+														{lockedReason()}
+													</span>
+												</Show>
+											</div>
+											<p class="mt-0.5 text-xs text-slate-400">
+												Scavenging Lv {entry().scavLevel} ·{" "}
 												<a
-													href={`/items/${drop.itemId}`}
-													data-testid={`scav-drop-link-${drop.itemId}`}
-													class="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1 text-xs text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
+													href={`/locations?loc=${entry().location.id}`}
+													class="text-sky-300 hover:underline"
 												>
-													<span>
-														{item()?.name ?? `Item #${drop.itemId}`}
-													</span>
-													<span class="font-mono text-[10px] text-sky-300 tabular-nums">
-														{formatChancePct(drop.chance)}
-													</span>
-													<Show when={qty() !== null}>
-														<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-slate-400 tabular-nums">
-															{qty()!.toLocaleString()}
-														</span>
-													</Show>
+													View on World Map →
 												</a>
-											);
-										}}
-									</For>
-								</div>
-							</div>
+											</p>
+										</div>
 
-							{/* Adjacent Conquered Artifact Searches */}
-							<div class="border-t border-slate-800/80 pt-3">
-								<div class="mb-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-									Adjacent Conquered Artifact Searches (
-									{entry().adjacentConqueredSearches.length})
+										<span class="rounded-md border border-slate-800 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-slate-300 tabular-nums">
+											Stockpile Allowance:{" "}
+											<strong class="text-amber-300">
+												{data().stockpileAllowance}
+											</strong>
+										</span>
+									</div>
+
+									<div class="mt-3 flex flex-wrap gap-1.5">
+										<StatBreakdownPopover
+											shortLabel="Time"
+											displayValue={formatDuration(entry().stats.durationMs)}
+											badge={compressionBadge(entry().stats.compression)}
+											breakdown={entry().stats.duration}
+											isCodexMode={data().isCodexMode}
+											testId="scav-detail-time"
+										/>
+										<StatBreakdownPopover
+											shortLabel="XP"
+											displayValue={formatInt(entry().xpBreakdown.effectiveValue)}
+											breakdown={entry().xpBreakdown}
+											isCodexMode={data().isCodexMode}
+											testId="scav-detail-xp"
+										/>
+										<StatBreakdownPopover
+											shortLabel="Output"
+											displayValue={formatMultiplier(
+												entry().outputBreakdown.effectiveValue,
+											)}
+											breakdown={entry().outputBreakdown}
+											isCodexMode={data().isCodexMode}
+											testId="scav-detail-output"
+										/>
+										<StatBreakdownPopover
+											shortLabel="Artifact Chance"
+											displayValue={formatChancePct(
+												entry().artifactChance.effectiveValue,
+											)}
+											breakdown={entry().artifactChance}
+											isCodexMode={data().isCodexMode}
+											testId="scav-detail-artifact-chance"
+										/>
+									</div>
+
+									<div class="mt-2.5 flex flex-wrap gap-2 text-[11px] text-slate-400">
+										<Show when={entry().adjacentXpSynergyPct > 0}>
+											<span class="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-200 tabular-nums">
+												Adjacent XP Synergy: +
+												{Math.round(entry().adjacentXpSynergyPct * 100)}%
+											</span>
+										</Show>
+										<Show when={entry().lensOfFortuneActive}>
+											<span class="rounded border border-purple-500/35 bg-purple-500/10 px-2 py-0.5 font-mono text-purple-200">
+												Lens of Fortune active (+
+												{formatChancePct(entry().lensOfFortuneExtraChance)}{" "}
+												extra roll/adjacent Location)
+											</span>
+										</Show>
+									</div>
 								</div>
-								<Show
-									when={entry().adjacentConqueredSearches.length > 0}
-									fallback={
-										<p class="text-xs text-slate-500">
-											{data().isCodexMode
-												? "Import a save to inspect conquered neighbor artifact search rolls."
-												: "No conquered adjacent Locations yet."}
-										</p>
-									}
-								>
-									<div class="space-y-1.5">
-										<For each={entry().adjacentConqueredSearches}>
-											{(adj) => {
-												const adjItem = () =>
-													adj.mysteriousArtifactId != null
-														? catalog.itemById.get(
-																adj.mysteriousArtifactId,
-															)
-														: undefined;
+
+								{/* Mysterious Artifact + Drop Table */}
+								<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+									<div class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4">
+										<h4 class="text-xs font-semibold tracking-wider text-amber-200 uppercase">
+											Mysterious Artifact
+										</h4>
+										<Show
+											when={entry().location.mysteriousArtifactId}
+											fallback={
+												<p class="mt-2 text-xs text-slate-500">
+													No Mysterious Artifact at this Location.
+												</p>
+											}
+										>
+											{(artId) => {
+												const artItem = () => catalog.itemById.get(artId());
 												return (
-													<div class="flex items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-xs">
-														<div class="flex items-center gap-2">
-															<span class="text-slate-300">
-																{adj.locationName}
-															</span>
-															<Show
-																when={
-																	adj.mysteriousArtifactId != null
-																}
+													<div class="mt-2.5 space-y-2">
+														<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-xs">
+															<a
+																href={`/items/${artId()}`}
+																data-testid={`scav-artifact-link-${artId()}`}
+																class="font-medium text-amber-200 hover:underline"
 															>
-																<a
-																	href={`/items/${adj.mysteriousArtifactId!}`}
-																	class="text-purple-300 hover:text-amber-200 hover:underline"
+																{artItem()?.name ??
+																	`Artifact #${artId()}`}
+															</a>
+															<span class="font-mono text-amber-300 tabular-nums">
+																{formatChancePct(
+																	entry().artifactChance
+																		.effectiveValue,
+																)}
+															</span>
+														</div>
+														<Show
+															when={
+																entry().ownedArtifactQty !== null
+															}
+														>
+															<div
+																data-testid="scav-artifact-stockpile-status"
+																class={[
+																	"flex items-center justify-between rounded-md border px-2.5 py-1 font-mono text-[11px] tabular-nums",
+																	entry().overStockpileCap
+																		? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+																		: "border-slate-800 bg-slate-950/70 text-slate-300",
+																].join(" ")}
+															>
+																<span>
+																	Owned:{" "}
+																	{entry().ownedArtifactQty ?? 0}{" "}
+																	/ {data().stockpileAllowance}{" "}
+																	stockpile cap
+																</span>
+																<Show
+																	when={
+																		entry().overStockpileCap
+																	}
 																>
-																	{adjItem()?.name ??
-																		`Artifact #${adj.mysteriousArtifactId}`}
-																</a>
+																	<span class="text-[10px] font-semibold text-amber-300 uppercase">
+																		Penalty Active
+																	</span>
+																</Show>
+															</div>
+														</Show>
+													</div>
+												);
+											}}
+										</Show>
+									</div>
+
+									<div class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4">
+										<h4 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+											Drop Table
+										</h4>
+										<Show
+											when={entry().materialDrops.length > 0}
+											fallback={
+												<p
+													data-testid="scav-dungeon-drops-note"
+													class="mt-2 text-xs text-slate-500"
+												>
+													{entry().location.isDungeon
+														? "Dungeons yield Mysterious Artifacts and Scavenging XP only; boss materials drop in Combat."
+														: "No material drops at this Location."}
+												</p>
+											}
+										>
+											<div class="mt-2.5 flex flex-wrap gap-1.5">
+												<For each={entry().materialDrops}>
+													{(drop) => {
+														const item = () =>
+															catalog.itemById.get(drop.itemId);
+														const qty = () => ownedQty(drop.itemId);
+														return (
+															<a
+																href={`/items/${drop.itemId}`}
+																data-testid={`scav-drop-link-${drop.itemId}`}
+																class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
+															>
+																<span>
+																	{drop.effectiveAmount}×{" "}
+																	<Show
+																		when={
+																			drop.effectiveAmount !==
+																			drop.baseAmount
+																		}
+																	>
+																		<span class="text-[10px] text-slate-500 line-through">
+																			{drop.baseAmount}
+																		</span>{" "}
+																	</Show>
+																	{item()?.name ??
+																		`Item #${drop.itemId}`}
+																</span>
+																<span class="font-mono text-[10px] text-slate-400 tabular-nums">
+																	{formatChancePct(drop.chance)}
+																</span>
+																<Show when={qty() !== null}>
+																	<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-emerald-300 tabular-nums">
+																		{qty()}
+																	</span>
+																</Show>
+															</a>
+														);
+													}}
+												</For>
+											</div>
+										</Show>
+									</div>
+								</div>
+
+								{/* Adjacent Conquered Artifact Searches */}
+								<div class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4">
+									<div class="flex items-center justify-between gap-2">
+										<h4 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+											Adjacent Conquered Artifact Searches (
+											{entry().adjacentConqueredSearches.length})
+										</h4>
+										<span class="text-[11px] text-slate-400">
+											Every conquered adjacent Location rolls independently
+										</span>
+									</div>
+									<Show
+										when={entry().adjacentConqueredSearches.length > 0}
+										fallback={
+											<p class="mt-2 text-xs text-slate-500">
+												{data().isCodexMode
+													? "Import a Save Snapshot to inspect adjacent Location artifact search rolls."
+													: "No conquered adjacent Locations around this tile yet."}
+											</p>
+										}
+									>
+										<div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+											<For each={entry().adjacentConqueredSearches}>
+												{(adj) => (
+													<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs">
+														<div class="min-w-0">
+															<div class="truncate font-medium text-slate-200">
+																{adj.locationName}
+															</div>
+															<Show when={adj.mysteriousArtifactId}>
+																{(adjArtId) => (
+																	<a
+																		href={`/items/${adjArtId()}`}
+																		class="text-[11px] text-amber-300 hover:underline"
+																	>
+																		{catalog.itemById.get(
+																			adjArtId(),
+																		)?.name ??
+																			`Artifact #${adjArtId()}`}
+																	</a>
+																)}
 															</Show>
 														</div>
-														<span class="font-mono text-[11px] text-sky-300 tabular-nums">
+														<span class="font-mono text-amber-300 tabular-nums">
 															{formatChancePct(
 																adj.artifactDropChance,
 															)}
 														</span>
 													</div>
-												);
-											}}
-										</For>
-									</div>
-								</Show>
-							</div>
-						</section>
-					);
-				}}
-			</Show>
+												)}
+											</For>
+										</div>
+									</Show>
+								</div>
+							</>
+						);
+					}}
+				</Show>
+			</section>
 		</div>
 	);
 }

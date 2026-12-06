@@ -112,14 +112,14 @@ const CONCEPT_SPECS: Record<number, ConceptSpec> = {
 	3047: { perLevel: 0.05, channel: "multiplicative" },
 };
 
-interface MercantileSpec {
+export interface MercantileSpec {
 	bonusId: number;
 	perLevel: number;
 	channel: BonusChannel;
 	targetSkillId?: number;
 }
 
-const MERCANTILE_SPECS: Record<number, MercantileSpec> = {
+export const MERCANTILE_SPECS: Record<number, MercantileSpec> = {
 	1: { bonusId: 2000, perLevel: 0.025, channel: "multiplicative" },
 	2: { bonusId: 2073, perLevel: 0.05, channel: "multiplicative", targetSkillId: 14 },
 	3: { bonusId: 2050, perLevel: 0.025, channel: "multiplicative" },

@@ -5,6 +5,7 @@ import {
 	evaluateActionStats,
 } from "./bonusEngine";
 import type { Catalog } from "./catalog";
+import { clamp, combineBreakdown } from "./stationBreakdown";
 import type {
 	BonusFactor,
 	ChronomancyData,
@@ -69,10 +70,6 @@ const STABILIZE_TARGET_ERAS: Record<number, number[]> = {
 	813: [1, 2, 3, 4],
 };
 
-function clamp(v: number, min: number, max: number): number {
-	return Math.max(min, Math.min(max, v));
-}
-
 function formatSpiritBonus(value: number, mode: string, format: string | null): string {
 	if (mode === "multiplicative" || format === "multiplier") {
 		return `×${Number(value.toFixed(3))}`;
@@ -89,49 +86,6 @@ function classifySigilOutcomeTier(itemId: number, actionUniqueId: number): Sigil
 	if (itemId >= 1000 && itemId <= 1004) return "perfect";
 	if (itemId === actionUniqueId) return "unique";
 	return "utility";
-}
-
-function combineBreakdown(
-	label: string,
-	baseValue: number,
-	parts: StatBreakdown[],
-	extraFactors: BonusFactor[],
-	unit: StatBreakdown["unit"],
-	note?: string,
-): StatBreakdown {
-	const factors: BonusFactor[] = [];
-	let multProd = 1;
-	let addSum = 0;
-	let combined = 1;
-
-	for (const part of parts) {
-		for (const f of part.factors) factors.push(f);
-		multProd *= part.multiplicativeProduct;
-		addSum += part.additiveSum;
-		combined *= part.combinedMultiplier;
-	}
-	for (const f of extraFactors) {
-		factors.push(f);
-		if (f.channel === "multiplicative") {
-			multProd *= f.value;
-			combined *= f.value;
-		} else {
-			addSum += f.value;
-			combined *= 1 + f.value;
-		}
-	}
-
-	return {
-		label,
-		baseValue,
-		effectiveValue: baseValue * combined,
-		multiplicativeProduct: multProd,
-		additiveSum: addSum,
-		combinedMultiplier: combined,
-		factors,
-		unit,
-		note,
-	};
 }
 
 export function evaluateMeditationData(
