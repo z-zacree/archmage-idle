@@ -1,4 +1,5 @@
 import type { DecodedSave } from "./saveTypes";
+import { CloudCompressedSaveSchema, DecodedSaveSchema } from "./schemas/save";
 
 export const AT1_PREFIX = "AT1:";
 export const AT1_XOR_KEY = "ArchmageTycoon2026xK9";
@@ -8,6 +9,7 @@ export type SaveDecodeErrorCode =
 	| "INVALID_FORMAT"
 	| "INVALID_BASE64"
 	| "INVALID_JSON"
+	| "INVALID_SCHEMA"
 	| "UNSUPPORTED_TURBO_MODE";
 
 export class SaveDecodeError extends Error {
@@ -18,6 +20,10 @@ export class SaveDecodeError extends Error {
 		this.name = "SaveDecodeError";
 		this.code = code;
 	}
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function escapeNonAscii(str: string): string {
@@ -56,11 +62,11 @@ function fromBase64(b64: string): string {
 	}
 }
 
-function expandCloudKeys(node: unknown, dict: string[]): unknown {
+function expandCloudKeys(node: unknown, dict: readonly string[]): unknown {
 	if (Array.isArray(node)) return node.map((v) => expandCloudKeys(v, dict));
-	if (node !== null && typeof node === "object") {
+	if (isPlainRecord(node)) {
 		const out: Record<string, unknown> = {};
-		for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+		for (const [k, v] of Object.entries(node)) {
 			let realKey = k;
 			if (k.startsWith("_") && k.length > 1) {
 				const idx = parseInt(k.slice(1), 36);
@@ -112,33 +118,51 @@ export function decodeSaveString(rawInput: string): DecodedSave {
 		);
 	}
 
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+	if (!isPlainRecord(parsed)) {
 		throw new SaveDecodeError("INVALID_JSON", "Save payload must decode to a JSON object.");
 	}
 
-	let obj = parsed as Record<string, unknown>;
-	if (obj.c === 1 && Array.isArray(obj.k) && obj.d && typeof obj.d === "object") {
-		obj = expandCloudKeys(obj.d, obj.k as string[]) as Record<string, unknown>;
+	let candidate: Record<string, unknown> = parsed;
+	const compressed = CloudCompressedSaveSchema.safeParse(parsed);
+	if (compressed.success) {
+		const expanded = expandCloudKeys(compressed.data.d, compressed.data.k);
+		if (!isPlainRecord(expanded)) {
+			throw new SaveDecodeError(
+				"INVALID_SCHEMA",
+				"Cloud-compressed save data must expand to a JSON object.",
+			);
+		}
+		candidate = expanded;
 	}
 
-	const mode = typeof obj.activeGameMode === "string" ? obj.activeGameMode : "standard";
-	if (mode.toLowerCase().startsWith("turbo")) {
+	const normalized: Record<string, unknown> = {
+		...candidate,
+		timestamp: candidate.timestamp === undefined ? Date.now() : candidate.timestamp,
+		activeGameMode:
+			candidate.activeGameMode === undefined ? "standard" : candidate.activeGameMode,
+	};
+
+	if (
+		typeof normalized.activeGameMode === "string" &&
+		normalized.activeGameMode.toLowerCase().startsWith("turbo")
+	) {
 		throw new SaveDecodeError(
 			"UNSUPPORTED_TURBO_MODE",
 			"Turbo mode saves are not supported yet — Standard mode only.",
 		);
 	}
 
-	const timestamp =
-		typeof obj.timestamp === "number" && Number.isFinite(obj.timestamp)
-			? obj.timestamp
-			: Date.now();
+	const validated = DecodedSaveSchema.safeParse(normalized);
+	if (!validated.success) {
+		const firstIssue = validated.error.issues[0];
+		const pathLabel = firstIssue?.path.length ? `${firstIssue.path.join(".")}: ` : "";
+		throw new SaveDecodeError(
+			"INVALID_SCHEMA",
+			`Save file does not match the expected Archmage Idle schema (${pathLabel}${firstIssue?.message ?? "invalid structure"}).`,
+		);
+	}
 
-	return {
-		...obj,
-		timestamp,
-		activeGameMode: mode,
-	} as DecodedSave;
+	return validated.data;
 }
 
 export function readMapEntries<K extends string | number, V>(
@@ -158,12 +182,11 @@ export function readMapEntries<K extends string | number, V>(
 			continue;
 		}
 
-		if (!entry || typeof entry !== "object" || key === undefined) {
+		if (!isPlainRecord(entry) || key === undefined) {
 			continue;
 		}
 
-		const record = entry as Record<string, unknown>;
-		const id = typeof key === "function" ? key(record) : record[key];
+		const id = typeof key === "function" ? key(entry) : entry[key];
 
 		if (typeof id === "string" || typeof id === "number") {
 			entries.push([String(id), entry]);

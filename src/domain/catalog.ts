@@ -1,5 +1,6 @@
 import raw from "../data/catalog-3.0.10.json";
 import { SKILL_IDS } from "./ids";
+import { parseCatalogData } from "./schemas/catalog";
 import type {
 	ActionDef,
 	AspectDef,
@@ -237,7 +238,7 @@ function buildUsedInIndex(
 
 export function getCatalog(): Catalog {
 	if (cached) return cached;
-	const base = raw as unknown as CatalogData;
+	const base = parseCatalogData(raw);
 	const skills = sortSkillsByProgression(base.skills);
 
 	const skillById = indexBy(skills, (s) => s.id);

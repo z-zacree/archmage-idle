@@ -14,6 +14,7 @@ import {
 	evaluateSaveState,
 	GUILD_RANK_QUEST_THRESHOLDS,
 } from "./saveEvaluator";
+import { type PersistedSessionData, parsePersistedSession } from "./schemas/session";
 import type { EvaluatedSave, SaveSnapshot, SaveSnapshotSummary, SnapshotDiff } from "./types";
 
 export {
@@ -37,11 +38,6 @@ export interface StorageAdapter {
 	getItem(key: string): string | null;
 	setItem(key: string, value: string): void;
 	removeItem(key: string): void;
-}
-
-interface PersistedSessionData {
-	activeSnapshotId: string | null;
-	snapshots: SaveSnapshot[];
 }
 
 export interface CompanionSession {
@@ -99,40 +95,13 @@ function formatDefaultSnapshotName(timestamp: number, completionPercent: number)
 	return `Save ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} (${completionPercent.toFixed(1)}%)`;
 }
 
-function isValidSnapshot(value: unknown): value is SaveSnapshot {
-	if (!value || typeof value !== "object") return false;
-	const s = value as Record<string, unknown>;
-	return (
-		typeof s.id === "string" &&
-		typeof s.name === "string" &&
-		typeof s.timestamp === "number" &&
-		typeof s.importedAt === "number" &&
-		typeof s.rawText === "string" &&
-		s.summary !== null &&
-		typeof s.summary === "object"
-	);
-}
-
 export function createCompanionSession(
 	storage: StorageAdapter,
 	catalog: Catalog,
 ): CompanionSession {
 	const readPersisted = (): PersistedSessionData => {
 		try {
-			const raw = storage.getItem(STORAGE_KEY);
-			if (!raw) return { activeSnapshotId: null, snapshots: [] };
-			const parsed = JSON.parse(raw) as unknown;
-			if (!parsed || typeof parsed !== "object") {
-				return { activeSnapshotId: null, snapshots: [] };
-			}
-			const obj = parsed as Record<string, unknown>;
-			if (!Array.isArray(obj.snapshots)) {
-				return { activeSnapshotId: null, snapshots: [] };
-			}
-			const snapshots = obj.snapshots.filter(isValidSnapshot);
-			const activeSnapshotId =
-				typeof obj.activeSnapshotId === "string" ? obj.activeSnapshotId : null;
-			return { activeSnapshotId, snapshots };
+			return parsePersistedSession(storage.getItem(STORAGE_KEY));
 		} catch {
 			return { activeSnapshotId: null, snapshots: [] };
 		}
