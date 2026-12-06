@@ -20,8 +20,6 @@ export function OverviewView() {
 	const dungeonCount = catalog.locations.filter((l) => l.isDungeon).length;
 	const [selectedBaselineId, setSelectedBaselineId] = createSignal<string>("");
 
-	console.log(session.activeSave()?.skills);
-
 	const otherSnapshots = createMemo(() => {
 		const activeId = session.activeSnapshotId();
 		return session.snapshots().filter((s) => s.id !== activeId);

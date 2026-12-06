@@ -1,3 +1,7 @@
+import type { DecodedSave } from "./saveTypes";
+
+export type { DecodedSave } from "./saveTypes";
+
 // Domain types for the bundled Catalog & Save Session (Archmage Idle v3.0.10, Standard mode).
 
 export interface ItemRef {
@@ -454,114 +458,6 @@ export interface StatBreakdown {
 	unit?: "multiplier" | "percent" | "seconds" | "flat" | "xp";
 }
 
-export interface DecodedSave {
-	version?: number;
-	appVersion?: string;
-	gameVersion?: string;
-	timestamp: number;
-	activeGameMode?: string;
-	player?: { gold?: number; guildMarks?: number; guildRank?: number; [k: string]: unknown };
-	xp?: {
-		progress?: [number, Record<string, unknown>][] | Record<string, unknown>;
-		actionExperience?:
-			| [number, { actionLevel?: number; experience?: number }][]
-			| Record<string, { actionLevel?: number; experience?: number }>;
-		locationExperience?:
-			| [string, { actionLevel?: number; experience?: number }][]
-			| Record<string, { actionLevel?: number; experience?: number }>;
-		[k: string]: unknown;
-	};
-	inventory?: {
-		items?: [number, number][] | Record<string, number>;
-		totalFound?: [number, number][] | Record<string, number>;
-		saveOneItems?: number[];
-		saveOneForAllItems?: boolean;
-		maxSlots?: number;
-		[k: string]: unknown;
-	};
-	map?: {
-		currentLocationId?: number | null;
-		locationProgress?:
-			| [number, { victories?: number; conquered?: boolean }][]
-			| Record<string, { victories?: number; conquered?: boolean }>;
-		[k: string]: unknown;
-	};
-	unlock?: { unlockedSkills?: number[]; [k: string]: unknown };
-	actionUnlock?: { unlockedActions?: number[]; [k: string]: unknown };
-	conceptUpgrades?: {
-		levels?: [number, number][] | Record<string, number>;
-		[k: string]: unknown;
-	};
-	mercantile?: { nodeLevels?: [number, number][] | Record<string, number>; [k: string]: unknown };
-	guildShop?: { purchases?: [number, number][] | Record<string, number>; [k: string]: unknown };
-	spirits?: {
-		unlockedSpirits?: number[];
-		selectedSpirits?: [number, number | null][] | Record<string, number | null>;
-		[k: string]: unknown;
-	};
-	wizards?: {
-		progress?:
-			| [number, { unlocked?: boolean; level?: number; role?: string; experience?: number }][]
-			| Record<
-					string,
-					{ unlocked?: boolean; level?: number; role?: string; experience?: number }
-			  >;
-		[k: string]: unknown;
-	};
-	chronomancy?: {
-		eras?:
-			| Record<string, { level?: number; stability?: number }>
-			| [number, { level?: number; stability?: number }][];
-		[k: string]: unknown;
-	};
-	cauldron?: {
-		unlocked?: boolean;
-		burningEnabled?: boolean;
-		activeElement?: string | null;
-		hearthActive?: boolean;
-		crucibleActive?: boolean;
-		[k: string]: unknown;
-	};
-	battle?: {
-		loadout?: {
-			commanderId?: number | null;
-			acolyteId?: number | null;
-			spellTomeId?: number | null;
-			skillingTomeId?: number | null;
-			combatArtifactId?: number | null;
-			skillingArtifactId?: number | null;
-			aspectId?: number | null;
-		};
-		equippedTonicId?: number | null;
-		[k: string]: unknown;
-	};
-	elixirs?: {
-		selectedElixirs?: [number, number | null][] | Record<string, number | null>;
-		[k: string]: unknown;
-	};
-	research?: {
-		fieldResearchSpendRate?: number;
-		fieldResearchEnabled?: boolean;
-		[k: string]: unknown;
-	};
-	mana?: { currentMana?: number; [k: string]: unknown };
-	quests?: {
-		completedQuests?: number[];
-		progress?:
-			| [number, { status?: string; completed?: boolean }][]
-			| Record<string, { status?: string; completed?: boolean }>;
-		[k: string]: unknown;
-	};
-	vip?: { ownedRanks?: number[]; [k: string]: unknown };
-	worldEngine?: {
-		activeWorldId?: number;
-		astralWeb?: { allocated?: number[]; discovered?: number[] };
-		[k: string]: unknown;
-	};
-	animus?: { componentRanks?: [number, number][] | Record<string, number>; [k: string]: unknown };
-	[k: string]: unknown;
-}
-
 export interface ReconstructedSkillState {
 	skillId: number;
 	unlocked: boolean;
@@ -609,6 +505,7 @@ export interface EvaluatedSave {
 	inventory: Map<number, number>;
 	discoveredItems: Set<number>;
 	saveOneItems: Set<number>;
+	saveOneForAllItems: boolean;
 	conqueredLocations: Set<number>;
 	locationVictories: Map<number, number>;
 	accessibleLocations: Set<number>;

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
+import type { DecodedSave, SavedQuest } from "./saveTypes";
 import {
 	computeSnapshotDiff,
 	createCompanionSession,
+	decodeSaveString,
 	encodeSaveString,
 	MAX_SNAPSHOTS,
 	SaveDecodeError,
@@ -22,7 +24,7 @@ function createMemoryStorage(): StorageAdapter {
 	};
 }
 
-function sampleStandardSave(overrides: Record<string, unknown> = {}) {
+function sampleStandardSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
 	return {
 		version: 17,
 		appVersion: "3.0.10",
@@ -32,24 +34,23 @@ function sampleStandardSave(overrides: Record<string, unknown> = {}) {
 		player: {
 			gold: 54000,
 			guildMarks: 85,
-			guildRank: 4,
 		},
 		unlock: {
 			unlockedSkills: [1, 15, 3, 8],
 		},
 		actionUnlock: {
-			unlockedActions: [1, 2, 3, 200, 1200],
+			unlockedActions: [1, 2, 3, 200, 701, 1200],
 		},
 		xp: {
 			// Deliberately put a fake stale saved skill level (99) on Research to prove we recompute strictly from Action Levels!
-			progress: [[1, { level: 99, skillPoints: 9999 }]],
+			progress: [{ skillId: 1, level: 99, skillPoints: 9999, selectedActionId: 1 }],
 			actionExperience: [
-				[1, { actionLevel: 50, experience: 120 }], // +49 SP
-				[2, { actionLevel: 41, experience: 0 }], // +40 SP => 89 SP total on Research (12 actions)
-				[701, { actionLevel: 21, experience: 0 }], // Spirit 1 backend action => +20 SP on Summoning
+				{ actionId: 1, actionLevel: 50, experience: 120 }, // +49 SP
+				{ actionId: 2, actionLevel: 41, experience: 0 }, // +40 SP => 89 SP total on Research (12 actions)
+				{ actionId: 701, actionLevel: 21, experience: 0 }, // Spirit 1 backend action => +20 SP on Summoning
 			],
 			locationExperience: [
-				["12:1", { actionLevel: 11, experience: 0 }], // Scavenging on Loc 1 => +10 SP
+				{ skillId: 12, locationId: 1, actionLevel: 11, experience: 0 }, // Scavenging on Loc 1 => +10 SP
 			],
 		},
 		inventory: {
@@ -68,17 +69,20 @@ function sampleStandardSave(overrides: Record<string, unknown> = {}) {
 		map: {
 			currentLocationId: 100,
 			locationProgress: [
-				[1, { victories: 15, conquered: true }],
-				[100, { victories: 5, conquered: false }],
+				{ locationId: 1, victories: 15, conquered: true },
+				{ locationId: 100, victories: 5, conquered: false },
 			],
 		},
 		quests: {
-			completedQuests: [0, 1, 2, 1000, 1001],
+			quests: [0, 1, 2, 1000, 1001].map((questId): [number, SavedQuest] => [
+				questId,
+				{ questId, status: "completed" },
+			]),
 		},
 		wizards: {
-			progress: [
-				[1000, { unlocked: true, level: 20, role: "commander" }],
-				[1020, { unlocked: true, level: 15, role: "assistant" }],
+			wizards: [
+				[1000, { wizardId: 1000, isUnlocked: true, level: 20, xp: 0, xpToNextLevel: 100, currentRole: "commander" }],
+				[1020, { wizardId: 1020, isUnlocked: true, level: 15, xp: 0, xpToNextLevel: 100, currentRole: "assistant" }],
 			],
 		},
 		...overrides,
@@ -88,6 +92,45 @@ function sampleStandardSave(overrides: Record<string, unknown> = {}) {
 describe("Companion Session Seam (#15)", () => {
 	const catalog = getCatalog();
 
+	it("reads decoded object records, tuple metadata, and derives guildRank & unlockedSpirits from authentic save fields", () => {
+		const session = createCompanionSession(createMemoryStorage(), catalog);
+		const active = session.importSave(encodeSaveString(sampleStandardSave({
+			inventory: { items: [[556, 250, 1], [310, 40]] },
+			conceptUpgrades: { upgrades: { "3000": 2 } },
+			chronomancy: { eras: [{ id: 1, level: 7, stabilityPoints: 50 }] },
+		})));
+
+		expect(active.actionLevels.get(1)).toBe(50);
+		expect(active.actionExperience.get(1)).toBe(120);
+		expect(active.locationLevels.get("12:1")).toBe(11);
+		expect(active.locationVictories.get(1)).toBe(15);
+		expect(active.inventory.get(556)).toBe(250);
+		expect(active.saveOneItems.has(556)).toBe(true);
+		expect(active.saveOneItems.has(310)).toBe(false);
+		expect(active.unlockedSpirits.has(1)).toBe(true); // Spirit 1 backendActionId=701 in actionUnlock
+		expect(active.guildRank).toBe(1); // 5 completed quests -> Rank 1 (3..9)
+		expect(active.conceptLevels.get(3000)).toBe(2);
+		expect(active.eraLevels[1]).toBe(7);
+		expect(active.totalEraStability).toBe(7);
+
+		const expectedGuildPercent =
+			((5 / 111 + 2 / catalog.wizards.length +
+				35 / (catalog.wizards.length * 100)) / 3) * 100;
+		expect(active.completion.guildPercent).toBeCloseTo(expectedGuildPercent, 2);
+	});
+
+	it("supplies timestamp and game mode without reshaping decoded collections", () => {
+		const payload = {
+			xp: { actionExperience: [{ actionId: 1, actionLevel: 2, experience: 3 }] },
+		};
+		const decoded = decodeSaveString(JSON.stringify(payload));
+
+		expect(decoded.activeGameMode).toBe("standard");
+		expect(Number.isFinite(decoded.timestamp)).toBe(true);
+		expect(decoded.xp).toEqual(payload.xp);
+	});
+
+
 	it("decodes AT1 saves (including Unicode and cloud key dictionaries) and reconstructs Skill Levels strictly from Action Levels", () => {
 		const storage = createMemoryStorage();
 		const session = createCompanionSession(storage, catalog);
@@ -95,15 +138,17 @@ describe("Companion Session Seam (#15)", () => {
 
 		const encoded = encodeSaveString(
 			sampleStandardSave({
-				player: { gold: 54000, guildMarks: 85, guildRank: 4, title: "Archmage ★ Ω" },
+				appVersion: "3.0.10-★Ω",
+				player: { gold: 54000, guildMarks: 85 },
 			}),
 		);
 		expect(encoded.startsWith("AT1:")).toBe(true);
+		expect(decodeSaveString(encoded).appVersion).toBe("3.0.10-★Ω");
 
 		const active = session.importSave(encoded);
 		expect(active.gold).toBe(54000);
 		expect(active.guildMarks).toBe(85);
-		expect(active.guildRank).toBe(4);
+		expect(active.guildRank).toBe(1);
 		expect(active.versionMismatch).toBe(false);
 
 		// Research has 89 SP across 12 tracked actions -> reconstructed level must NOT be the stale 99!
@@ -162,7 +207,19 @@ describe("Companion Session Seam (#15)", () => {
 		const ngSave = sampleStandardSave({
 			gameVersion: "3.1.2",
 			activeGameMode: "standard_ng_plus_2",
-			worldEngine: { activeWorldId: 60001 },
+			worldEngine: {
+				attempt: {
+					id: "attempt-1",
+					parentId: null,
+					sequence: 1,
+					worldId: 60001,
+					definitionRevision: 1,
+					startedAt: 1765000000000,
+					endedAt: null,
+					completion: 0,
+					status: "active",
+				},
+			},
 			animus: {
 				componentRanks: [
 					[3100, 3],
@@ -188,7 +245,7 @@ describe("Companion Session Seam (#15)", () => {
 		const firstRaw = encodeSaveString(
 			sampleStandardSave({
 				timestamp: 1000,
-				player: { gold: 1000, guildMarks: 0, guildRank: 1 },
+				player: { gold: 1000, guildMarks: 0 },
 			}),
 		);
 		session.importSave(firstRaw);
@@ -205,8 +262,8 @@ describe("Companion Session Seam (#15)", () => {
 				encodeSaveString(
 					sampleStandardSave({
 						timestamp: 1000 + i * 1000,
-						player: { gold: 1000 + i * 500, guildMarks: i, guildRank: 2 },
-						xp: { actionExperience: [[1, { actionLevel: 10 + i, experience: 0 }]] },
+						player: { gold: 1000 + i * 500, guildMarks: i },
+						xp: { actionExperience: [{ actionId: 1, actionLevel: 10 + i, experience: 0 }] },
 					}),
 				),
 			);

@@ -25,20 +25,27 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
       gameVersion: '3.0.10',
       timestamp: 1765001000000,
       activeGameMode: 'standard',
-      player: { gold: 12500, guildMarks: 30, guildRank: 2 },
+      player: { gold: 12500, guildMarks: 30 },
       unlock: { unlockedSkills: [1, 15] },
       xp: {
         actionExperience: [
-          [1, { actionLevel: 25, experience: 0 }],
-          [1200, { actionLevel: 15, experience: 0 }],
+          { actionId: 1, actionLevel: 25, experience: 0 },
+          { actionId: 1200, actionLevel: 15, experience: 0 },
         ],
       },
       inventory: {
-        items: [[556, 80]],
+        items: [[556, 80, 1]],
         totalFound: [[556, 80]],
       },
       map: {
-        locationProgress: [[1, { victories: 10, conquered: true }]],
+        locationProgress: [{ locationId: 1, victories: 10, conquered: true }],
+      },
+      quests: {
+        quests: [
+          [0, { questId: 0, status: 'completed' }],
+          [1, { questId: 1, status: 'completed' }],
+          [2, { questId: 2, status: 'completed' }],
+        ],
       },
     });
 
@@ -80,18 +87,18 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
       gameVersion: '3.1.0',
       timestamp: 1765005000000,
       activeGameMode: 'standard',
-      player: { gold: 48000, guildMarks: 95, guildRank: 5 },
+      player: { gold: 48000, guildMarks: 95 },
       unlock: { unlockedSkills: [1, 15, 3] },
       xp: {
         actionExperience: [
-          [1, { actionLevel: 65, experience: 0 }],
-          [2, { actionLevel: 40, experience: 0 }],
-          [1200, { actionLevel: 35, experience: 0 }],
+          { actionId: 1, actionLevel: 65, experience: 0 },
+          { actionId: 2, actionLevel: 40, experience: 0 },
+          { actionId: 1200, actionLevel: 35, experience: 0 },
         ],
       },
       inventory: {
         items: [
-          [556, 300],
+          [556, 300, 1],
           [310, 50],
         ],
         totalFound: [
@@ -101,8 +108,8 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
       },
       map: {
         locationProgress: [
-          [1, { victories: 10, conquered: true }],
-          [100, { victories: 25, conquered: true }],
+          { locationId: 1, victories: 10, conquered: true },
+          { locationId: 100, victories: 25, conquered: true },
         ],
       },
     });

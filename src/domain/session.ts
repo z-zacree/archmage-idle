@@ -1,7 +1,7 @@
 import type { Catalog } from "./catalog";
+import type { DecodedSave } from "./saveTypes";
 import type {
 	CompletionBreakdown,
-	DecodedSave,
 	EvaluatedSave,
 	ReconstructedSkillState,
 	SaveSnapshot,
@@ -164,7 +164,7 @@ export function decodeSaveString(rawInput: string): DecodedSave {
 }
 
 export function readMapEntries<K extends string | number, V>(
-	raw: [K, V][] | V[] | Record<string, V> | undefined | null,
+	raw: [K, V, ...unknown[]][] | V[] | Record<string, V> | undefined | null,
 	key?: string | ((entry: Record<string, unknown>) => string | number),
 ): [string, V][] {
 	if (!raw || typeof raw !== "object") return [];
@@ -246,17 +246,25 @@ export function computeSkillLevelFromPoints(
 	};
 }
 
+export const GUILD_RANK_QUEST_THRESHOLDS = [0, 3, 10, 17, 24, 31, 38, 45, 52, 59, 66, 73, 80] as const;
+
+export function computeGuildRankFromQuests(completedQuestsCount: number): number {
+	for (let rank = GUILD_RANK_QUEST_THRESHOLDS.length - 1; rank >= 0; rank--) {
+		if (completedQuestsCount >= GUILD_RANK_QUEST_THRESHOLDS[rank]) return rank;
+	}
+	return 0;
+}
+
 export function evaluateSaveState(save: DecodedSave, catalog: Catalog): EvaluatedSave {
 	const activeGameMode = save.activeGameMode ?? "standard";
 	const ngMatch = activeGameMode.match(/ng_plus_(\d+)/i);
 	const ngPlusTier = ngMatch ? parseInt(ngMatch[1], 10) || 0 : 0;
-	const activeWorldId = Number(save.worldEngine?.activeWorldId ?? 60000);
+	const activeWorldId = Number(save.worldEngine?.attempt?.worldId ?? 60000);
 	const version = String(save.gameVersion ?? save.appVersion ?? "unknown");
 	const versionMismatch = version !== catalog.version;
 
 	const gold = Number(save.player?.gold ?? 0);
 	const guildMarks = Number(save.player?.guildMarks ?? 0);
-	const guildRank = Number(save.player?.guildRank ?? 0);
 
 	const actionLevels = new Map<number, number>();
 	const actionExperience = new Map<number, number>();
@@ -299,10 +307,18 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	}
 
 	const inventory = new Map<number, number>();
-	for (const [k, qty] of readMapEntries(save.inventory?.items)) {
-		const id = Number(k);
-		const n = Number(qty ?? 0);
-		if (Number.isFinite(id) && n > 0) inventory.set(id, n);
+	const saveOneForAllItems = Boolean(save.inventory?.saveOneForAllItems);
+	const saveOneItems = new Set<number>();
+	for (const entry of save.inventory?.items ?? []) {
+		if (!Array.isArray(entry) || entry.length < 2) continue;
+		const id = Number(entry[0]);
+		const qty = Number(entry[1] ?? 0);
+		if (Number.isFinite(id) && qty > 0) {
+			inventory.set(id, qty);
+			if (entry[2] === 1 || saveOneForAllItems) {
+				saveOneItems.add(id);
+			}
+		}
 	}
 	const discoveredItems = new Set<number>();
 	for (const [k, qty] of readMapEntries(save.inventory?.totalFound)) {
@@ -310,7 +326,6 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 		if (Number.isFinite(id) && Number(qty ?? 0) > 0) discoveredItems.add(id);
 	}
 	for (const id of inventory.keys()) discoveredItems.add(id);
-	const saveOneItems = new Set<number>(save.inventory?.saveOneItems ?? []);
 
 	const conqueredLocations = new Set<number>();
 	const locationVictories = new Map<number, number>();
@@ -390,16 +405,19 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 		});
 	}
 
-	const unlockedSpirits = new Set<number>(save.spirits?.unlockedSpirits ?? []);
+	const unlockedSpirits = new Set<number>(
+		catalog.spirits.filter((sp) => unlockedActions.has(sp.backendActionId)).map((sp) => sp.id),
+	);
 	const conceptLevels = new Map<number, number>();
-	for (const [k, v] of readMapEntries(save.conceptUpgrades?.levels)) {
+	for (const [k, v] of readMapEntries(save.conceptUpgrades?.upgrades)) {
 		const n = Number(v ?? 0);
 		if (n > 0) conceptLevels.set(Number(k), n);
 	}
 	const mercantileLevels = new Map<number, number>();
-	for (const [k, v] of readMapEntries(save.mercantile?.nodeLevels)) {
-		const n = Number(v ?? 0);
-		if (n > 0) mercantileLevels.set(Number(k), n);
+	for (const [k, v] of readMapEntries(save.mercantile?.purchasedNodes)) {
+		if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+			mercantileLevels.set(Number(k), v);
+		}
 	}
 	const eraLevels: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
 	for (const [k, v] of readMapEntries(save.chronomancy?.eras, "id")) {
@@ -425,15 +443,14 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	const skillsPercent = ((skillLevelFrac + actionLevelFrac) / 2) * 100;
 	const mapPercent = (conqueredLocations.size / Math.max(1, catalog.locations.length)) * 100;
 
-	const completedQuestsCount =
-		(save.quests?.completedQuests?.length ?? 0) ||
-		readMapEntries(save.quests?.progress).filter(
-			([, p]) => p && typeof p === "object" && (p.completed || p.status === "completed"),
-		).length;
+	const completedQuestsCount = readMapEntries(save.quests?.quests).filter(
+		([, quest]) => quest.status === "completed",
+	).length;
+	const guildRank = computeGuildRankFromQuests(completedQuestsCount);
 	let unlockedWizardsCount = 0;
 	let sumWizardLevels = 0;
-	for (const [, wp] of readMapEntries(save.wizards?.progress)) {
-		if (wp && typeof wp === "object" && wp.unlocked) {
+	for (const [, wp] of readMapEntries(save.wizards?.wizards)) {
+		if (wp && typeof wp === "object" && wp.isUnlocked) {
 			unlockedWizardsCount += 1;
 			sumWizardLevels += Math.max(1, Math.min(100, Number(wp.level ?? 1)));
 		}
@@ -498,6 +515,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 		inventory,
 		discoveredItems,
 		saveOneItems,
+		saveOneForAllItems,
 		conqueredLocations,
 		locationVictories,
 		accessibleLocations,
