@@ -38,9 +38,16 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(page.getByRole('heading', { name: /Items Codex/i })).toBeVisible();
     await expect(page.getByTestId('codex-mode-badge')).toContainText(/Codex/i);
 
-    // All 405 Catalog items render in Codex mode
+    // All 405 Catalog items are indexed, and the grid lazy-loads in batches of 48
     await expect(page.getByTestId('items-result-count')).toHaveText('Showing 405 of 405 Items');
-    await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(405);
+    await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(48);
+    await expect(page.getByTestId('items-load-more-sentinel')).toBeVisible();
+
+    // Scrolling the app container lazy-loads additional items automatically
+    await page.getByTestId('app-scroll-container').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(96);
 
     const results = page.getByTestId('items-results');
     const gridBtn = page.getByTestId('items-layout-grid');
@@ -87,7 +94,7 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
       await tab.click();
       await expect(tab).toHaveAttribute('aria-selected', 'true');
       await expect(resultCount).toHaveText(`Showing ${count} of 405 Items`);
-      await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(count);
+      await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(Math.min(count, 48));
     }
 
     // 2. Instant text search (name & description) composed with category tabs
@@ -264,6 +271,15 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     // Immediately switches to Save mode and renders Owned Qty + Discovered/Save-One badges
     await expect(page.getByTestId('active-save-badge')).toBeVisible();
 
+    // Owned / Unowned / Discovered / Undiscovered filters update immediately
+    const resultCount = page.getByTestId('items-result-count');
+    const statusSelect = page.getByTestId('items-status-filter');
+    const sortSelect = page.getByTestId('items-sort-select');
+
+    await statusSelect.selectOption('discovered');
+    await expect(resultCount).toHaveText('Showing 4 of 405 Items');
+    expect(await getRenderedItemIds(page)).toEqual([1000, 1450, 1451, 1454]);
+
     const sigilEntry = page.getByTestId('item-entry-1000');
     await expect(sigilEntry).toContainText('Owned: 4');
     await expect(sigilEntry).toContainText('Discovered');
@@ -273,18 +289,9 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(aspectCircleEntry).toContainText('Owned: 0');
     await expect(aspectCircleEntry).toContainText('Discovered');
 
-    // Owned / Unowned / Discovered / Undiscovered filters update immediately
-    const resultCount = page.getByTestId('items-result-count');
-    const statusSelect = page.getByTestId('items-status-filter');
-    const sortSelect = page.getByTestId('items-sort-select');
-
     await statusSelect.selectOption('owned');
     await expect(resultCount).toHaveText('Showing 3 of 405 Items');
     expect(await getRenderedItemIds(page)).toEqual([1000, 1451, 1454]);
-
-    await statusSelect.selectOption('discovered');
-    await expect(resultCount).toHaveText('Showing 4 of 405 Items');
-    expect(await getRenderedItemIds(page)).toEqual([1000, 1450, 1451, 1454]);
 
     await statusSelect.selectOption('unowned');
     await expect(resultCount).toHaveText('Showing 402 of 405 Items');

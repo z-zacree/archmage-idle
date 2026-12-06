@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon, type IconName } from "../components/Icons";
 import { getCatalog } from "../domain/catalog";
 import {
@@ -221,6 +221,8 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 	);
 }
 
+const ITEMS_PAGE_SIZE = 48;
+
 export function ItemsView() {
 	const catalog = getCatalog();
 	const session = useSession();
@@ -230,6 +232,8 @@ export function ItemsView() {
 	const [search, setSearch] = createSignal("");
 	const [statusFilter, setStatusFilter] = createSignal<ItemStatusFilter>("all");
 	const [sortMode, setSortMode] = createSignal<ItemSortMode>("default");
+	const [visibleCount, setVisibleCount] = createSignal(ITEMS_PAGE_SIZE);
+	const [sentinelEl, setSentinelEl] = createSignal<HTMLDivElement | null>(null);
 
 	const categoryCounts = countItemsByCategoryTab(catalog.items);
 
@@ -244,6 +248,37 @@ export function ItemsView() {
 			},
 			session.activeSave(),
 		),
+	);
+
+	const visibleItems = createMemo(() => filteredItems().slice(0, visibleCount()));
+	const hasMore = createMemo(() => visibleCount() < filteredItems().length);
+
+	const loadMore = () => {
+		setVisibleCount((n) => Math.min(n + ITEMS_PAGE_SIZE, filteredItems().length));
+	};
+
+	createEffect(
+		() => `${category()}|${search()}|${statusFilter()}|${sortMode()}`,
+		() => {
+			setVisibleCount(ITEMS_PAGE_SIZE);
+		},
+		{ defer: true },
+	);
+
+	createEffect(
+		() => (hasMore() ? sentinelEl() : null),
+		(el) => {
+			if (!el || typeof IntersectionObserver === "undefined") return;
+			const root = el.closest('[data-testid="app-scroll-container"]');
+			const observer = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((e) => e.isIntersecting)) loadMore();
+				},
+				{ root, rootMargin: "320px 0px" },
+			);
+			observer.observe(el);
+			return () => observer.disconnect();
+		},
 	);
 
 	const hasActiveFilters = createMemo(
@@ -445,11 +480,31 @@ export function ItemsView() {
 						</div>
 					}
 				>
-					<For each={filteredItems()}>
+					<For each={visibleItems()}>
 						{(item) => <ItemDirectoryEntry item={item} layout={layout()} />}
 					</For>
 				</Show>
 			</section>
+
+			<Show when={hasMore()}>
+				<div
+					ref={setSentinelEl}
+					data-testid="items-load-more-sentinel"
+					class="flex items-center justify-center gap-3 py-4 text-xs text-slate-400"
+				>
+					<span class="font-mono tabular-nums">
+						Loaded {visibleItems().length} of {filteredItems().length}
+					</span>
+					<button
+						type="button"
+						data-testid="items-load-more-btn"
+						onClick={loadMore}
+						class="rounded-md border border-slate-700/90 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
+					>
+						Load more
+					</button>
+				</div>
+			</Show>
 		</div>
 	);
 }
