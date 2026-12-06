@@ -76,16 +76,16 @@ const SavedEraSchema: z.ZodType<SavedEra> = z.looseObject({
 const SavedQuestSchema: z.ZodType<SavedQuest> = z.looseObject({
 	questId: finiteNumber,
 	status: z.string(),
-	completedAt: finiteNumber.optional(),
+	completedAt: finiteNumber.nullable().optional(),
 });
 
 const SavedWizardSchema: z.ZodType<SavedWizard> = z.looseObject({
 	wizardId: finiteNumber,
 	isUnlocked: z.boolean(),
 	level: finiteNumber,
-	xp: finiteNumber,
-	xpToNextLevel: finiteNumber,
-	currentRole: z.string().nullable(),
+	xp: finiteNumber.optional(),
+	xpToNextLevel: finiteNumber.optional(),
+	currentRole: z.string().nullable().optional(),
 });
 
 const SavedInventoryEntrySchema: z.ZodType<SavedInventoryEntry> = z.union([
@@ -99,7 +99,7 @@ const SavedBazaarStallSchema: z.ZodType<SavedBazaarStall> = z.looseObject({
 	saleType: z.string().nullable(),
 	target: z.string().nullable(),
 	lastSaleTime: finiteNumber,
-	accumulatedTime: finiteNumber,
+	accumulatedTime: finiteNumber.optional(),
 });
 
 const SavedLocationActivityStateSchema: z.ZodType<SavedLocationActivityState> = z.looseObject({
@@ -117,7 +117,7 @@ const SavedWorldAttemptSchema: z.ZodType<SavedWorldAttempt> = z.looseObject({
 	worldId: finiteNumber,
 	definitionRevision: finiteNumber,
 	startedAt: finiteNumber,
-	endedAt: finiteNumber.nullable(),
+	endedAt: finiteNumber.nullable().optional(),
 	completion: finiteNumber,
 	status: z.string(),
 });
@@ -174,7 +174,7 @@ export const DecodedSaveSchema = z.looseObject({
 			grid: z.array(finiteNumber).optional(),
 			totalFound: z.array(z.tuple([finiteNumber, finiteNumber])).optional(),
 			examined: z.array(finiteNumber).optional(),
-			sellPreset: z.string().optional(),
+			sellPreset: z.union([z.string(), finiteNumber]).optional(),
 			saveOneForAllItems: z.boolean().optional(),
 			autoSortCriteria: z.string().optional(),
 		})
@@ -281,12 +281,12 @@ export const DecodedSaveSchema = z.looseObject({
 		.optional(),
 	scavenging: z
 		.looseObject({
-			state: SavedLocationActivityStateSchema.optional(),
+			state: SavedLocationActivityStateSchema.nullable().optional(),
 		})
 		.optional(),
 	diplomacy: z
 		.looseObject({
-			state: SavedLocationActivityStateSchema.optional(),
+			state: SavedLocationActivityStateSchema.nullable().optional(),
 		})
 		.optional(),
 	appraisal: z
@@ -373,7 +373,7 @@ export const DecodedSaveSchema = z.looseObject({
 			hearthEnabled: z.boolean().optional(),
 			crucibleEnabled: z.boolean().optional(),
 			combustionEfficiencyLevel: finiteNumber.optional(),
-			skillElementPriority: z.array(z.tuple([finiteNumber, z.string()])).optional(),
+			skillElementPriority: z.array(z.tuple([finiteNumber, z.array(z.string())])).optional(),
 			runeAllowlist: z.array(finiteNumber).optional(),
 			fuelAllowlist: z.array(finiteNumber).optional(),
 			catalystAllowlist: z.array(finiteNumber).optional(),

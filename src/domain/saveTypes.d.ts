@@ -39,16 +39,16 @@ export interface SavedEra {
 export interface SavedQuest {
 	questId: number;
 	status: string;
-	completedAt?: number;
+	completedAt?: number | null;
 }
 
 export interface SavedWizard {
 	wizardId: number;
 	isUnlocked: boolean;
 	level: number;
-	xp: number;
-	xpToNextLevel: number;
-	currentRole: string | null;
+	xp?: number;
+	xpToNextLevel?: number;
+	currentRole?: string | null;
 }
 
 export type SavedInventoryEntry = [
@@ -63,7 +63,7 @@ export interface SavedBazaarStall {
 	saleType: string | null;
 	target: string | null;
 	lastSaleTime: number;
-	accumulatedTime: number;
+	accumulatedTime?: number;
 }
 
 export interface SavedLocationActivityState {
@@ -81,7 +81,7 @@ export interface SavedWorldAttempt {
 	worldId: number;
 	definitionRevision: number;
 	startedAt: number;
-	endedAt: number | null;
+	endedAt?: number | null;
 	completion: number;
 	status: string;
 }
@@ -126,7 +126,7 @@ export interface DecodedSave {
 		grid?: number[];
 		totalFound?: [number, number][];
 		examined?: number[];
-		sellPreset?: string;
+		sellPreset?: string | number;
 		saveOneForAllItems?: boolean;
 		autoSortCriteria?: string;
 	};
@@ -208,10 +208,10 @@ export interface DecodedSave {
 		selectedSubstrates?: Record<string, string | null>;
 	};
 	scavenging?: {
-		state?: SavedLocationActivityState;
+		state?: SavedLocationActivityState | null;
 	};
 	diplomacy?: {
-		state?: SavedLocationActivityState;
+		state?: SavedLocationActivityState | null;
 	};
 	appraisal?: {
 		selectedStudyItemId?: number | null;
@@ -274,7 +274,7 @@ export interface DecodedSave {
 		hearthEnabled?: boolean;
 		crucibleEnabled?: boolean;
 		combustionEfficiencyLevel?: number;
-		skillElementPriority?: [number, string][];
+		skillElementPriority?: [number, string[]][];
 		runeAllowlist?: number[];
 		fuelAllowlist?: number[];
 		catalystAllowlist?: number[];

@@ -89,6 +89,43 @@ describe("Runtime Schema Validation", () => {
 			expect(decoded.futurePatchFlag).toEqual({ enabled: true });
 		});
 
+		it("accepts authentic v3.0.10 cauldron skillElementPriority arrays, numeric sellPreset, and nullable manager states", () => {
+			const payload = {
+				version: 17,
+				gameVersion: "3.0.10",
+				timestamp: 1765000000000,
+				activeGameMode: "standard",
+				inventory: {
+					sellPreset: 1,
+					saveOneForAllItems: false,
+				},
+				cauldron: {
+					unlocked: true,
+					skillElementPriority: [
+						[1, ["fire", "ice", "lightning"]],
+						[3, ["ice", "lightning", "fire"]],
+					],
+				},
+				scavenging: { state: null },
+				diplomacy: { state: null },
+				bazaar: {
+					stalls: [
+						{ id: 1, unlocked: true, saleType: "standard", target: "random", lastSaleTime: 0 },
+					],
+				},
+				wizards: {
+					wizards: [[1000, { wizardId: 1000, isUnlocked: false, level: 1 }]],
+				},
+			};
+
+			const decoded = decodeSaveString(encodeSaveString(payload));
+			expect(decoded.cauldron?.skillElementPriority).toEqual([
+				[1, ["fire", "ice", "lightning"]],
+				[3, ["ice", "lightning", "fire"]],
+			]);
+			expect(decoded.inventory?.sellPreset).toBe(1);
+		});
+
 		it("rejects saves whose known fields violate DecodedSave types with INVALID_SCHEMA", () => {
 			const badPayloads: Array<[string, Record<string, unknown>, RegExp]> = [
 				["non-numeric gold", { player: { gold: "a lot" } }, /player\.gold/],
