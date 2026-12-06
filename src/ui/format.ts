@@ -8,7 +8,8 @@ export function formatGold(gold: number): string {
 	if (gold >= 1e9) return `${Number((gold / 1e9).toFixed(2))}B`;
 	if (gold >= 1e6) return `${Number((gold / 1e6).toFixed(1))}M`;
 	if (gold >= 1e3) return `${Number((gold / 1e3).toFixed(1))}k`;
-	return `${Math.round(gold).toLocaleString()}g`;
+	if (gold > 0 && gold < 1) return Number(gold.toFixed(2)).toLocaleString();
+	return Math.round(gold).toLocaleString();
 }
 
 export function formatCompactNumber(val: number): string {

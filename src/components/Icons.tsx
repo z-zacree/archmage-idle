@@ -27,7 +27,8 @@ export type IconName =
 	| "chevronRight"
 	| "zoomIn"
 	| "zoomOut"
-	| "maximize";
+	| "maximize"
+	| "coins";
 
 const ICON_GLYPHS: Record<IconName, () => JSX.Element> = {
 	overview: () => (
@@ -188,6 +189,14 @@ const ICON_GLYPHS: Record<IconName, () => JSX.Element> = {
 			<polyline points="9 21 3 21 3 15" />
 			<line x1="21" y1="3" x2="14" y2="10" />
 			<line x1="3" y1="21" x2="10" y2="14" />
+		</>
+	),
+	coins: () => (
+		<>
+			<ellipse cx="12" cy="6" rx="7" ry="3" />
+			<path d="M5 6V10C5 11.66 8.13 13 12 13C15.87 13 19 11.66 19 10V6" />
+			<path d="M5 10V14C5 15.66 8.13 17 12 17C15.87 17 19 15.66 19 14V10" />
+			<path d="M5 14V18C5 19.66 8.13 21 12 21C15.87 21 19 19.66 19 18V14" />
 		</>
 	),
 };

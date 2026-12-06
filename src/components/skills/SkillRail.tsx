@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
 import type { SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import { formatGold } from "../../ui/format";
 import { Icon } from "../Icons";
+import { GoldAmount } from "../ui/GoldAmount";
 
 export interface SkillRailProps {
 	skills: SkillDef[];
@@ -74,9 +74,14 @@ export function SkillRail(props: SkillRailProps) {
 										fallback={
 											<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/80 tabular-nums">
 												<Icon name="lock" class="h-2.5 w-2.5" />
-												{skill.unlock
-													? formatGold(skill.unlock.listedGold)
-													: "Locked"}
+												<Show when={skill.unlock} fallback="Locked">
+													{(u) => (
+														<GoldAmount
+															amount={u().listedGold}
+															iconClass="h-2.5 w-2.5 shrink-0"
+														/>
+													)}
+												</Show>
 											</span>
 										}
 									>

@@ -1,9 +1,10 @@
 import { createSignal, For, Show } from "solid-js";
 import type { ActionDef, ActionStats } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import { compressionBadge, formatChancePct, formatGold, formatInt } from "../../ui/format";
+import { compressionBadge, formatChancePct, formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { GoldAmount } from "../ui/GoldAmount";
 
 export const SKILL_CATEGORY_LABELS: Record<string, string> = {
 	all: "All",
@@ -184,8 +185,9 @@ export function ActionCard(props: ActionCardProps) {
 						</Show>
 
 						<Show when={isLocked() && unlockGold() > 0}>
-							<span class="font-mono text-[10px] text-amber-300/90 tabular-nums">
-								{formatGold(unlockGold())} · Req Lv {props.action.progressionLevel}
+							<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/90 tabular-nums">
+								<GoldAmount amount={unlockGold()} iconClass="h-3 w-3 shrink-0" /> ·
+								Req Lv {props.action.progressionLevel}
 							</span>
 						</Show>
 					</div>

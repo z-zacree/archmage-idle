@@ -2,9 +2,10 @@ import { Switch } from "@kobalte/core/switch";
 import { For, Show } from "solid-js";
 import type { ReconstructedSkillState, SkillBonusSummary, SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import { formatGold, formatInt } from "../../ui/format";
+import { formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { GoldAmount } from "../ui/GoldAmount";
 
 export interface SkillHeaderProps {
 	skill: SkillDef;
@@ -97,13 +98,16 @@ export function SkillHeader(props: SkillHeaderProps) {
 									<span
 										data-testid="skill-unlock-cost"
 										class={[
-											"rounded-full border px-2 py-0.5 font-mono tabular-nums",
+											"inline-flex items-center rounded-full border px-2 py-0.5 font-mono tabular-nums",
 											hasGold()
 												? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
 												: "border-amber-400/30 bg-amber-400/10 text-amber-200",
 										]}
 									>
-										{formatGold(u().listedGold)}
+										<GoldAmount
+											amount={u().listedGold}
+											iconClass="h-3 w-3 shrink-0"
+										/>
 									</span>
 									<Show when={prereqSkill()}>
 										{(prereq) => (

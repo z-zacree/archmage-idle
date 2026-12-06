@@ -6,6 +6,7 @@ import { useSession } from "../../state/sessionContext";
 import { formatChancePct, formatDuration } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { GoldAmount } from "../ui/GoldAmount";
 
 const SUBSTRATE_IDS = new Set<string>(SIGILRY_SUBSTRATES.map((s) => s.id));
 
@@ -131,7 +132,7 @@ export function SigilryStation(props: {
 												<h3 class="text-sm font-semibold text-slate-100">
 													{scribingAction().action.name}
 												</h3>
-												<span class="rounded border border-purple-400/30 bg-purple-500/10 px-1.5 py-0.25 font-mono text-[10px] text-purple-200 tabular-nums">
+												<span class="rounded border border-purple-400/30 bg-purple-500/10 px-1.5 py-px font-mono text-[10px] text-purple-200 tabular-nums">
 													Difficulty {scribingAction().difficulty}
 												</span>
 											</div>
@@ -207,8 +208,11 @@ export function SigilryStation(props: {
 											Cost:
 										</span>
 										<Show when={scribingAction().goldCost > 0}>
-											<span class="rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
-												{scribingAction().goldCost.toLocaleString()}g
+											<span class="inline-flex items-center rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
+												<GoldAmount
+													amount={scribingAction().goldCost}
+													iconClass="h-3 w-3 shrink-0"
+												/>
 											</span>
 										</Show>
 										<For each={scribingAction().action.itemInputs}>
@@ -275,7 +279,7 @@ export function SigilryStation(props: {
 																<div class="flex min-w-0 items-center gap-2">
 																	<span
 																		class={[
-																			"shrink-0 rounded border px-1.5 py-0.25 text-[9px] font-semibold uppercase",
+																			"shrink-0 rounded border px-1.5 py-px text-[9px] font-semibold uppercase",
 																			style().cls,
 																		].join(" ")}
 																	>

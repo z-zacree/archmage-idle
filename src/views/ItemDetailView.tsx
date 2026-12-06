@@ -2,6 +2,7 @@ import { useParams } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 import { Icon } from "../components/Icons";
 import { ItemEffectsPanel } from "../components/items/ItemEffectsPanel";
+import { GoldAmount } from "../components/ui/GoldAmount";
 import {
 	type DescribedAcquisitionSource,
 	describeAcquisitionSource,
@@ -227,8 +228,11 @@ export function ItemDetailView() {
 									<div class="text-[10px] tracking-wider text-slate-400 uppercase">
 										Sell Value
 									</div>
-									<div class="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums">
-										{currentItem().sellValue.toLocaleString()}g
+									<div class="mt-0.5 font-mono text-sm font-semibold text-amber-300">
+										<GoldAmount
+											amount={currentItem().sellValue}
+											iconClass="h-3.5 w-3.5 shrink-0"
+										/>
 									</div>
 								</div>
 

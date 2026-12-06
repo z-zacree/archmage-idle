@@ -1,9 +1,10 @@
 import { createMemo, For, Show } from "solid-js";
 import { evaluateDiplomacyData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
-import { compressionBadge, formatDuration, formatGold, formatInt } from "../../ui/format";
+import { compressionBadge, formatDuration, formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { GoldAmount } from "../ui/GoldAmount";
 import { ItemChip } from "../ui/ItemChip";
 import { LocationMasterDetail } from "../ui/LocationMasterDetail";
 
@@ -129,19 +130,22 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 									>
 										<div class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
 											<span class="text-slate-400">Gold Tribute</span>
-											<span class="font-mono text-amber-300 tabular-nums">
-												{formatGold(entry().primaryTribute.effectiveAmount)}
+											<span class="inline-flex items-center gap-1.5 font-mono text-amber-300 tabular-nums">
+												<GoldAmount
+													amount={entry().primaryTribute.effectiveAmount}
+													iconClass="h-3.5 w-3.5 shrink-0"
+												/>
 												<Show
 													when={
 														entry().primaryTribute.effectiveAmount !==
 														entry().primaryTribute.baseAmount
 													}
 												>
-													<span class="ml-1.5 text-[10px] text-slate-500 line-through">
-														{formatGold(
-															entry().primaryTribute.baseAmount,
-														)}
-													</span>
+													<GoldAmount
+														amount={entry().primaryTribute.baseAmount}
+														class="text-[10px] text-slate-500 line-through"
+														iconClass="h-3 w-3 shrink-0"
+													/>
 												</Show>
 											</span>
 										</div>

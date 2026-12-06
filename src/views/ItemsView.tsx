@@ -1,6 +1,7 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon, type IconName } from "../components/Icons";
+import { GoldAmount } from "../components/ui/GoldAmount";
 import { SearchInput } from "../components/ui/SearchInput";
 import {
 	countItemsByCategoryTab,
@@ -151,9 +152,10 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 						: "shrink-0 justify-end",
 				]}
 			>
-				<span class="font-mono text-xs font-medium text-amber-300 tabular-nums">
-					{props.item.sellValue.toLocaleString()}g
-				</span>
+				<GoldAmount
+					amount={props.item.sellValue}
+					class="font-mono text-xs font-medium text-amber-300"
+				/>
 
 				<Show
 					when={session.activeSave() !== null}
@@ -359,7 +361,7 @@ export function ItemsView() {
 							class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
 						>
 							<option value="default">Sort: Catalog Order</option>
-							<option value="name">Sort: Name (A–Z)</option>
+							<option value="name">Sort: Name (A-Z)</option>
 							<option value="owned">Sort: Owned Qty</option>
 							<option value="sellValue">Sort: Sell Value</option>
 						</select>

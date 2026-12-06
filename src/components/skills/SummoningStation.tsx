@@ -1,9 +1,10 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { evaluateSummoningData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
-import { formatDuration, formatGold } from "../../ui/format";
+import { formatDuration } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { GoldAmount } from "../ui/GoldAmount";
 
 export function SummoningStation(props: { hideLocked: boolean }) {
 	const session = useSession();
@@ -150,7 +151,11 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 															Locked
 															<Show when={slot.unlockGoldCost > 0}>
 																{" "}
-																· {formatGold(slot.unlockGoldCost)}
+																·{" "}
+																<GoldAmount
+																	amount={slot.unlockGoldCost}
+																	iconClass="h-2.5 w-2.5 shrink-0"
+																/>
 															</Show>
 														</span>
 													}
@@ -265,8 +270,12 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 
 													{/* Slotting Cost Chips */}
 													<div class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800/70 pt-2 text-[10px]">
-														<span class="rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-amber-200 tabular-nums">
-															Slot: {formatGold(sp.effectiveGoldCost)}
+														<span class="inline-flex items-center gap-1 rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-amber-200 tabular-nums">
+															<span>Slot:</span>
+															<GoldAmount
+																amount={sp.effectiveGoldCost}
+																iconClass="h-3 w-3 shrink-0"
+															/>
 														</span>
 														<For each={sp.effectiveItemCosts}>
 															{(cost) => {

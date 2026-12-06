@@ -7,13 +7,13 @@ import {
 	compressionBadge,
 	formatChancePct,
 	formatDuration,
-	formatGold,
 	formatInt,
 	formatMultiplier,
 } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { EmptyState } from "../ui/EmptyState";
+import { GoldAmount } from "../ui/GoldAmount";
 import { ItemChip } from "../ui/ItemChip";
 
 export interface MercantileStationProps {
@@ -377,7 +377,11 @@ function FundingActionCard(props: FundingActionCardProps) {
 										>
 											AL {band.minActionLevel}+
 										</span>
-										<span class="text-amber-300">{formatGold(band.gold)}</span>
+										<GoldAmount
+											amount={band.gold}
+											class="text-amber-300"
+											iconClass="h-3 w-3 shrink-0"
+										/>
 									</div>
 									<div class="mt-1 flex flex-wrap gap-1">
 										<For each={band.items}>
