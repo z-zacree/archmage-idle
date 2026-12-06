@@ -59,11 +59,11 @@ const SPECIALIZED_SKILL_NOTES: Record<number, { layout: string; detail: string }
 };
 
 function formatGold(gold: number): string {
-	if (gold >= 1e12) return `${Number((gold / 1e12).toFixed(2))}T Gold`;
-	if (gold >= 1e9) return `${Number((gold / 1e9).toFixed(2))}B Gold`;
-	if (gold >= 1e6) return `${Number((gold / 1e6).toFixed(1))}M Gold`;
-	if (gold >= 1e3) return `${Number((gold / 1e3).toFixed(1))}k Gold`;
-	return `${gold.toLocaleString()} Gold`;
+	if (gold >= 1e12) return `${Number((gold / 1e12).toFixed(2))}T`;
+	if (gold >= 1e9) return `${Number((gold / 1e9).toFixed(2))}B`;
+	if (gold >= 1e6) return `${Number((gold / 1e6).toFixed(1))}M`;
+	if (gold >= 1e3) return `${Number((gold / 1e3).toFixed(1))}k`;
+	return `${gold.toLocaleString()}g`;
 }
 
 function formatChance(chance: number): string {
@@ -668,7 +668,9 @@ export function SkillsView() {
 														<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/80 tabular-nums">
 															<Icon name="lock" class="h-2.5 w-2.5" />
 															{skill.unlock
-																? formatGold(skill.unlock.listedGold)
+																? formatGold(
+																		skill.unlock.listedGold,
+																	)
 																: "Locked"}
 														</span>
 													}
@@ -693,7 +695,9 @@ export function SkillsView() {
 															/>
 															<span class="text-amber-300/80">
 																{skill.unlock
-																	? formatGold(skill.unlock.listedGold)
+																	? formatGold(
+																			skill.unlock.listedGold,
+																		)
 																	: "Locked"}
 															</span>
 														</>
@@ -779,7 +783,9 @@ export function SkillsView() {
 									const hasPrereq = () =>
 										save() != null &&
 										u().prerequisiteSkillId != null &&
-										Boolean(save()!.skills.get(u().prerequisiteSkillId!)?.unlocked);
+										Boolean(
+											save()!.skills.get(u().prerequisiteSkillId!)?.unlocked,
+										);
 									const hasGuildRank = () =>
 										save() != null &&
 										u().requiredGuildRank != null &&
@@ -790,7 +796,10 @@ export function SkillsView() {
 											class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
 										>
 											<span class="inline-flex items-center gap-1 font-medium text-slate-400">
-												<Icon name="lock" class="h-3 w-3 text-amber-300/80" />
+												<Icon
+													name="lock"
+													class="h-3 w-3 text-amber-300/80"
+												/>
 												Unlock Requirements:
 											</span>
 											<span

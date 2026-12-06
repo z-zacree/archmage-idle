@@ -97,9 +97,9 @@ export function OverviewView() {
 							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Guild Rank &amp; Marks</div>
 								<div class="mt-1 font-mono text-lg font-semibold text-slate-100 tabular-nums">
-									Rk {save().guildRank}{" "}
+									Rank {save().guildRank}{" "}
 									<span class="text-xs text-cyan-300">
-										({save().guildMarks.toLocaleString()}m)
+										({save().guildMarks.toLocaleString()} marks)
 									</span>
 								</div>
 							</div>
