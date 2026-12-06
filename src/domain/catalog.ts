@@ -20,11 +20,44 @@ export interface Catalog extends CatalogData {
 
 let cached: Catalog | null = null;
 
+function sortSkillsByProgression(skills: SkillDef[]): SkillDef[] {
+	const byPrereq = new Map<number | null, SkillDef[]>();
+	for (const skill of skills) {
+		const prereq = skill.unlock?.prerequisiteSkillId ?? null;
+		const bucket = byPrereq.get(prereq) ?? [];
+		bucket.push(skill);
+		byPrereq.set(prereq, bucket);
+	}
+	for (const bucket of byPrereq.values()) {
+		bucket.sort((a, b) => a.id - b.id);
+	}
+
+	const ordered: SkillDef[] = [];
+	const visited = new Set<number>();
+	const queue: SkillDef[] = [...(byPrereq.get(null) ?? [])];
+
+	while (queue.length > 0) {
+		const next = queue.shift()!;
+		if (visited.has(next.id)) continue;
+		visited.add(next.id);
+		ordered.push(next);
+		for (const child of byPrereq.get(next.id) ?? []) {
+			if (!visited.has(child.id)) queue.push(child);
+		}
+	}
+
+	for (const skill of skills) {
+		if (!visited.has(skill.id)) ordered.push(skill);
+	}
+	return ordered;
+}
+
 export function getCatalog(): Catalog {
 	if (cached) return cached;
 	const base = raw as unknown as CatalogData;
+	const skills = sortSkillsByProgression(base.skills);
 
-	const skillById = new Map(base.skills.map((s) => [s.id, s]));
+	const skillById = new Map(skills.map((s) => [s.id, s]));
 	const itemById = new Map(base.items.map((i) => [i.id, i]));
 	const locationById = new Map(base.locations.map((l) => [l.id, l]));
 	const actionById = new Map(base.actions.map((a) => [a.id, a]));
@@ -162,6 +195,7 @@ export function getCatalog(): Catalog {
 
 	cached = {
 		...base,
+		skills,
 		skillById,
 		actionById,
 		actionsBySkillId,

@@ -51,12 +51,12 @@ export function AppShell(props: { children?: JSX.Element }) {
 	});
 
 	return (
-		<div class="flex min-h-screen w-full overflow-x-hidden text-slate-100">
+		<div class="flex h-screen w-full overflow-hidden text-slate-100">
 			<aside
 				data-testid="app-sidebar"
 				data-collapsed={collapsed() ? "true" : "false"}
 				class={[
-					"sticky top-0 flex h-screen shrink-0 flex-col border-r border-slate-800/80 bg-obsidian-900/95 backdrop-blur transition-[width] duration-150",
+					"flex h-full shrink-0 flex-col overflow-y-auto border-r border-slate-800/80 bg-obsidian-900/95 backdrop-blur transition-[width] duration-150",
 					collapsed() ? "w-14" : "w-52",
 				]}
 			>
@@ -149,8 +149,8 @@ export function AppShell(props: { children?: JSX.Element }) {
 				</div>
 			</aside>
 
-			<div class="flex min-w-0 flex-1 flex-col">
-				<header class="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#090e19]/90 px-4 backdrop-blur">
+			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+				<header class="z-20 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#090e19]/90 px-4 backdrop-blur">
 					<div class="flex min-w-0 items-center gap-2">
 						<span class="text-xs font-semibold tracking-wide text-slate-300 uppercase">
 							{activeNavLabel()}
@@ -220,7 +220,9 @@ export function AppShell(props: { children?: JSX.Element }) {
 					</div>
 				</Show>
 
-				<main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-5">{props.children}</main>
+				<div data-testid="app-scroll-container" class="min-h-0 flex-1 overflow-y-auto">
+					<main class="mx-auto w-full max-w-7xl p-4 sm:p-5">{props.children}</main>
+				</div>
 			</div>
 
 			<SaveImportDialog />

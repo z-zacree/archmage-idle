@@ -53,4 +53,22 @@ describe("Catalog (bundled v3.0.10)", () => {
 			true,
 		);
 	});
+
+	it("orders all 13 skills strictly by progression chain", () => {
+		expect(catalog.skills.map((s) => s.name)).toEqual([
+			"Research",
+			"Attunement",
+			"Runecraft",
+			"Summoning",
+			"Meditation",
+			"Sigilry",
+			"Alchemy",
+			"Academy",
+			"Scavenging",
+			"Appraisal",
+			"Chronomancy",
+			"Mercantile",
+			"Diplomacy",
+		]);
+	});
 });

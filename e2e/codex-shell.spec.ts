@@ -31,10 +31,22 @@ test.describe('Codex Shell & Overview (#14)', () => {
     await page.getByTestId('sidebar-toggle').click();
     await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
 
+    // Scrolling content keeps sidebar and header pinned in place
+    await page.getByTestId('app-scroll-container').evaluate((el) => {
+      el.scrollTop = 400;
+    });
+    const sidebarBox = await sidebar.boundingBox();
+    expect(sidebarBox?.y).toBe(0);
+
     // Deep-linkable route navigation across all 4 views
     await page.getByTestId('nav-skills').click();
     await expect(page).toHaveURL(/\/skills$/);
     await expect(page.getByRole('heading', { name: /Skills/i })).toBeVisible();
+
+    const railSkillIds = await page
+      .locator('[data-testid^="skill-rail-"]')
+      .evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-testid')?.replace('skill-rail-', ''))));
+    expect(railSkillIds).toEqual([1, 15, 3, 8, 6, 10, 5, 17, 12, 13, 9, 14, 16]);
 
     await page.getByTestId('nav-items').click();
     await expect(page).toHaveURL(/\/items$/);

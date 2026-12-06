@@ -612,7 +612,7 @@ export function SkillsView() {
 			<aside
 				aria-label="Skills Rail"
 				data-testid="skills-rail"
-				class="w-full shrink-0 rounded-xl border border-slate-800/90 bg-[#0c1220]/95 p-2 md:sticky md:top-17 md:w-56"
+				class="w-full shrink-0 rounded-xl border border-slate-800/90 bg-[#0c1220]/95 p-2 md:sticky md:top-4 md:w-56"
 			>
 				<div class="mb-2 flex items-center justify-between px-2 pt-1">
 					<h2 class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
@@ -635,8 +635,6 @@ export function SkillsView() {
 								if (!s) return 0;
 								return (s.skillPoints / Math.max(1, s.maxSkillPoints)) * 100;
 							};
-
-							console.log(skill);
 
 							return (
 								<button
