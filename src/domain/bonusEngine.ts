@@ -940,6 +940,16 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 				value: 0.05 * totalArtStrength,
 				actorScope: "all",
 			});
+		} else if (artId === 1218) {
+			engine.registerGlobal({
+				id: "2863:artifact:1218",
+				bonusId: 2863,
+				label: `Artifact: ${artName}`,
+				sourceCategory: "artifact",
+				channel: "additive",
+				value: 0.2 * totalArtStrength,
+				actorScope: "all",
+			});
 		}
 	}
 
@@ -965,14 +975,14 @@ export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEn
 		if (tome) {
 			const tomeStrength = engine.getSourceStrength("tome");
 			const itemName = catalog.itemById.get(tome.itemId)?.name ?? `Tome`;
-			if (tome.wizardSpellDamageMultiplier !== 1) {
+			if (tome.wizardSpellDamageMultiplier > 0) {
 				engine.registerGlobal({
 					id: `2869:tome:${tome.itemId}`,
 					bonusId: 2869,
 					label: `Tome: ${itemName}`,
 					sourceCategory: "tome",
 					channel: "multiplicative",
-					value: 1 + (tome.wizardSpellDamageMultiplier - 1) * tomeStrength,
+					value: 1 + tome.wizardSpellDamageMultiplier * tomeStrength,
 					actorScope: "all",
 				});
 			}
@@ -1061,10 +1071,12 @@ function getActiveSkillElixir(
 	if (getUsableInventoryQty(save, elixir.id) <= 0) return null;
 
 	const alchemyStrength = engine.getSourceStrength("alchemy");
+	const elixirPotency = engine.evaluateGlobal(2253, "archmage").effectiveValue;
+	const totalElixirScale = alchemyStrength * elixirPotency;
 	const isPreserve = elixir.bonusType === "preserve";
 	const effectiveValue = isPreserve
-		? elixir.bonusValue * alchemyStrength
-		: 1 + (elixir.bonusValue - 1) * alchemyStrength;
+		? elixir.bonusValue * totalElixirScale
+		: 1 + (elixir.bonusValue - 1) * totalElixirScale;
 	return {
 		itemId: elixir.id,
 		name: elixir.name,
@@ -1499,6 +1511,17 @@ export function evaluateActionStats(
 			sourceCategory: "elixir",
 			channel: "multiplicative",
 			value: elixir.effectiveValue,
+			actorScope: actor,
+		});
+	}
+	if (compression > 1) {
+		extraOutFactors.push({
+			id: "compression:output",
+			bonusId: 2012,
+			label: `50 ms Compression (×${compression.toFixed(2)})`,
+			sourceCategory: "compression",
+			channel: "multiplicative",
+			value: compression,
 			actorScope: actor,
 		});
 	}

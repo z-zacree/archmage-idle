@@ -1,19 +1,5 @@
 import { expect, test } from "@playwright/test";
-
-const XOR_KEY = "ArchmageTycoon2026xK9";
-
-function makeAt1Save(payload: Record<string, unknown>): string {
-	const json = JSON.stringify(payload).replace(/[\u0100-\uFFFF]/g, (ch) => {
-		return "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
-	});
-	let xored = "";
-	for (let i = 0; i < json.length; i++) {
-		xored += String.fromCharCode(
-			(json.charCodeAt(i) & 0xff) ^ XOR_KEY.charCodeAt(i % XOR_KEY.length),
-		);
-	}
-	return "AT1:" + Buffer.from(xored, "binary").toString("base64");
-}
+import { makeAt1Save } from "./helpers/at1";
 
 test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills View (#18)", () => {
 	test("renders 13-skill rail, milestones, Hide Locked toggle, category pills, deep-links, Codex popovers, and Item links without a save", async ({
@@ -30,19 +16,24 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(10);
 		await expect(page.getByTestId("field-research-summary")).toBeVisible();
 
-		// Hide Locked toggle is OFF by default -> both Study Basics (1) and Primordial Research (12) visible
+		// Hide Locked toggle is OFF by default -> both locked skills (e.g. Mercantile 14 with unlock cost) & locked actions visible
 		const hideLockedBtn = page.getByTestId("hide-locked-toggle");
 		await expect(hideLockedBtn).toHaveAttribute("aria-checked", "false");
+		await expect(page.getByTestId("skill-rail-14")).toBeVisible();
+		await expect(page.getByTestId("skill-rail-14")).toHaveAttribute("data-locked", "true");
+		await expect(page.getByTestId("skill-rail-14")).toContainText("175.0kg");
 		await expect(page.getByTestId("action-card-1")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toHaveAttribute("data-locked", "true");
 
-		// Toggle Hide Locked ON -> locked actions hidden, unlocked remain
+		// Toggle Hide Locked ON -> locked skills AND locked actions are hidden cleanly
 		await hideLockedBtn.click();
 		await expect(hideLockedBtn).toHaveAttribute("aria-checked", "true");
+		await expect(page.getByTestId("skill-rail-14")).toBeHidden();
 		await expect(page.getByTestId("action-card-1")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toBeHidden();
 		await hideLockedBtn.click();
+		await expect(page.getByTestId("skill-rail-14")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toBeVisible();
 
 		// Open Stat Breakdown popover in Codex mode -> shows Base Value
@@ -187,7 +178,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(xpPopover).toContainText("Guild Shop");
 		await expect(xpPopover).toContainText("Studious Mind");
 		await expect(xpPopover).toContainText("Combined");
-		await expect(xpPopover).toContainText("Effective Total");
+		await expect(xpPopover).toContainText("Effective Value");
 		await page.keyboard.press("Escape");
 
 		// Open Output Stat Breakdown popover -> verify AL 50 (+50%) + Elder Scholar Elixir (×1.25 yield)

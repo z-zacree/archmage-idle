@@ -582,8 +582,10 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		expect(compressed.durationMs).toBe(50);
 		expect(compressed.compression).toBeCloseTo(50 / compressed.rawDurationMs, 5);
 		expect(compressed.compression).toBeGreaterThan(1);
-		// XP scales by compression!
+		// Both XP and Output scale by compression (AL 100 gives +100% = x2 output before compression)!
 		expect(compressed.xp.effectiveValue).toBeGreaterThan(6);
+		expect(compressed.output.factors.some((f) => f.id === "compression:output")).toBe(true);
+		expect(compressed.output.effectiveValue).toBeCloseTo(2 * compressed.compression, 4);
 	});
 
 	it("enforces Resource Preservation cap (0.95 + capIncrease, max 1.0), Echo clamp [0, 1], Alchemy success rate, and Attunement mana reductions", () => {
@@ -667,5 +669,41 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		expect(ember100.manaCost).not.toBeNull();
 		// 7 * (1 - 0.5) = 3.5
 		expect(ember100.manaCost!.effectiveValue).toBeCloseTo(3.5, 5);
+	});
+
+	it("applies Potent Elixirs (3011), Experience Medallion (1218), and fractional Spell Tome damage accurately", () => {
+		const save = evaluateSaveState(
+			makeSave({
+				unlock: { unlockedSkills: [1, 17] },
+				actionUnlock: { unlockedActions: [1, 1414] },
+				conceptUpgrades: { upgrades: { "3011": 4 } }, // Potent Elixirs Lv 4 => x1.20 elixir strength
+				elixirs: { selectedElixirs: { "1": 850 } }, // Wisp Elixir: base x1.10 -> 1 + 0.10 * 1.20 = x1.12
+				inventory: { items: [[850, 10]] },
+				battle: {
+					loadout: {
+						skillingArtifactId: 1218, // Experience Medallion: +20% Wizard XP on 2863
+						spellTomeId: 700, // fractional wizardSpellDamageMultiplier = 0.03 => x1.03 on 2869
+					},
+				},
+			}),
+			catalog,
+		);
+
+		const engine = buildBonusEngine(catalog, save);
+		// Spell Tome 700 fractional 0.03 -> x1.03 (not x0.03!)
+		expect(engine.evaluateGlobal(2869, "archmage").effectiveValue).toBeCloseTo(1.03, 5);
+
+		// Potent Elixirs scales Wisp Elixir from 1.10 to 1.12
+		const study = evaluateActionStats(catalog, save, 1, {}, engine);
+		const elixirFactor = study.xp.factors.find((f) => f.sourceCategory === "elixir");
+		expect(elixirFactor).toBeDefined();
+		expect(elixirFactor!.value).toBeCloseTo(1.12, 5);
+
+		// Experience Medallion (1218) grants +20% additive on Wizard XP (2863) for Academy lectures
+		const lecture = evaluateActionStats(catalog, save, 1414, {}, engine);
+		expect(lecture.wizardXp).not.toBeNull();
+		const artFactor = lecture.wizardXp!.factors.find((f) => f.id === "2863:artifact:1218");
+		expect(artFactor).toBeDefined();
+		expect(artFactor!.value).toBeCloseTo(0.2, 5);
 	});
 });

@@ -1,14 +1,11 @@
+import { Switch } from "@kobalte/core/switch";
+import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon } from "../components/Icons";
 import { StatBreakdownPopover } from "../components/StatBreakdownPopover";
-import {
-	buildBonusEngine,
-	evaluateActionStats,
-	evaluateSkillBonusSummary,
-} from "../domain/bonusEngine";
 import { getCatalog } from "../domain/catalog";
-import type { ActionDef, ActionStats } from "../domain/types";
+import type { ActionDef, ActionStats, SkillDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 
 const CARD_GRID_SKILL_IDS = new Set([1, 3, 5, 15, 17]);
@@ -522,9 +519,16 @@ export function SkillsView() {
 		return catalog.skillById.get(selectedSkillId()) ?? catalog.skills[0];
 	});
 
-	const bonusEngine = createMemo(() => {
+	const isSkillUnlocked = (skill: SkillDef): boolean => {
 		const save = session.activeSave();
-		return save ? buildBonusEngine(catalog, save) : undefined;
+		if (save) return save.skills.get(skill.id)?.unlocked ?? false;
+		return skill.unlock == null;
+	};
+
+	const visibleRailSkills = createMemo(() => {
+		const hide = hideLocked();
+		if (!hide) return catalog.skills;
+		return catalog.skills.filter((s) => isSkillUnlocked(s));
 	});
 
 	const skillState = createMemo(() => {
@@ -532,14 +536,7 @@ export function SkillsView() {
 		return save ? (save.skills.get(selectedSkillId()) ?? null) : null;
 	});
 
-	const bonusSummary = createMemo(() =>
-		evaluateSkillBonusSummary(
-			catalog,
-			session.activeSave(),
-			selectedSkillId(),
-			bonusEngine(),
-		),
-	);
+	const bonusSummary = createMemo(() => session.getSkillBonusSummary(selectedSkillId()));
 
 	const visibleSkillActions = createMemo(() => {
 		const list = (catalog.actionsBySkillId.get(selectedSkillId()) ?? []).filter(
@@ -557,11 +554,9 @@ export function SkillsView() {
 	});
 
 	const actionEntries = createMemo(() => {
-		const save = session.activeSave();
-		const eng = bonusEngine();
 		return visibleSkillActions().map((action) => ({
 			action,
-			stats: evaluateActionStats(catalog, save, action.id, {}, eng),
+			stats: session.getActionStats(action.id),
 		}));
 	});
 
@@ -634,10 +629,11 @@ export function SkillsView() {
 					</span>
 				</div>
 				<div class="flex gap-1.5 overflow-x-auto pb-1 md:flex-col md:overflow-x-visible md:pb-0">
-					<For each={catalog.skills}>
+					<For each={visibleRailSkills()}>
 						{(skill) => {
 							const active = () => selectedSkillId() === skill.id;
 							const st = () => session.activeSave()?.skills.get(skill.id) ?? null;
+							const unlocked = () => isSkillUnlocked(skill);
 							const ratio = () => {
 								const s = st();
 								if (!s) return 0;
@@ -648,12 +644,13 @@ export function SkillsView() {
 									type="button"
 									data-testid={`skill-rail-${skill.id}`}
 									data-active={active() ? "true" : "false"}
+									data-locked={unlocked() ? "false" : "true"}
 									onClick={() => selectSkill(skill.id)}
 									class={[
 										"flex shrink-0 flex-col gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition md:w-full",
 										active()
 											? "border-amber-400/45 bg-amber-400/10 text-slate-50"
-											: st() && !st()!.unlocked
+											: !unlocked()
 												? "border-transparent bg-slate-950/40 text-slate-400 opacity-70 hover:bg-slate-800/50 hover:opacity-100"
 												: "border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-slate-100",
 									].join(" ")}
@@ -669,21 +666,40 @@ export function SkillsView() {
 										<Show
 											when={st()}
 											fallback={
-												<span class="font-mono text-[10px] text-slate-500 tabular-nums">
-													{CARD_GRID_SKILL_IDS.has(skill.id)
-														? `${(catalog.actionsBySkillId.get(skill.id) ?? []).filter((a) => !a.hiddenFromActionLists).length}`
-														: "Station"}
-												</span>
+												<Show
+													when={unlocked()}
+													fallback={
+														<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/80 tabular-nums">
+															<Icon name="lock" class="h-2.5 w-2.5" />
+															{skill.unlock ? `${formatGoldCompact(skill.unlock.cost)}g` : "Locked"}
+														</span>
+													}
+												>
+													<span class="font-mono text-[10px] text-slate-400 tabular-nums">
+														{CARD_GRID_SKILL_IDS.has(skill.id)
+															? `${(catalog.actionsBySkillId.get(skill.id) ?? []).filter((a) => !a.hiddenFromActionLists).length}`
+															: "Station"}
+													</span>
+												</Show>
 											}
 										>
 											{(s) => (
-												<span class="font-mono text-[10px] text-slate-300 tabular-nums">
-													{s().unlocked ? `Lv ${s().level}` : "Locked"}
+												<span class="inline-flex items-center gap-1 font-mono text-[10px] text-slate-300 tabular-nums">
+													{s().unlocked ? (
+														`Lv ${s().level}`
+													) : (
+														<>
+															<Icon name="lock" class="h-2.5 w-2.5 text-amber-300/80" />
+															<span class="text-amber-300/80">
+																{skill.unlock ? `${formatGoldCompact(skill.unlock.cost)}g` : "Locked"}
+															</span>
+														</>
+													)}
 												</span>
 											)}
 										</Show>
 									</div>
-									<Show when={st()}>
+									<Show when={st() && st()!.unlocked}>
 										<div class="h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
 											<div
 												class="h-full rounded-full"
@@ -721,23 +737,45 @@ export function SkillsView() {
 								<Show
 									when={skillState()}
 									fallback={
-										<span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
-											Codex · Base Values
-										</span>
+										<>
+											<span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
+												Codex · Base Values
+											</span>
+											<Show when={selectedSkill().unlock}>
+												{(u) => (
+													<span
+														data-testid="skill-unlock-cost"
+														class="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 font-mono text-[11px] text-amber-200 tabular-nums"
+													>
+														<Icon name="lock" class="h-3 w-3" />
+														Unlock: {formatGoldCompact(u().cost)}g
+														<Show when={u().prerequisiteSkillId != null}>
+															{" "}
+															· Req{" "}
+															{catalog.skillById.get(u().prerequisiteSkillId!)?.name ??
+																`Skill ${u().prerequisiteSkillId}`}
+														</Show>
+													</span>
+												)}
+											</Show>
+										</>
 									}
 								>
 									{(st) => (
 										<span
+											data-testid={st().unlocked ? undefined : "skill-unlock-cost"}
 											class={[
-												"rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
+												"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
 												st().unlocked
 													? "border-emerald-400/35 bg-emerald-400/10 text-emerald-200"
-													: "border-slate-700 bg-slate-900 text-slate-400",
+													: "border-amber-400/30 bg-amber-400/10 text-amber-200",
 											].join(" ")}
 										>
 											{st().unlocked
 												? `Skill Lv ${st().level} · ${st().milestonesUnlocked}/10 Milestones`
-												: "Locked Skill"}
+												: selectedSkill().unlock
+													? `Locked · ${formatGoldCompact(selectedSkill().unlock!.cost)}g`
+													: "Locked Skill"}
 										</span>
 									)}
 								</Show>
@@ -745,32 +783,36 @@ export function SkillsView() {
 							<p class="text-xs text-slate-400">{selectedSkill().description}</p>
 						</div>
 
-						{/* Hide Locked Toggle (OFF by default) */}
+						{/* Hide Locked Toggle (Kobalte Switch, OFF by default) */}
 						<div class="flex items-center gap-2">
-							<button
-								type="button"
-								role="switch"
-								aria-checked={hideLocked() ? "true" : "false"}
+							<Switch
+								checked={hideLocked()}
+								onChange={setHideLocked}
 								data-testid="hide-locked-toggle"
-								onClick={() => setHideLocked((v) => !v)}
+								aria-checked={hideLocked() ? "true" : "false"}
 								class={[
-									"inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
+									"inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
 									hideLocked()
 										? "border-amber-400/50 bg-amber-400/15 text-amber-200"
 										: "border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-slate-600",
 								].join(" ")}
 							>
-								<Icon
-									name={hideLocked() ? "lock" : "unlock"}
-									class="h-3.5 w-3.5"
-								/>
-								<span>Hide Locked</span>
+								<Switch.Input class="sr-only" />
+								<Switch.Control
+									class={[
+										"inline-flex h-4 w-7 items-center rounded-full p-0.5 transition",
+										hideLocked() ? "bg-amber-400/80 justify-end" : "bg-slate-700 justify-start",
+									].join(" ")}
+								>
+									<Switch.Thumb class="h-3 w-3 rounded-full bg-slate-950 shadow-sm" />
+								</Switch.Control>
+								<Switch.Label class="cursor-pointer select-none">Hide Locked</Switch.Label>
 								<Show when={lockedCount() > 0}>
 									<span class="rounded bg-slate-800 px-1.5 py-0.25 font-mono text-[10px] text-slate-300 tabular-nums">
 										{lockedCount()}
 									</span>
 								</Show>
-							</button>
+							</Switch>
 						</div>
 					</div>
 
@@ -982,34 +1024,35 @@ export function SkillsView() {
 						</div>
 					}
 				>
-					{/* Category Filter Pills (when >1 category exists) */}
+					{/* Category Filter Pills (Kobalte Tabs when >1 category exists) */}
 					<Show when={categories().length > 2}>
-						<div
-							role="tablist"
+						<Tabs
+							value={selectedCategory()}
+							onChange={(val) => setSelectedCategory(val)}
 							aria-label="Action Categories"
-							data-testid="category-filter-pills"
-							class="flex flex-wrap items-center gap-1.5"
 						>
-							<For each={categories()}>
-								{(cat) => (
-									<button
-										type="button"
-										role="tab"
-										aria-selected={selectedCategory() === cat ? "true" : "false"}
-										data-testid={`category-pill-${cat}`}
-										onClick={() => setSelectedCategory(cat)}
-										class={[
-											"rounded-full border px-3 py-1 text-xs font-medium transition",
-											selectedCategory() === cat
-												? "border-amber-400/50 bg-amber-400/15 text-amber-200"
-												: "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-slate-100",
-										].join(" ")}
-									>
-										{CATEGORY_LABELS[cat] ?? cat}
-									</button>
-								)}
-							</For>
-						</div>
+							<Tabs.List
+								data-testid="category-filter-pills"
+								class="flex flex-wrap items-center gap-1.5"
+							>
+								<For each={categories()}>
+									{(cat) => (
+										<Tabs.Trigger
+											value={cat}
+											data-testid={`category-pill-${cat}`}
+											class={[
+												"cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition",
+												selectedCategory() === cat
+													? "border-amber-400/50 bg-amber-400/15 text-amber-200"
+													: "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-slate-100",
+											].join(" ")}
+										>
+											{CATEGORY_LABELS[cat] ?? cat}
+										</Tabs.Trigger>
+									)}
+								</For>
+							</Tabs.List>
+						</Tabs>
 					</Show>
 
 					{/* Responsive 2–3 Column Action Cards */}

@@ -205,7 +205,11 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 								<span class="font-mono text-slate-200 tabular-nums">
 									<Show
 										when={showCombinedMultiplier()}
-										fallback={`${props.breakdown.additiveSum >= 0 ? "+" : ""}${Number((props.breakdown.additiveSum * 100).toFixed(2))}%`}
+										fallback={
+											props.breakdown.unit === "flat" || props.breakdown.unit === "mana"
+												? `${props.breakdown.additiveSum >= 0 ? "+" : ""}${Number(props.breakdown.additiveSum.toFixed(2))}`
+												: `${props.breakdown.additiveSum >= 0 ? "+" : ""}${Number((props.breakdown.additiveSum * 100).toFixed(2))}%`
+										}
 									>
 										×{Number(props.breakdown.combinedMultiplier.toFixed(3))}
 									</Show>
@@ -215,7 +219,7 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 
 						<div class="flex items-center justify-between border-t border-slate-800 pt-1.5 text-xs font-semibold">
 							<span class="text-slate-200">
-								{props.isCodexMode ? "Base Value" : "Effective Total"}
+								{props.isCodexMode ? "Base Value" : "Effective Value"}
 							</span>
 							<span class="font-mono text-amber-300 tabular-nums">{valueText()}</span>
 						</div>

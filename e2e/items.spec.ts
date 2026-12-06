@@ -1,17 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-const XOR_KEY = 'ArchmageTycoon2026xK9';
-
-function makeAt1Save(payload: Record<string, unknown>): string {
-  const json = JSON.stringify(payload).replace(/[\u0100-\uFFFF]/g, (ch) => {
-    return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0');
-  });
-  let xored = '';
-  for (let i = 0; i < json.length; i++) {
-    xored += String.fromCharCode((json.charCodeAt(i) & 0xff) ^ XOR_KEY.charCodeAt(i % XOR_KEY.length));
-  }
-  return 'AT1:' + Buffer.from(xored, 'binary').toString('base64');
-}
+import { makeAt1Save } from './helpers/at1';
 
 async function expectNoHorizontalOverflow(page: Page) {
   const hasOverflow = await page.evaluate(
@@ -210,7 +198,26 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(aspectCard).toContainText('Elemental Dungeon Boss Drops (3)');
     await expectNoHorizontalOverflow(page);
 
-    // 4. Invalid item ID renders a graceful not-found state with back navigation
+    // 4. Verify Elixir (850), Potion (800), Tonic (770), Spell Tome (700) detail cards & Skill Action Used-In navigation
+    await page.goto('/items/850');
+    await expect(page.getByTestId('item-special-effects')).toContainText(/Elixir/i);
+
+    await page.goto('/items/800');
+    await expect(page.getByTestId('item-special-effects')).toContainText(/Potion/i);
+
+    await page.goto('/items/770');
+    await expect(page.getByTestId('item-special-effects')).toContainText(/Tonic/i);
+
+    await page.goto('/items/700');
+    await expect(page.getByTestId('item-special-effects')).toContainText(/Spell Tome/i);
+
+    await page.goto('/items/556');
+    const actionUsedIn = page.getByTestId('used-in-panel').getByRole('link', { name: /Basic Fire Rune/i });
+    await expect(actionUsedIn).toBeVisible();
+    await actionUsedIn.click();
+    await expect(page).toHaveURL(/\/skills\?skill=3&action=200/);
+
+    // 5. Invalid item ID renders a graceful not-found state with back navigation
     await page.goto('/items/999999');
     const notFound = page.getByTestId('item-not-found');
     await expect(notFound).toBeVisible();

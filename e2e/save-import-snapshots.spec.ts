@@ -1,17 +1,5 @@
 import { expect, test } from '@playwright/test';
-
-const XOR_KEY = 'ArchmageTycoon2026xK9';
-
-function makeAt1Save(payload: Record<string, unknown>): string {
-  const json = JSON.stringify(payload).replace(/[\u0100-\uFFFF]/g, (ch) => {
-    return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0');
-  });
-  let xored = '';
-  for (let i = 0; i < json.length; i++) {
-    xored += String.fromCharCode((json.charCodeAt(i) & 0xff) ^ XOR_KEY.charCodeAt(i % XOR_KEY.length));
-  }
-  return 'AT1:' + Buffer.from(xored, 'binary').toString('base64');
-}
+import { makeAt1Save } from './helpers/at1';
 
 test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)', () => {
   test('imports AT1 saves via paste and .txt file, persists across reload, diffs snapshots, and enforces Turbo/version/corruption guardrails', async ({

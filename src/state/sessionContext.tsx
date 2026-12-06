@@ -2,7 +2,13 @@ import { createContext, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { getCatalog } from "../domain/catalog";
 import { createCompanionSession, SaveDecodeError, type StorageAdapter } from "../domain/session";
-import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
+import type {
+	ActionStats,
+	ActionStatsOptions,
+	EvaluatedSave,
+	SaveSnapshot,
+	SkillBonusSummary,
+} from "../domain/types";
 
 export interface SessionContextValue {
 	activeSave: () => EvaluatedSave | null;
@@ -20,6 +26,8 @@ export interface SessionContextValue {
 	renameSnapshot: (snapshotId: string, name: string) => void;
 	deleteSnapshot: (snapshotId: string) => void;
 	clearActiveSave: () => void;
+	getActionStats: (actionId: number, options?: ActionStatsOptions) => ActionStats;
+	getSkillBonusSummary: (skillId: number) => SkillBonusSummary;
 }
 
 const SessionContext = createContext<SessionContextValue>();
@@ -101,6 +109,14 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		clearActiveSave: () => {
 			session.clearActiveSave();
 			syncFromSession();
+		},
+		getActionStats: (actionId: number, options?: ActionStatsOptions) => {
+			activeSave();
+			return session.getActionStats(actionId, options);
+		},
+		getSkillBonusSummary: (skillId: number) => {
+			activeSave();
+			return session.getSkillBonusSummary(skillId);
 		},
 	};
 
