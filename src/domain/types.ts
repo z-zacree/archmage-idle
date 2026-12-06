@@ -656,7 +656,6 @@ export interface LocationDropStats {
 	baseAmount: number;
 	chance: StatBreakdown;
 	quantity: StatBreakdown;
-	expectedPerVictory: number;
 	isOverflow: boolean;
 }
 
@@ -678,7 +677,9 @@ export interface LocationStats {
 		ownedQty: number;
 	} | null;
 	firstTimeReward: ItemRef | null;
+	firstTimeRewardClaimed: boolean;
 	conqueredReward: ItemRef | null;
+	conqueredRewardClaimed: boolean;
 }
 
 export interface LocationsFilterOptions {

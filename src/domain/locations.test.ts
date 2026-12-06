@@ -37,7 +37,7 @@ function makeSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
 	};
 }
 
-describe("Locations & Mob Drop Tables (#19)", () => {
+describe("Locations & Drop Tables (#19)", () => {
 	const catalog = getCatalog();
 
 	it("groups all 64 locations and 15 dungeons cleanly by region sorted by difficulty", () => {
@@ -170,7 +170,7 @@ describe("Locations & Mob Drop Tables (#19)", () => {
 		const diplomacyLocs = catalog.locations.map((l) => ({
 			skillId: 16,
 			locationId: l.id,
-			actionLevel: l.id === 204 ? 20 : 1,
+			actionLevel: l.id === 204 ? 20 : 10,
 			experience: 0,
 		}));
 
@@ -184,10 +184,28 @@ describe("Locations & Mob Drop Tables (#19)", () => {
 					map: {
 						currentLocationId: 104,
 						locationProgress: [
-							{ locationId: 1, victories: 10, conquered: true },
+							{
+								locationId: 1,
+								victories: 10,
+								conquered: true,
+								firstTimeRewardClaimed: true,
+								conqueredRewardClaimed: false,
+							},
 							{ locationId: 104, victories: 30, conquered: false },
-							{ locationId: 204, victories: 5, conquered: false },
-							{ locationId: 304, victories: 75, conquered: true },
+							{
+								locationId: 204,
+								victories: 5,
+								conquered: false,
+								firstTimeRewardClaimed: true,
+								conqueredRewardClaimed: false,
+							},
+							{
+								locationId: 304,
+								victories: 75,
+								conquered: true,
+								firstTimeRewardClaimed: true,
+								conqueredRewardClaimed: true,
+							},
 						],
 					},
 					conceptUpgrades: {
@@ -223,7 +241,16 @@ describe("Locations & Mob Drop Tables (#19)", () => {
 		expect(crystal.diplomacyLevel).toBe(20);
 
 		const rawCrystal = catalog.locationById.get(204)!;
-		expect(crystal.enemyDps.effectiveValue).toBeCloseTo((rawCrystal.baseEnemyDmg ?? 0) * 0.95 * 0.9, 1);
+		// Diplomacy global skill level (> Lv 10) reduces Enemy Max HP across all locations
+		expect(crystal.enemyHp.effectiveValue).toBeLessThan(rawCrystal.baseEnemyHp ?? 0);
+		expect(crystal.enemyHp.factors[0]?.sourceCategory).toBe("diplomacy");
+		// Enemy DPS = base * (1 - 0.05 Sigil 2520) * (1 - (0.10 locDip + 0.10 Diplomacy Lv 10 milestone 2623))
+		expect(crystal.enemyDps.effectiveValue).toBeCloseTo(
+			(rawCrystal.baseEnemyDmg ?? 0) * 0.95 * 0.8,
+			2,
+		);
+		expect(crystal.firstTimeRewardClaimed).toBe(true);
+		expect(crystal.conqueredRewardClaimed).toBe(false);
 
 		// Drop chance multiplier = 1.10 (Concept 3033) * 1.5 (Tonic) = 1.65
 		// Drop qty multiplier = 1.1 (Richer Spoils) * 1.25 (Ice Spoils) * 1.75 (Tonic) = 2.40625
@@ -260,8 +287,22 @@ describe("Locations & Mob Drop Tables (#19)", () => {
 		expect(clearing.drops[0].chance.effectiveValue).toBe(1);
 		expect(clearing.drops[0].quantity.effectiveValue).toBeCloseTo(1 * 1.1 * 1.75 * 1.65, 4);
 
-		// Verify pure evaluateLocationStats matches session.getLocationStats
+		// Verify pure evaluateLocationStats matches session.getLocationStats and respects tonicToggleEnabled === false
 		const direct = evaluateLocationStats(catalog, session.getActiveSave(), 304);
 		expect(direct.souls.effectiveValue).toBe(thunder.souls.effectiveValue);
+		expect(thunder.conqueredRewardClaimed).toBe(true);
+
+		session.importSave(
+			encodeSaveString(
+				makeSave({
+					timestamp: 1765020060000,
+					inventory: { items: [[775, 10]] },
+					battle: { tonicToggleEnabled: false, loadout: { tonicId: 775 } },
+				}),
+			),
+		);
+		const tonicDisabled = session.getLocationStats(304);
+		expect(tonicDisabled.activeTonic).toBeNull();
+		expect(tonicDisabled.souls.effectiveValue).toBe(rawThunder.baseSouls);
 	});
 });

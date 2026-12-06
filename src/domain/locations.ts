@@ -1,5 +1,11 @@
-import { type BonusEngine, buildBonusEngine } from "./bonusEngine";
+import {
+	type BonusEngine,
+	buildBonusEngine,
+	createBaseBreakdown,
+	getUsableInventoryQty,
+} from "./bonusEngine";
 import type { Catalog } from "./catalog";
+import type { SavedLocationProgress } from "./saveTypes";
 import type {
 	BonusFactor,
 	EvaluatedSave,
@@ -25,42 +31,20 @@ export const LOCATION_REGION_TABS: readonly { id: LocationRegionFilter; label: s
 	...LOCATION_REGIONS,
 ];
 
-function createBaseBreakdown(
-	label: string,
-	baseValue: number,
-	unit: StatBreakdown["unit"],
-	note?: string,
-): StatBreakdown {
-	return {
-		label,
-		baseValue,
-		effectiveValue: baseValue,
-		multiplicativeProduct: 1,
-		additiveSum: 0,
-		combinedMultiplier: 1,
-		factors: [],
-		unit,
-		note,
-	};
+function toRegion(element: string): LocationRegion {
+	if (element === "fire" || element === "ice" || element === "lightning") return element;
+	return "neutral";
 }
 
-function getUsableInventoryQty(save: EvaluatedSave, itemId: number): number {
-	const qty = save.inventory.get(itemId) ?? 0;
-	if (qty <= 0) return 0;
-	if (save.saveOneForAllItems || save.saveOneItems.has(itemId)) {
-		return Math.max(0, qty - 1);
-	}
-	return qty;
-}
-
-function getActiveTonic(catalog: Catalog, save: EvaluatedSave, engine: BonusEngine) {
+function getActiveTonic(catalog: Catalog, save: EvaluatedSave, engine?: BonusEngine) {
+	if (save.raw.battle?.tonicToggleEnabled === false) return null;
 	const tonicId = save.raw.battle?.loadout?.tonicId;
 	if (tonicId == null) return null;
 	const tonic = catalog.tonics.find((t) => t.id === tonicId);
 	if (!tonic) return null;
 	const ownedQty = save.inventory.get(tonic.id) ?? 0;
 	if (getUsableInventoryQty(save, tonic.id) <= 0) return null;
-	const alchemyStrength = engine.getSourceStrength("alchemy");
+	const alchemyStrength = engine?.getSourceStrength("alchemy") ?? 1;
 	const multiplierFor = (effectType: string): number => {
 		const eff = tonic.effects.find((e) => e.type === effectType);
 		if (!eff || eff.value === 1) return 1;
@@ -72,6 +56,49 @@ function getActiveTonic(catalog: Catalog, save: EvaluatedSave, engine: BonusEngi
 		ownedQty,
 		multiplierFor,
 	};
+}
+
+export function getActiveTonicSummary(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+): LocationStats["activeTonic"] {
+	if (!save) return null;
+	const tonic = getActiveTonic(catalog, save);
+	return tonic ? { itemId: tonic.itemId, name: tonic.name, ownedQty: tonic.ownedQty } : null;
+}
+
+function makeTonicFactor(
+	tonic: NonNullable<ReturnType<typeof getActiveTonic>> | null,
+	effectType: string,
+	bonusId: number,
+): BonusFactor[] {
+	if (!tonic) return [];
+	const mult = tonic.multiplierFor(effectType);
+	if (mult === 1) return [];
+	return [
+		{
+			id: `${bonusId}:tonic:${tonic.itemId}`,
+			bonusId,
+			label: `Tonic: ${tonic.name}`,
+			sourceCategory: "tonic",
+			channel: "multiplicative",
+			value: mult,
+			actorScope: "all",
+		},
+	];
+}
+
+function findLocationProgress(
+	save: EvaluatedSave,
+	locationId: number,
+): SavedLocationProgress | null {
+	const list = save.raw.map?.locationProgress;
+	if (!Array.isArray(list)) return null;
+	for (const entry of list) {
+		const prog = Array.isArray(entry) ? entry[1] : entry;
+		if (prog && prog.locationId === locationId) return prog;
+	}
+	return null;
 }
 
 function combineMultiplicative(
@@ -135,8 +162,7 @@ export function countLocationsByRegion(
 		lightning: 0,
 	};
 	for (const loc of locations) {
-		const region = loc.element as LocationRegion;
-		if (region in counts) counts[region] += 1;
+		counts[toRegion(loc.element)] += 1;
 	}
 	return counts;
 }
@@ -149,9 +175,13 @@ export function filterLocations(
 	const query = options.search.trim().toLowerCase();
 
 	return catalog.locations.filter((loc) => {
-		if (options.region !== "all" && loc.element !== options.region) return false;
+		if (options.region !== "all" && toRegion(loc.element) !== options.region) return false;
 		if (options.dungeonsOnly && !loc.isDungeon) return false;
-		if (options.status !== "all" && getLocationStatus(loc.id, save) !== options.status) {
+		if (
+			save !== null &&
+			options.status !== "all" &&
+			getLocationStatus(loc.id, save) !== options.status
+		) {
 			return false;
 		}
 		if (!query) return true;
@@ -190,8 +220,7 @@ export function groupLocationsByRegion(locations: readonly LocationDef[]): Locat
 		["lightning", []],
 	]);
 	for (const loc of locations) {
-		const region = (loc.element as LocationRegion) ?? "neutral";
-		byRegion.get(region)?.push(loc);
+		byRegion.get(toRegion(loc.element))?.push(loc);
 	}
 
 	const groups: LocationRegionGroup[] = [];
@@ -225,7 +254,6 @@ export function evaluateLocationStats(
 			baseAmount: entry.amount,
 			chance: createBaseBreakdown("Drop Chance", entry.chance, "percent"),
 			quantity: createBaseBreakdown("Drop Quantity", entry.amount, "flat"),
-			expectedPerVictory: entry.chance * entry.amount,
 			isOverflow: false,
 		}));
 		return {
@@ -242,12 +270,22 @@ export function evaluateLocationStats(
 			drops,
 			activeTonic: null,
 			firstTimeReward: loc.firstTimeReward,
+			firstTimeRewardClaimed: false,
 			conqueredReward: loc.id === 1 ? null : loc.conqueredReward,
+			conqueredRewardClaimed: false,
 		};
 	}
 
 	const engine = prebuiltEngine ?? buildBonusEngine(catalog, save);
 	const victories = save.locationVictories.get(loc.id) ?? 0;
+	const progress = findLocationProgress(save, loc.id);
+	const firstTimeRewardClaimed =
+		loc.firstTimeReward != null &&
+		(progress?.firstTimeRewardClaimed ?? victories >= 1);
+	const conqueredRewardClaimed =
+		loc.id !== 1 &&
+		loc.conqueredReward != null &&
+		(progress?.conqueredRewardClaimed ?? status === "conquered");
 	const conquestPercent = Math.min(100, (victories / Math.max(1, loc.conquestRequired)) * 100);
 	const diplomacyState = save.skills.get(16);
 	const diplomacySkillLevel = diplomacyState?.unlocked ? diplomacyState.level : 1;
@@ -264,7 +302,7 @@ export function evaluateLocationStats(
 			? [
 					{
 						id: "diplomacy:globalHp",
-						bonusId: 2520,
+						bonusId: 0,
 						label: `Diplomacy Lv ${diplomacySkillLevel} HP Reduction`,
 						sourceCategory: "diplomacy",
 						channel: "multiplicative",
@@ -279,75 +317,64 @@ export function evaluateLocationStats(
 		effectiveValue: Math.max(1, Math.floor(rawHp.effectiveValue)),
 	};
 
-	// Enemy Attack DPS: Enemy Damage Reduction (2520 + 2623) and Diplomacy location DPS reduction (aQ)
+	// Enemy Attack DPS: qp * (1 - eff(2520)) * (1 - min(0.95, aQ(locLevel) + eff(2623)))
 	const dmgRed2520 = engine.evaluateGlobal(2520, "archmage");
 	const dmgRed2623 = engine.evaluateGlobal(2623, "archmage");
-	const enemyDmgRedSum = Math.min(0.95, dmgRed2520.effectiveValue + dmgRed2623.effectiveValue);
+	const enemyDmgRed = Math.min(0.95, Math.max(0, dmgRed2520.effectiveValue));
 	const locDipDpsRed =
 		diplomacyState?.unlocked && diplomacyLevel >= 2
 			? Math.min(0.5, Math.floor(diplomacyLevel / 2) * 0.01 * diplomacyStrength)
 			: 0;
+	const totalDipDpsRed = Math.min(0.95, locDipDpsRed + Math.max(0, dmgRed2623.effectiveValue));
+
 	const dpsFactors: BonusFactor[] = [];
-	if (enemyDmgRedSum > 0) {
-		for (const f of [...dmgRed2520.factors, ...dmgRed2623.factors]) {
-			dpsFactors.push({
-				...f,
-				channel: "additive",
-				value: -Math.abs(f.value),
-			});
-		}
-	}
-	if (locDipDpsRed > 0) {
+	if (enemyDmgRed > 0) {
+		const sources = dmgRed2520.factors.map((f) => f.label).join(", ");
 		dpsFactors.push({
-			id: `diplomacy:locDps:${loc.id}`,
-			bonusId: 2623,
-			label: `Diplomacy Loc Lv ${diplomacyLevel} DPS Reduction`,
-			sourceCategory: "diplomacy",
+			id: "2520:enemyDamageReduction",
+			bonusId: 2520,
+			label: sources || "Enemy Damage Reduction",
+			sourceCategory: dmgRed2520.factors[0]?.sourceCategory ?? "sigil",
 			channel: "multiplicative",
-			value: 1 - locDipDpsRed,
+			value: 1 - enemyDmgRed,
 			actorScope: "all",
 		});
 	}
-	const dpsCombined = (1 - enemyDmgRedSum) * (1 - locDipDpsRed);
+	if (totalDipDpsRed > 0) {
+		const parts: string[] = [];
+		if (locDipDpsRed > 0) parts.push(`Diplomacy Loc Lv ${diplomacyLevel}`);
+		if (dmgRed2623.factors.length > 0) {
+			parts.push(...dmgRed2623.factors.map((f) => f.label));
+		}
+		dpsFactors.push({
+			id: `2623:diplomacyDps:${loc.id}`,
+			bonusId: 2623,
+			label: `${parts.join(" + ")} DPS Reduction`,
+			sourceCategory: "diplomacy",
+			channel: "multiplicative",
+			value: 1 - totalDipDpsRed,
+			actorScope: "all",
+		});
+	}
+	const rawDps = combineMultiplicative("Enemy Attack DPS", baseDmg, [], dpsFactors, "flat");
 	const enemyDps: StatBreakdown = {
-		label: "Enemy Attack DPS",
-		baseValue: baseDmg,
-		effectiveValue: Number((baseDmg * dpsCombined).toFixed(2)),
-		multiplicativeProduct: 1 - locDipDpsRed,
-		additiveSum: -enemyDmgRedSum,
-		combinedMultiplier: dpsCombined,
-		factors: dpsFactors,
-		unit: "flat",
+		...rawDps,
+		effectiveValue: Number(rawDps.effectiveValue.toFixed(2)),
 	};
 
 	const tonic = getActiveTonic(catalog, save, engine);
 
 	// Souls per Victory: 2032 * (lightning ? 2912 : 1) * tonic("combatSoulDrops")
 	const soulParts: StatBreakdown[] = [engine.evaluateGlobal(2032, "archmage")];
-	if (loc.element === "lightning") {
+	if (toRegion(loc.element) === "lightning") {
 		const lightningSouls = engine.evaluateGlobal(2912, "archmage");
 		if (lightningSouls.factors.length > 0) soulParts.push(lightningSouls);
-	}
-	const soulExtra: BonusFactor[] = [];
-	if (tonic) {
-		const tonicSoulMult = tonic.multiplierFor("combatSoulDrops");
-		if (tonicSoulMult !== 1) {
-			soulExtra.push({
-				id: `2032:tonic:${tonic.itemId}`,
-				bonusId: 2032,
-				label: `Tonic: ${tonic.name}`,
-				sourceCategory: "tonic",
-				channel: "multiplicative",
-				value: tonicSoulMult,
-				actorScope: "all",
-			});
-		}
 	}
 	const rawSouls = combineMultiplicative(
 		"Souls / Victory",
 		loc.baseSouls,
 		soulParts,
-		soulExtra,
+		makeTonicFactor(tonic, "combatSoulDrops", 2032),
 		"flat",
 		dungeonNote,
 	);
@@ -356,44 +383,16 @@ export function evaluateLocationStats(
 		effectiveValue: Math.max(1, Math.floor(rawSouls.effectiveValue)),
 	};
 
-	// Shared drop chance & drop quantity multipliers
+	// Drop Chance (2011 * tonic) & Drop Quantity (2939 * ice 2911 * tonic)
 	const dropChanceParts: StatBreakdown[] = [engine.evaluateGlobal(2011, "archmage")];
-	const dropChanceExtra: BonusFactor[] = [];
-	if (tonic) {
-		const tonicChanceMult = tonic.multiplierFor("combatDropChance");
-		if (tonicChanceMult !== 1) {
-			dropChanceExtra.push({
-				id: `2011:tonic:${tonic.itemId}`,
-				bonusId: 2011,
-				label: `Tonic: ${tonic.name}`,
-				sourceCategory: "tonic",
-				channel: "multiplicative",
-				value: tonicChanceMult,
-				actorScope: "all",
-			});
-		}
-	}
+	const dropChanceExtra = makeTonicFactor(tonic, "combatDropChance", 2011);
 
 	const dropQtyParts: StatBreakdown[] = [engine.evaluateGlobal(2939, "archmage")];
-	if (loc.element === "ice") {
+	if (toRegion(loc.element) === "ice") {
 		const iceSpoils = engine.evaluateGlobal(2911, "archmage");
 		if (iceSpoils.factors.length > 0) dropQtyParts.push(iceSpoils);
 	}
-	const dropQtyExtra: BonusFactor[] = [];
-	if (tonic) {
-		const tonicQtyMult = tonic.multiplierFor("combatDropQuantity");
-		if (tonicQtyMult !== 1) {
-			dropQtyExtra.push({
-				id: `2939:tonic:${tonic.itemId}`,
-				bonusId: 2939,
-				label: `Tonic: ${tonic.name}`,
-				sourceCategory: "tonic",
-				channel: "multiplicative",
-				value: tonicQtyMult,
-				actorScope: "all",
-			});
-		}
-	}
+	const dropQtyExtra = makeTonicFactor(tonic, "combatDropQuantity", 2939);
 
 	const drops: LocationDropStats[] = loc.dropTable.map((entry) => {
 		const rawChanceBd = combineMultiplicative(
@@ -419,7 +418,7 @@ export function evaluateLocationStats(
 					{
 						id: `2011:overflow:${entry.itemId}`,
 						bonusId: 2011,
-						label: `Drop Chance Overflow (>100%)`,
+						label: "Drop Chance Overflow (>100%)",
 						sourceCategory: "overflow",
 						channel: "multiplicative" as const,
 						value: overflowMult,
@@ -442,7 +441,6 @@ export function evaluateLocationStats(
 			baseAmount: entry.amount,
 			chance,
 			quantity,
-			expectedPerVictory: chance.effectiveValue * quantity.effectiveValue,
 			isOverflow,
 		};
 	});
@@ -463,6 +461,8 @@ export function evaluateLocationStats(
 			? { itemId: tonic.itemId, name: tonic.name, ownedQty: tonic.ownedQty }
 			: null,
 		firstTimeReward: loc.firstTimeReward,
+		firstTimeRewardClaimed,
 		conqueredReward: loc.id === 1 ? null : loc.conqueredReward,
+		conqueredRewardClaimed,
 	};
 }

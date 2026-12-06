@@ -46,7 +46,7 @@ function inferSkillIdFromText(text: string): number | null {
 	return null;
 }
 
-function getUsableInventoryQty(save: EvaluatedSave, itemId: number): number {
+export function getUsableInventoryQty(save: EvaluatedSave, itemId: number): number {
 	const qty = save.inventory.get(itemId) ?? 0;
 	if (qty <= 0) return 0;
 	if (save.saveOneForAllItems || save.saveOneItems.has(itemId)) {
@@ -417,10 +417,11 @@ export function formatMilestoneValue(value: number, format: string, channel: Bon
 	return `${sign}${Number(value.toFixed(2))}`;
 }
 
-function createBaseBreakdown(
+export function createBaseBreakdown(
 	label: string,
 	baseValue: number,
 	unit: StatBreakdown["unit"],
+	note?: string,
 ): StatBreakdown {
 	return {
 		label,
@@ -431,6 +432,7 @@ function createBaseBreakdown(
 		combinedMultiplier: 1,
 		factors: [],
 		unit,
+		note,
 	};
 }
 

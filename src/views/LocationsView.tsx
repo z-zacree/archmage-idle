@@ -8,6 +8,7 @@ import { getCatalog } from "../domain/catalog";
 import {
 	countLocationsByRegion,
 	filterLocations,
+	getActiveTonicSummary,
 	groupLocationsByRegion,
 	LOCATION_REGION_TABS,
 } from "../domain/locations";
@@ -95,14 +96,25 @@ function statusBadge(status: LocationStatus): { label: string; cls: string } {
 	}
 }
 
-function RewardItemChip(props: { label: string; reward: ItemRef; ownedQty: number | null }) {
+function RewardItemChip(props: {
+	label: string;
+	reward: ItemRef;
+	ownedQty: number | null;
+	claimed: boolean;
+}) {
 	const catalog = getCatalog();
 	const item = () => catalog.itemById.get(props.reward.itemId);
 	return (
 		<a
 			href={`/items/${props.reward.itemId}`}
 			data-testid={`reward-item-${props.reward.itemId}`}
-			class="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1 text-[11px] text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
+			data-claimed={props.claimed ? "true" : "false"}
+			class={[
+				"inline-flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition hover:border-amber-400/50 hover:text-amber-200",
+				props.claimed
+					? "border-emerald-500/30 bg-emerald-500/8 text-slate-300"
+					: "border-slate-700/80 bg-slate-900/80 text-slate-200",
+			].join(" ")}
 		>
 			<span class="text-[10px] font-medium text-slate-400">{props.label}:</span>
 			<span class="truncate font-medium">
@@ -111,6 +123,11 @@ function RewardItemChip(props: { label: string; reward: ItemRef; ownedQty: numbe
 			<span class="font-mono text-[10px] text-amber-300 tabular-nums">
 				×{props.reward.amount.toLocaleString()}
 			</span>
+			<Show when={props.claimed}>
+				<span class="rounded border border-emerald-500/35 bg-emerald-500/15 px-1 py-0.25 text-[9px] font-semibold text-emerald-200 uppercase">
+					Claimed
+				</span>
+			</Show>
 			<Show when={props.ownedQty !== null}>
 				<span class="rounded bg-slate-950/90 px-1 py-0.25 font-mono text-[10px] text-slate-400 tabular-nums">
 					{props.ownedQty!.toLocaleString()}
@@ -138,16 +155,27 @@ function LocationCard(props: {
 		return save.inventory.get(itemId) ?? 0;
 	};
 
+	const adjacentUnlockHint = () => {
+		const names = props.location.adjacentIds
+			.map((id) => catalog.locationById.get(id)?.name)
+			.filter((n): n is string => Boolean(n))
+			.slice(0, 2);
+		return names.length > 0
+			? `Conquer an adjacent Location (e.g. ${names.join(", ")})`
+			: "Conquer an adjacent Location to unlock";
+	};
+
 	return (
 		<article
 			id={`location-card-${props.location.id}`}
+			tabindex="-1"
 			data-testid={`location-card-${props.location.id}`}
 			data-region={props.location.element}
 			data-dungeon={props.location.isDungeon ? "true" : "false"}
 			data-status={stats().status}
 			data-highlighted={props.highlighted ? "true" : "false"}
 			class={[
-				"flex flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-4 transition",
+				"flex flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-4 transition focus:outline-none",
 				props.highlighted
 					? "border-amber-400/75 ring-2 ring-amber-400/35"
 					: props.location.isDungeon
@@ -195,24 +223,43 @@ function LocationCard(props: {
 					</div>
 
 					<div class="flex shrink-0 flex-col items-end gap-1">
-						<span
-							data-testid={`location-status-${props.location.id}`}
-							class={[
-								"rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-								badge().cls,
-							].join(" ")}
+						<Show
+							when={!stats().isCodexMode}
+							fallback={
+								<span
+									data-testid={`location-conquest-${props.location.id}`}
+									class="rounded-full border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 font-mono text-[10px] text-slate-300 tabular-nums"
+								>
+									Conquest: {stats().conquestRequired.toLocaleString()} victories
+								</span>
+							}
 						>
-							{badge().label}
-						</span>
-						<span
-							data-testid={`location-conquest-${props.location.id}`}
-							class="font-mono text-[10px] text-slate-400 tabular-nums"
-						>
-							{stats().victories.toLocaleString()}/
-							{stats().conquestRequired.toLocaleString()} victories
-						</span>
+							<span
+								data-testid={`location-status-${props.location.id}`}
+								class={[
+									"rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+									badge().cls,
+								].join(" ")}
+							>
+								{badge().label}
+							</span>
+							<span
+								data-testid={`location-conquest-${props.location.id}`}
+								class="font-mono text-[10px] text-slate-400 tabular-nums"
+							>
+								{stats().victories.toLocaleString()}/
+								{stats().conquestRequired.toLocaleString()} victories
+							</span>
+						</Show>
 					</div>
 				</div>
+
+				<Show when={isLocked()}>
+					<div class="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-[11px] text-slate-400">
+						<Icon name="lock" class="h-3 w-3 shrink-0 text-amber-300/80" />
+						<span>{adjacentUnlockHint()}</span>
+					</div>
+				</Show>
 
 				{/* Conquest Progress Bar (Save-loaded mode) */}
 				<Show when={!stats().isCodexMode}>
@@ -270,6 +317,7 @@ function LocationCard(props: {
 									label="First Victory"
 									reward={reward()}
 									ownedQty={ownedQty(reward().itemId)}
+									claimed={stats().firstTimeRewardClaimed}
 								/>
 							)}
 						</Show>
@@ -279,16 +327,17 @@ function LocationCard(props: {
 									label="Conquest"
 									reward={reward()}
 									ownedQty={ownedQty(reward().itemId)}
+									claimed={stats().conqueredRewardClaimed}
 								/>
 							)}
 						</Show>
 					</div>
 				</Show>
 
-				{/* Mob Drop Table */}
+				{/* Drop Table */}
 				<div class="border-t border-slate-800/80 pt-2.5">
 					<div class="mb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-						<span>Mob Drop Table ({stats().drops.length})</span>
+						<span>Drop Table ({stats().drops.length})</span>
 						<span>Chance · Quantity</span>
 					</div>
 					<div class="space-y-1.5">
@@ -386,11 +435,9 @@ export function LocationsView() {
 
 	const regionGroups = createMemo(() => groupLocationsByRegion(filteredLocations()));
 
-	const activeTonicSummary = createMemo(() => {
-		const save = session.activeSave();
-		if (!save) return null;
-		return session.getLocationStats(1).activeTonic;
-	});
+	const activeTonicSummary = createMemo(() =>
+		getActiveTonicSummary(catalog, session.activeSave()),
+	);
 
 	const hasActiveFilters = createMemo(
 		() =>
@@ -417,6 +464,7 @@ export function LocationsView() {
 			if (locId == null || typeof document === "undefined") return;
 			const el = document.getElementById(`location-card-${locId}`);
 			el?.scrollIntoView({ behavior: "smooth", block: "center" });
+			el?.focus({ preventScroll: true });
 		},
 	);
 
@@ -458,8 +506,8 @@ export function LocationsView() {
 						</div>
 						<p class="mt-0.5 text-xs text-slate-400">
 							Browse all {catalog.locations.length} World Hexes and {totalDungeons}{" "}
-							Elemental Dungeons with live combat weakening, Souls, and itemized mob
-							drop tables.
+							Elemental Dungeons with live combat weakening, Souls, and itemized drop
+							tables.
 						</p>
 					</div>
 
@@ -496,9 +544,13 @@ export function LocationsView() {
 					</Switch>
 				</div>
 
-				{/* Search + Status Filter */}
+				{/* Search + Status Filter (Status Filter when save is loaded) */}
 				<div class="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-					<div class="relative sm:col-span-8">
+					<div
+						class={
+							session.activeSave() !== null ? "relative sm:col-span-8" : "relative sm:col-span-12"
+						}
+					>
 						<span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">
 							<Icon name="search" class="h-4 w-4" />
 						</span>
@@ -513,22 +565,24 @@ export function LocationsView() {
 						/>
 					</div>
 
-					<div class="sm:col-span-4">
-						<select
-							data-testid="locations-status-filter"
-							aria-label="Filter locations by conquest status"
-							value={statusFilter()}
-							onChange={(e) =>
-								setStatusFilter(e.currentTarget.value as LocationStatusFilter)
-							}
-							class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
-						>
-							<option value="all">Status: All Locations</option>
-							<option value="conquered">Conquered</option>
-							<option value="accessible">Accessible</option>
-							<option value="locked">Locked</option>
-						</select>
-					</div>
+					<Show when={session.activeSave() !== null}>
+						<div class="sm:col-span-4">
+							<select
+								data-testid="locations-status-filter"
+								aria-label="Filter locations by conquest status"
+								value={statusFilter()}
+								onChange={(e) =>
+									setStatusFilter(e.currentTarget.value as LocationStatusFilter)
+								}
+								class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
+							>
+								<option value="all">Status: All Locations</option>
+								<option value="conquered">Conquered</option>
+								<option value="accessible">Accessible</option>
+								<option value="locked">Locked</option>
+							</select>
+						</div>
+					</Show>
 				</div>
 
 				{/* Region Filter Tabs (Kobalte Tabs) */}

@@ -8,7 +8,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 	expect(hasOverflow).toBe(false);
 }
 
-test.describe("Region-Grouped Locations & Mob Drop Tables (#19)", () => {
+test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 	test("displays all 64 locations and 15 dungeons by region, composes filters/search, deep-links ?loc, opens drop popovers, and navigates to /items/:id in Codex mode", async ({
 		page,
 	}) => {
@@ -77,12 +77,17 @@ test.describe("Region-Grouped Locations & Mob Drop Tables (#19)", () => {
 		await expect(page).toHaveURL(/\/items\/1300$/);
 		await expect(page.getByRole("heading", { name: "Ember Shard" })).toBeVisible();
 
-		// Deep-linking directly to /locations?loc=104 focuses and highlights Molten Cavern
-		await page.goto("/locations?loc=104");
+		// Clicking through from /items/1300 Acquisition link to /locations?loc=104 focuses and highlights Molten Cavern
+		await page
+			.getByTestId("acquisition-graph-slot")
+			.getByRole("link", { name: /Molten Cavern/i })
+			.click();
+		await expect(page).toHaveURL(/\/locations\?loc=104$/);
 		await expect(page.getByTestId("location-card-104")).toHaveAttribute(
 			"data-highlighted",
 			"true",
 		);
+		await expect(page.getByTestId("location-card-104")).toBeFocused();
 	});
 
 	test("overlays live Conquest status, Diplomacy reductions, active Tonic & Astral loot/Soul breakdowns, and owned counts when a save is imported", async ({
