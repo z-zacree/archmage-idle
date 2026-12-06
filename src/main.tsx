@@ -1,8 +1,8 @@
-import { render } from '@solidjs/web';
-import { App } from './App';
-import './index.css';
+import { render } from "@solidjs/web";
+import { App } from "./App";
+import "./index.css";
 
-const root = document.getElementById('root');
-if (!root) throw new Error('#root element missing');
+const root = document.getElementById("root");
+if (!root) throw new Error("#root element missing");
 
 render(() => <App />, root);
