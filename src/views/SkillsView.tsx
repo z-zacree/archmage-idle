@@ -58,12 +58,12 @@ const SPECIALIZED_SKILL_NOTES: Record<number, { layout: string; detail: string }
 	},
 };
 
-function formatGoldCompact(gold: number): string {
-	if (gold >= 1e12) return `${(gold / 1e12).toFixed(2)}T`;
-	if (gold >= 1e9) return `${(gold / 1e9).toFixed(2)}B`;
-	if (gold >= 1e6) return `${(gold / 1e6).toFixed(2)}M`;
-	if (gold >= 1e3) return `${(gold / 1e3).toFixed(1)}k`;
-	return gold.toLocaleString();
+function formatGold(gold: number): string {
+	if (gold >= 1e12) return `${Number((gold / 1e12).toFixed(2))}T Gold`;
+	if (gold >= 1e9) return `${Number((gold / 1e9).toFixed(2))}B Gold`;
+	if (gold >= 1e6) return `${Number((gold / 1e6).toFixed(1))}M Gold`;
+	if (gold >= 1e3) return `${Number((gold / 1e3).toFixed(1))}k Gold`;
+	return `${gold.toLocaleString()} Gold`;
 }
 
 function formatChance(chance: number): string {
@@ -248,8 +248,7 @@ function ActionCard(props: {
 
 						<Show when={isLocked() && unlockGold() > 0}>
 							<span class="font-mono text-[10px] text-amber-300/90 tabular-nums">
-								{formatGoldCompact(unlockGold())}g · Req Lv{" "}
-								{props.action.progressionLevel}
+								{formatGold(unlockGold())} · Req Lv {props.action.progressionLevel}
 							</span>
 						</Show>
 					</div>
@@ -669,7 +668,7 @@ export function SkillsView() {
 														<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/80 tabular-nums">
 															<Icon name="lock" class="h-2.5 w-2.5" />
 															{skill.unlock
-																? `${formatGoldCompact(skill.unlock.cost)}g`
+																? formatGold(skill.unlock.listedGold)
 																: "Locked"}
 														</span>
 													}
@@ -694,7 +693,7 @@ export function SkillsView() {
 															/>
 															<span class="text-amber-300/80">
 																{skill.unlock
-																	? `${formatGoldCompact(skill.unlock.cost)}g`
+																	? formatGold(skill.unlock.listedGold)
 																	: "Locked"}
 															</span>
 														</>
@@ -741,39 +740,13 @@ export function SkillsView() {
 								<Show
 									when={skillState()}
 									fallback={
-										<>
-											<span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
-												Codex · Base Values
-											</span>
-											<Show when={selectedSkill().unlock}>
-												{(u) => (
-													<span
-														data-testid="skill-unlock-cost"
-														class="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 font-mono text-[11px] text-amber-200 tabular-nums"
-													>
-														<Icon name="lock" class="h-3 w-3" />
-														Unlock: {formatGoldCompact(u().cost)}g
-														<Show
-															when={u().prerequisiteSkillId != null}
-														>
-															{" "}
-															· Req{" "}
-															{catalog.skillById.get(
-																u().prerequisiteSkillId!,
-															)?.name ??
-																`Skill ${u().prerequisiteSkillId}`}
-														</Show>
-													</span>
-												)}
-											</Show>
-										</>
+										<span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
+											Codex · Base Values
+										</span>
 									}
 								>
 									{(st) => (
 										<span
-											data-testid={
-												st().unlocked ? undefined : "skill-unlock-cost"
-											}
 											class={[
 												"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
 												st().unlocked
@@ -783,14 +756,84 @@ export function SkillsView() {
 										>
 											{st().unlocked
 												? `Skill Lv ${st().level} · ${st().milestonesUnlocked}/10 Milestones`
-												: selectedSkill().unlock
-													? `Locked · ${formatGoldCompact(selectedSkill().unlock!.cost)}g`
-													: "Locked Skill"}
+												: "Locked Skill"}
 										</span>
 									)}
 								</Show>
 							</div>
 							<p class="text-xs text-slate-400">{selectedSkill().description}</p>
+							<Show
+								when={
+									(!skillState() || !skillState()!.unlocked) &&
+									selectedSkill().unlock
+								}
+							>
+								{(u) => {
+									const save = () => session.activeSave();
+									const hasGold = () =>
+										save() != null && save()!.gold >= u().listedGold;
+									const prereqSkill = () =>
+										u().prerequisiteSkillId != null
+											? catalog.skillById.get(u().prerequisiteSkillId!)
+											: undefined;
+									const hasPrereq = () =>
+										save() != null &&
+										u().prerequisiteSkillId != null &&
+										Boolean(save()!.skills.get(u().prerequisiteSkillId!)?.unlocked);
+									const hasGuildRank = () =>
+										save() != null &&
+										u().requiredGuildRank != null &&
+										save()!.guildRank >= u().requiredGuildRank!;
+									return (
+										<div
+											data-testid="skill-unlock-requirements"
+											class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
+										>
+											<span class="inline-flex items-center gap-1 font-medium text-slate-400">
+												<Icon name="lock" class="h-3 w-3 text-amber-300/80" />
+												Unlock Requirements:
+											</span>
+											<span
+												data-testid="skill-unlock-cost"
+												class={[
+													"rounded-full border px-2 py-0.5 font-mono tabular-nums",
+													hasGold()
+														? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+														: "border-amber-400/30 bg-amber-400/10 text-amber-200",
+												].join(" ")}
+											>
+												{formatGold(u().listedGold)}
+											</span>
+											<Show when={prereqSkill()}>
+												{(prereq) => (
+													<span
+														class={[
+															"rounded-full border px-2 py-0.5",
+															hasPrereq()
+																? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+																: "border-slate-700 bg-slate-900/90 text-slate-300",
+														].join(" ")}
+													>
+														Requires {prereq().name}
+													</span>
+												)}
+											</Show>
+											<Show when={u().requiredGuildRank != null}>
+												<span
+													class={[
+														"rounded-full border px-2 py-0.5 font-mono tabular-nums",
+														hasGuildRank()
+															? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+															: "border-slate-700 bg-slate-900/90 text-slate-300",
+													].join(" ")}
+												>
+													Guild Rank {u().requiredGuildRank}+
+												</span>
+											</Show>
+										</div>
+									);
+								}}
+							</Show>
 						</div>
 
 						<div class="flex items-center gap-2">

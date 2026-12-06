@@ -54,7 +54,7 @@ describe("Catalog (bundled v3.0.10)", () => {
 		);
 	});
 
-	it("orders all 13 skills strictly by progression chain", () => {
+	it("orders all 13 skills strictly by progression chain with exact listedGold unlock costs", () => {
 		expect(catalog.skills.map((s) => s.name)).toEqual([
 			"Research",
 			"Attunement",
@@ -70,5 +70,9 @@ describe("Catalog (bundled v3.0.10)", () => {
 			"Mercantile",
 			"Diplomacy",
 		]);
+		expect(catalog.skillById.get(9)?.unlock?.listedGold).toBe(24_000_000);
+		expect(catalog.skillById.get(9)?.unlock?.requiredGuildRank).toBe(3);
+		expect(catalog.skillById.get(16)?.unlock?.listedGold).toBe(230_000_000);
+		expect(catalog.skillById.get(16)?.unlock?.requiredGuildRank).toBe(5);
 	});
 });

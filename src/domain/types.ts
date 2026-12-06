@@ -39,6 +39,7 @@ export interface SkillDef {
 		cost: number;
 		tier: number;
 		prerequisiteSkillId: number | null;
+		requiredGuildRank: number | null;
 		listedGold: number;
 	} | null;
 	milestones: SkillMilestoneDef[];

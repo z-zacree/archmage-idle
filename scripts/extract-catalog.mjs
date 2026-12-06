@@ -130,7 +130,8 @@ function build(version, E) {
       startingTier: s.startingTier, completionTier: s.completionTier,
       unlock: u ? {
         cost: u.cost, tier: u.tier, prerequisiteSkillId: u.prerequisiteSkillId ?? null,
-        listedGold: safe(() => j.shop.getBaseSkillUnlockGoldCost(s.id), u.cost),
+        requiredGuildRank: u.requirements?.guildRank ?? null,
+        listedGold: safe(() => j.shop.getSkillUnlockListedGold(s.id), u.cost),
       } : null,
       milestones: (E.d7.get(s.id)?.bonuses ?? []).map((b) => ({
         level: b.level, bonusId: b.bonusId, value: b.value,

@@ -21,7 +21,9 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(hideLockedBtn).toHaveAttribute("aria-checked", "false");
 		await expect(page.getByTestId("skill-rail-14")).toBeVisible();
 		await expect(page.getByTestId("skill-rail-14")).toHaveAttribute("data-locked", "true");
-		await expect(page.getByTestId("skill-rail-14")).toContainText("175.0kg");
+		await expect(page.getByTestId("skill-rail-14")).toContainText("50M Gold");
+		await expect(page.getByTestId("skill-rail-9")).toContainText("24M Gold");
+		await expect(page.getByTestId("skill-rail-16")).toContainText("230M Gold");
 		await expect(page.getByTestId("action-card-1")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toHaveAttribute("data-locked", "true");
@@ -69,8 +71,11 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(page.getByTestId("action-card-1414")).toBeVisible();
 		await expect(page.getByTestId("stat-wizxp-1414")).toBeVisible();
 
-		// Clicking a specialized station skill (e.g. Summoning 8) renders cleanly with its 10 milestones
-		await page.getByTestId("skill-rail-8").click();
+		// Clicking a specialized station skill (e.g. Chronomancy 9) renders unlock requirements & 10 milestones
+		await page.getByTestId("skill-rail-9").click();
+		await expect(page.getByTestId("skill-unlock-requirements")).toContainText("24M Gold");
+		await expect(page.getByTestId("skill-unlock-requirements")).toContainText("Requires Appraisal");
+		await expect(page.getByTestId("skill-unlock-requirements")).toContainText("Guild Rank 3+");
 		await expect(page.getByTestId("specialized-station-placeholder")).toBeVisible();
 		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(10);
 
