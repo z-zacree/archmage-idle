@@ -69,7 +69,7 @@ export function CustomTooltip(props: CustomTooltipProps) {
 						}
 					}}
 					class={[
-						"cursor-tooltip pointer-events-none z-[60] max-w-xs",
+						"cursor-tooltip pointer-events-none z-60 max-w-xs",
 						"rounded-md border border-slate-700 bg-obsidian-900",
 						"px-3 py-2 text-xs text-slate-200 shadow-xl",
 						props.contentClass,
