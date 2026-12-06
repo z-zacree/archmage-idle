@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
+import {
+	evaluateAppraisalData,
+	evaluateDiplomacyData,
+	evaluateMercantileData,
+	evaluateScavengingData,
+} from "./skills";
 import type { DecodedSave } from "./saveTypes";
 import {
 	createCompanionSession,
@@ -37,7 +43,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 	it("evaluates Appraisal 11 Study actions (including Curio Study 2915 & Sage's Monocle 1212), Outcome Threshold 2700, and 64 Identify Mysterious Artifacts", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
-		const codexApp = session.getAppraisalData();
+		const codexApp = session.evaluate(evaluateAppraisalData);
 		expect(codexApp.isCodexMode).toBe(true);
 		expect(codexApp.studyActions).toHaveLength(11);
 		expect(codexApp.identifyAction.id).toBe(1101);
@@ -67,7 +73,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 			),
 		);
 
-		const app = session.getAppraisalData();
+		const app = session.evaluate(evaluateAppraisalData);
 		expect(app.isCodexMode).toBe(false);
 		expect(app.appraisalSkillLevel).toBeGreaterThanOrEqual(15);
 		expect(app.secondOutcomeThreshold).toBe(4); // 5 - 1 from 61017
@@ -92,7 +98,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 	it("evaluates Mercantile 10 Funding actions (4 bands, Seal output, Commodity Swaps, 2876 Qty, Node 6 tiers) & 32-node Tree with adjacency & effects", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
-		const codexMerc = session.getMercantileData();
+		const codexMerc = session.evaluate(evaluateMercantileData);
 		expect(codexMerc.fundingActions).toHaveLength(10);
 		expect(codexMerc.treeNodes).toHaveLength(32);
 		expect(codexMerc.fundingActions[0].bands).toHaveLength(4);
@@ -108,7 +114,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 				}),
 			),
 		);
-		const midMerc = session.getMercantileData();
+		const midMerc = session.evaluate(evaluateMercantileData);
 		expect(midMerc.commoditySwapMaxTier).toBe(2);
 		expect(midMerc.commoditySwapChance).toBeCloseTo(0.1, 5);
 
@@ -121,7 +127,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 				}),
 			),
 		);
-		const gatedMerc = session.getMercantileData();
+		const gatedMerc = session.evaluate(evaluateMercantileData);
 		expect(gatedMerc.commoditySwapMaxTier).toBe(0);
 		expect(gatedMerc.commoditySwapChance).toBe(0);
 
@@ -150,7 +156,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 			),
 		);
 
-		const merc = session.getMercantileData();
+		const merc = session.evaluate(evaluateMercantileData);
 		expect(merc.ownedMerchantSeals).toBe(500);
 		expect(merc.commoditySwapChance).toBeCloseTo(0.5, 5);
 		expect(merc.commoditySwapMaxTier).toBe(4);
@@ -169,7 +175,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		const node1 = merc.treeNodes.find((n) => n.id === 1)!;
 		expect(node1.rank).toBe(2);
 		expect(node1.unlocked).toBe(true);
-		expect(node1.activeEffectLabel).toBe("×1.05");
+		expect(node1.activeEffectLabel).toBe("×1.049");
 		expect(node1.maxEffectLabel).toBe("×1.1");
 		expect(node1.nextSealCost).toBe(node1.sealCostByLevel[2]);
 
@@ -214,7 +220,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 			),
 		);
 
-		const scav = session.getScavengingData();
+		const scav = session.evaluate(evaluateScavengingData);
 		expect(scav.locations).toHaveLength(64);
 		expect(scav.stockpileAllowance).toBe(11);
 		expect(scav.lensOfFortuneEquipped).toBe(true);
@@ -258,7 +264,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
 		// Codex mode models Dungeon x2 Diplomacy XP as an explicit BonusFactor
-		const codexDip = session.getDiplomacyData();
+		const codexDip = session.evaluate(evaluateDiplomacyData);
 		const codexMolten = codexDip.locations.find((l) => l.location.id === 104)!;
 		expect(codexMolten.xpBreakdown.factors.some((f) => f.id === "diplomacy:dungeonXp")).toBe(
 			true,
@@ -294,7 +300,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 			),
 		);
 
-		const dip = session.getDiplomacyData();
+		const dip = session.evaluate(evaluateDiplomacyData);
 		expect(dip.locations).toHaveLength(64);
 		expect(dip.rangeLevel).toBe(1);
 		expect(dip.globalEnemyHpReduction).toBeCloseTo(

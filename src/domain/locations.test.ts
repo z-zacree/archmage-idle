@@ -139,7 +139,7 @@ describe("Locations & Drop Tables (#19)", () => {
 
 	it("returns pure Codex Base Values when no save is loaded", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
-		const clearing = session.getLocationStats(1);
+		const clearing = session.evaluate((c, s) => evaluateLocationStats(c, s, 1));
 		expect(clearing.isCodexMode).toBe(true);
 		expect(clearing.status).toBe("accessible");
 		expect(clearing.victories).toBe(0);
@@ -151,7 +151,7 @@ describe("Locations & Drop Tables (#19)", () => {
 		expect(clearing.drops[0].chance.effectiveValue).toBe(1);
 		expect(clearing.drops[0].quantity.effectiveValue).toBe(1);
 
-		const molten = session.getLocationStats(104);
+		const molten = session.evaluate((c, s) => evaluateLocationStats(c, s, 104));
 		expect(molten.status).toBe("locked");
 		expect(molten.souls.effectiveValue).toBe(28);
 		expect(molten.enemyHp.effectiveValue).toBe(1951);
@@ -234,7 +234,7 @@ describe("Locations & Drop Tables (#19)", () => {
 
 		// 1. Ice Dungeon (204 Crystal Caves): Ice Spoils (x1.25) + Richer Spoils (x1.1) + Quickening Tonic (x1.75 qty, x1.5 chance, x2.0 souls)
 		// Plus Diplomacy loc Lv 20 (-10% DPS) & Sigil 1060 (-5% Enemy Dmg) -> base * 0.95 * 0.90!
-		const crystal = session.getLocationStats(204);
+		const crystal = session.evaluate((c, s) => evaluateLocationStats(c, s, 204));
 		expect(crystal.isCodexMode).toBe(false);
 		expect(crystal.victories).toBe(5);
 		expect(crystal.activeTonic?.itemId).toBe(775);
@@ -268,7 +268,7 @@ describe("Locations & Drop Tables (#19)", () => {
 
 		// 2. Lightning Dungeon (304 Thunder Hollow): Lightning Souls (x1.1) * Concept 3020 (x1.1) * Sigil 1060 (x1.07) * Tonic (x2.0)
 		// Ice Spoils (61061) must NOT apply to Lightning!
-		const thunder = session.getLocationStats(304);
+		const thunder = session.evaluate((c, s) => evaluateLocationStats(c, s, 304));
 		expect(thunder.status).toBe("conquered");
 		const rawThunder = catalog.locationById.get(304)!;
 		expect(thunder.souls.effectiveValue).toBe(
@@ -281,7 +281,7 @@ describe("Locations & Drop Tables (#19)", () => {
 
 		// 3. Drop-chance overflow (>100%) on Verdant Clearing (base chance 1.0 * 1.65 = 1.65):
 		// Caps chance at 1.0 (100%) and rolls the x1.65 excess into effective quantity!
-		const clearing = session.getLocationStats(1);
+		const clearing = session.evaluate((c, s) => evaluateLocationStats(c, s, 1));
 		expect(clearing.status).toBe("conquered");
 		expect(clearing.drops[0].isOverflow).toBe(true);
 		expect(clearing.drops[0].chance.effectiveValue).toBe(1);
@@ -301,7 +301,7 @@ describe("Locations & Drop Tables (#19)", () => {
 				}),
 			),
 		);
-		const tonicDisabled = session.getLocationStats(304);
+		const tonicDisabled = session.evaluate((c, s) => evaluateLocationStats(c, s, 304));
 		expect(tonicDisabled.activeTonic).toBeNull();
 		expect(tonicDisabled.souls.effectiveValue).toBe(rawThunder.baseSouls);
 	});

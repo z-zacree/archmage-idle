@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
+import { evaluateScavengingData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -20,7 +21,7 @@ export interface ScavengingStationProps {
 export function ScavengingStation(props: ScavengingStationProps) {
 	const catalog = getCatalog();
 	const session = useSession();
-	const data = createMemo(() => session.getScavengingData());
+	const data = createMemo(() => session.evaluate(evaluateScavengingData));
 	const [search, setSearch] = createSignal("");
 	const [selectedLocationId, setSelectedLocationId] = createSignal<number>(1);
 

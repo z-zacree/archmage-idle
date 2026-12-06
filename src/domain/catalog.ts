@@ -1,10 +1,21 @@
 import raw from "../data/catalog-3.0.10.json";
+import { SKILL_IDS } from "./ids";
 import type {
 	ActionDef,
+	AspectDef,
+	AstralWebNodeDef,
 	CatalogData,
+	ConceptUpgradeDef,
+	ElixirDef,
 	ItemDef,
 	LocationDef,
+	MercantileNodeDef,
+	PotionDef,
+	SigilPassiveDef,
 	SkillDef,
+	SpiritDef,
+	TomeDef,
+	TonicDef,
 	UsedInConsumer,
 } from "./types";
 
@@ -14,11 +25,32 @@ export interface Catalog extends CatalogData {
 	actionsBySkillId: Map<number, ActionDef[]>;
 	itemById: Map<number, ItemDef>;
 	locationById: Map<number, LocationDef>;
+	astralById: Map<number, AstralWebNodeDef>;
+	conceptUpgradeById: Map<number, ConceptUpgradeDef>;
+	mercNodeById: Map<number, MercantileNodeDef>;
+	guildItemById: Map<number, CatalogData["guildShop"][number]>;
+	wizardById: Map<number, CatalogData["wizards"][number]>;
+	wizardSpellById: Map<number, CatalogData["wizardSpells"][number]>;
+	spiritById: Map<number, SpiritDef>;
+	worldById: Map<number, CatalogData["alteredWorlds"][number]>;
+	cauldronBuffByElement: Map<string, CatalogData["cauldronBuffs"][number]>;
+	aspectByItemId: Map<number, AspectDef>;
+	sigilByItemId: Map<number, SigilPassiveDef>;
+	elixirById: Map<number, ElixirDef>;
+	potionById: Map<number, PotionDef>;
+	tonicById: Map<number, TonicDef>;
+	tomeByItemId: Map<number, TomeDef>;
 	/** Downstream consumers of each item (the "Used In" panel). */
 	usedInByItemId: Map<number, UsedInConsumer[]>;
 }
 
 let cached: Catalog | null = null;
+
+function indexBy<K, T>(items: readonly T[], keyFn: (item: T) => K): Map<K, T> {
+	const map = new Map<K, T>();
+	for (const item of items) map.set(keyFn(item), item);
+	return map;
+}
 
 function sortSkillsByProgression(skills: SkillDef[]): SkillDef[] {
 	const byPrereq = new Map<number | null, SkillDef[]>();
@@ -36,8 +68,8 @@ function sortSkillsByProgression(skills: SkillDef[]): SkillDef[] {
 	const visited = new Set<number>();
 	const queue: SkillDef[] = [...(byPrereq.get(null) ?? [])];
 
-	while (queue.length > 0) {
-		const next = queue.shift()!;
+	for (let head = 0; head < queue.length; head++) {
+		const next = queue[head];
 		if (visited.has(next.id)) continue;
 		visited.add(next.id);
 		ordered.push(next);
@@ -52,27 +84,27 @@ function sortSkillsByProgression(skills: SkillDef[]): SkillDef[] {
 	return ordered;
 }
 
-export function getCatalog(): Catalog {
-	if (cached) return cached;
-	const base = raw as unknown as CatalogData;
-	const skills = sortSkillsByProgression(base.skills);
-
-	const skillById = new Map(skills.map((s) => [s.id, s]));
-	const itemById = new Map(base.items.map((i) => [i.id, i]));
-	const locationById = new Map(base.locations.map((l) => [l.id, l]));
-	const actionById = new Map(base.actions.map((a) => [a.id, a]));
-	const actionsBySkillId = new Map<number, ActionDef[]>(base.skills.map((s) => [s.id, []]));
-	for (const a of base.actions) actionsBySkillId.get(a.skillId)?.push(a);
-	for (const list of actionsBySkillId.values()) {
-		list.sort((a, b) => a.progressionLevel - b.progressionLevel || a.id - b.id);
-	}
-
+function buildUsedInIndex(
+	base: CatalogData,
+	skillById: Map<number, SkillDef>,
+	itemById: Map<number, ItemDef>,
+): Map<number, UsedInConsumer[]> {
 	const usedInByItemId = new Map<number, UsedInConsumer[]>();
+	const seenIdsByItemId = new Map<number, Set<string>>();
+
 	const addUsedIn = (itemId: number, c: UsedInConsumer) => {
+		let seen = seenIdsByItemId.get(itemId);
+		if (!seen) {
+			seen = new Set<string>();
+			seenIdsByItemId.set(itemId, seen);
+		}
+		if (seen.has(c.id)) return;
+		seen.add(c.id);
 		const list = usedInByItemId.get(itemId) ?? [];
-		if (!list.some((x) => x.id === c.id)) list.push(c);
+		list.push(c);
 		usedInByItemId.set(itemId, list);
 	};
+
 	const skillName = (id: number) => skillById.get(id)?.name ?? `Skill ${id}`;
 	const itemName = (id: number) => itemById.get(id)?.name ?? `Item ${id}`;
 
@@ -111,10 +143,11 @@ export function getCatalog(): Catalog {
 			}
 		}
 	}
+
 	for (const asp of base.aspects) {
 		const route = `/items/${asp.aspectItemId}`;
 		const label = itemName(asp.aspectItemId);
-		for (const s of asp.sigils)
+		for (const s of asp.sigils) {
 			addUsedIn(s.itemId, {
 				kind: "aspect",
 				id: `aspect:${asp.aspectItemId}:${s.itemId}`,
@@ -123,7 +156,8 @@ export function getCatalog(): Catalog {
 				amount: s.amount,
 				route,
 			});
-		for (const d of asp.dungeonDrops)
+		}
+		for (const d of asp.dungeonDrops) {
 			addUsedIn(d.itemId, {
 				kind: "aspect",
 				id: `aspect:${asp.aspectItemId}:boss:${d.itemId}`,
@@ -132,7 +166,9 @@ export function getCatalog(): Catalog {
 				amount: d.amount,
 				route,
 			});
+		}
 	}
+
 	for (const t of base.itemTransforms) {
 		const route = `/items/${t.outputItemId}`;
 		const label = itemName(t.outputItemId);
@@ -144,7 +180,7 @@ export function getCatalog(): Catalog {
 			route,
 		});
 		for (const c of t.costItems) {
-			if (c.itemId !== t.inputItemId)
+			if (c.itemId !== t.inputItemId) {
 				addUsedIn(c.itemId, {
 					kind: "transform",
 					id: `transform:${t.inputItemId}:${t.outputItemId}:${c.itemId}`,
@@ -153,8 +189,10 @@ export function getCatalog(): Catalog {
 					amount: c.amount,
 					route,
 				});
+			}
 		}
 	}
+
 	for (const sp of base.spirits) {
 		for (const c of sp.itemCosts) {
 			addUsedIn(c.itemId, {
@@ -163,10 +201,11 @@ export function getCatalog(): Catalog {
 				label: sp.name,
 				subtitle: `Spirit slotting ×${c.amount}`,
 				amount: c.amount,
-				route: "/skills?skill=8",
+				route: `/skills?skill=${SKILL_IDS.SUMMONING}`,
 			});
 		}
 	}
+
 	for (const loc of base.locations) {
 		if (loc.mysteriousArtifactId) {
 			const targets = [...(loc.curioId ? [loc.curioId] : []), ...loc.uniqueArtifactPool];
@@ -188,10 +227,30 @@ export function getCatalog(): Catalog {
 				label: loc.name,
 				subtitle: `Diplomacy tribute ×${extra.amount}`,
 				amount: extra.amount,
-				route: "/skills?skill=16",
+				route: `/skills?skill=${SKILL_IDS.DIPLOMACY}`,
 			});
 		}
 	}
+
+	return usedInByItemId;
+}
+
+export function getCatalog(): Catalog {
+	if (cached) return cached;
+	const base = raw as unknown as CatalogData;
+	const skills = sortSkillsByProgression(base.skills);
+
+	const skillById = indexBy(skills, (s) => s.id);
+	const itemById = indexBy(base.items, (i) => i.id);
+	const locationById = indexBy(base.locations, (l) => l.id);
+	const actionById = indexBy(base.actions, (a) => a.id);
+	const actionsBySkillId = new Map<number, ActionDef[]>(base.skills.map((s) => [s.id, []]));
+	for (const a of base.actions) actionsBySkillId.get(a.skillId)?.push(a);
+	for (const list of actionsBySkillId.values()) {
+		list.sort((a, b) => a.progressionLevel - b.progressionLevel || a.id - b.id);
+	}
+
+	const usedInByItemId = buildUsedInIndex(base, skillById, itemById);
 
 	cached = {
 		...base,
@@ -201,6 +260,24 @@ export function getCatalog(): Catalog {
 		actionsBySkillId,
 		itemById,
 		locationById,
+		astralById: indexBy(base.astralWeb, (n) => n.id),
+		conceptUpgradeById: indexBy(
+			base.concepts.flatMap((c) => c.upgrades),
+			(u) => u.id,
+		),
+		mercNodeById: indexBy(base.mercantileTree, (n) => n.id),
+		guildItemById: indexBy(base.guildShop, (g) => g.id),
+		wizardById: indexBy(base.wizards, (w) => w.id),
+		wizardSpellById: indexBy(base.wizardSpells, (s) => s.id),
+		spiritById: indexBy(base.spirits, (s) => s.id),
+		worldById: indexBy(base.alteredWorlds, (w) => w.id),
+		cauldronBuffByElement: indexBy(base.cauldronBuffs, (b) => b.element),
+		aspectByItemId: indexBy(base.aspects, (a) => a.aspectItemId),
+		sigilByItemId: indexBy(base.sigilPassives, (s) => s.itemId),
+		elixirById: indexBy(base.elixirs, (e) => e.id),
+		potionById: indexBy(base.potions, (p) => p.id),
+		tonicById: indexBy(base.tonics, (t) => t.id),
+		tomeByItemId: indexBy(base.tomes, (t) => t.itemId),
 		usedInByItemId,
 	};
 	return cached;

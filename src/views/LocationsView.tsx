@@ -7,6 +7,7 @@ import { StatBreakdownPopover } from "../components/StatBreakdownPopover";
 import { getCatalog } from "../domain/catalog";
 import {
 	countLocationsByRegion,
+	evaluateLocationStats,
 	filterLocations,
 	getActiveTonicSummary,
 	groupLocationsByRegion,
@@ -144,7 +145,9 @@ function LocationCard(props: {
 }) {
 	const catalog = getCatalog();
 	const session = useSession();
-	const stats = createMemo(() => session.getLocationStats(props.location.id));
+	const stats = createMemo(() =>
+		session.evaluate((c, s) => evaluateLocationStats(c, s, props.location.id)),
+	);
 	const theme = () => REGION_THEMES[(props.location.element as LocationRegion) ?? "neutral"];
 	const badge = () => statusBadge(stats().status);
 	const isLocked = () => !stats().isCodexMode && stats().status === "locked";

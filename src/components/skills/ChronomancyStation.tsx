@@ -1,5 +1,6 @@
 import { createMemo, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
+import { evaluateChronomancyData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -12,7 +13,7 @@ export function ChronomancyStation(props: {
 	const catalog = getCatalog();
 	const session = useSession();
 
-	const data = createMemo(() => session.getChronomancyData());
+	const data = createMemo(() => session.evaluate(evaluateChronomancyData));
 
 	const ownedQty = (itemId: number): number | null => {
 		const save = session.activeSave();

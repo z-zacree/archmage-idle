@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
+import { evaluateDiplomacyData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -19,7 +20,7 @@ export interface DiplomacyStationProps {
 export function DiplomacyStation(props: DiplomacyStationProps) {
 	const catalog = getCatalog();
 	const session = useSession();
-	const data = createMemo(() => session.getDiplomacyData());
+	const data = createMemo(() => session.evaluate(evaluateDiplomacyData));
 	const [search, setSearch] = createSignal("");
 	const [selectedLocationId, setSelectedLocationId] = createSignal<number>(1);
 

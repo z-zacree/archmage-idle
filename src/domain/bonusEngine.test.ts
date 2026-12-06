@@ -694,13 +694,13 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		expect(engine.evaluateGlobal(2869, "archmage").effectiveValue).toBeCloseTo(1.03, 5);
 
 		// Potent Elixirs scales Wisp Elixir from 1.10 to 1.12
-		const study = evaluateActionStats(catalog, save, 1, {}, engine);
+		const study = evaluateActionStats(catalog, save, 1);
 		const elixirFactor = study.xp.factors.find((f) => f.sourceCategory === "elixir");
 		expect(elixirFactor).toBeDefined();
 		expect(elixirFactor!.value).toBeCloseTo(1.12, 5);
 
 		// Experience Medallion (1218) grants +20% additive on Wizard XP (2863) for Academy lectures
-		const lecture = evaluateActionStats(catalog, save, 1414, {}, engine);
+		const lecture = evaluateActionStats(catalog, save, 1414);
 		expect(lecture.wizardXp).not.toBeNull();
 		const artFactor = lecture.wizardXp!.factors.find((f) => f.id === "2863:artifact:1218");
 		expect(artFactor).toBeDefined();

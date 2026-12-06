@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { evaluateActionStats } from "./bonusEngine";
 import { getCatalog } from "./catalog";
 import type { DecodedSave, SavedQuest } from "./saveTypes";
 import {
@@ -301,12 +302,12 @@ describe("Companion Session Seam (#15)", () => {
 		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS - 1);
 	});
 
-	it("exposes getActionStats() through CompanionSession in both Codex mode and Save-loaded mode (#18)", () => {
+	it("exposes evaluate(evaluateActionStats) through CompanionSession in both Codex mode and Save-loaded mode (#18)", () => {
 		const storage = createMemoryStorage();
 		const session = createCompanionSession(storage, catalog);
 
 		// Codex mode -> Base Values
-		const codexStats = session.getActionStats(1);
+		const codexStats = session.evaluate((c, s) => evaluateActionStats(c, s, 1));
 		expect(codexStats.isCodexMode).toBe(true);
 		expect(codexStats.durationMs).toBe(2000);
 		expect(codexStats.xp.effectiveValue).toBe(6);
@@ -323,7 +324,7 @@ describe("Companion Session Seam (#15)", () => {
 				}),
 			),
 		);
-		const liveStats = session.getActionStats(1);
+		const liveStats = session.evaluate((c, s) => evaluateActionStats(c, s, 1));
 		expect(liveStats.isCodexMode).toBe(false);
 		expect(liveStats.actionLevel).toBe(50);
 		// Research AL 50 => x1.25 Rate -> duration = floor(2000 / 1.25) = 1600ms

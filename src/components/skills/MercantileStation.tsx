@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
 import type { MercantileFundingActionView } from "../../domain/types";
+import { evaluateMercantileData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -22,7 +23,7 @@ export interface MercantileStationProps {
 
 export function MercantileStation(props: MercantileStationProps) {
 	const session = useSession();
-	const data = createMemo(() => session.getMercantileData());
+	const data = createMemo(() => session.evaluate(evaluateMercantileData));
 	const [subView, setSubView] = createSignal<"funding" | "tree">("funding");
 
 	const visibleFunding = createMemo(() => {

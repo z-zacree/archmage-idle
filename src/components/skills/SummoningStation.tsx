@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
+import { evaluateSummoningData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -10,7 +11,7 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 	const session = useSession();
 	const [collapsedSlots, setCollapsedSlots] = createSignal<Set<number>>(new Set());
 
-	const data = createMemo(() => session.getSummoningData());
+	const data = createMemo(() => session.evaluate(evaluateSummoningData));
 
 	const toggleSlot = (slotId: number) => {
 		setCollapsedSlots((prev) => {

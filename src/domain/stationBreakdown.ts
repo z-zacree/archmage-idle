@@ -1,18 +1,19 @@
-import type { BonusFactor, EvaluatedSave, StatBreakdown } from "./types";
+import type { BonusFactor, StatBreakdown } from "./types";
 
 export function clamp(value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, value));
 }
 
-export function getLocationSkillLevel(
-	save: EvaluatedSave,
-	skillId: number,
-	locationId: number,
-): number | undefined {
-	return (
-		save.locationLevels.get(`${skillId}:${locationId}`) ??
-		save.locationLevels.get(`${locationId}:${skillId}`)
-	);
+/**
+ * Converts a baseValue===0 percentage StatBreakdown (e.g. Chronomancy Potency 2102
+ * or Mercantile Seal Output 2103) into a multiplicative part (1 + effectiveValue)
+ * suitable for `combineBreakdown`.
+ */
+export function asFactorMultiplier(breakdown: StatBreakdown): StatBreakdown {
+	return {
+		...breakdown,
+		combinedMultiplier: 1 + breakdown.effectiveValue,
+	};
 }
 
 /**
@@ -24,8 +25,8 @@ export function combineBreakdown(
 	label: string,
 	baseValue: number,
 	parts: StatBreakdown[],
-	extraFactors: BonusFactor[],
-	unit: StatBreakdown["unit"],
+	extraFactors: BonusFactor[] = [],
+	unit: StatBreakdown["unit"] = "multiplier",
 	note?: string,
 ): StatBreakdown {
 	const factors: BonusFactor[] = [];

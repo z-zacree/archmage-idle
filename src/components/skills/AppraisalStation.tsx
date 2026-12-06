@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
 import type { AppraisalStudyActionView } from "../../domain/types";
+import { evaluateAppraisalData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -23,7 +24,7 @@ export interface AppraisalStationProps {
 export function AppraisalStation(props: AppraisalStationProps) {
 	const catalog = getCatalog();
 	const session = useSession();
-	const data = createMemo(() => session.getAppraisalData());
+	const data = createMemo(() => session.evaluate(evaluateAppraisalData));
 	const [subView, setSubView] = createSignal<"study" | "identify">(
 		props.highlightedActionId === IDENTIFY_ACTION_ID ? "identify" : "study",
 	);

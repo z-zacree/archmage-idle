@@ -1,6 +1,7 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
+import { evaluateMeditationData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -37,7 +38,7 @@ export function MeditationStation(props: {
 	const session = useSession();
 	const [subView, setSubView] = createSignal<"actions" | "upgrades">("actions");
 
-	const data = createMemo(() => session.getMeditationData());
+	const data = createMemo(() => session.evaluate(evaluateMeditationData));
 
 	const visibleConcepts = createMemo(() => {
 		const list = data().concepts;

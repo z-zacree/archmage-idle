@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
+import {
+	evaluateChronomancyData,
+	evaluateMeditationData,
+	evaluateSigilryData,
+	evaluateSummoningData,
+} from "./skills";
 import type { DecodedSave } from "./saveTypes";
 import {
 	createCompanionSession,
@@ -38,7 +44,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
 		// Codex baseline: 8 concepts, 48 upgrades, AL gates 1/15/35/55/75/100
-		const codexMed = session.getMeditationData();
+		const codexMed = session.evaluate(evaluateMeditationData);
 		expect(codexMed.isCodexMode).toBe(true);
 		expect(codexMed.concepts).toHaveLength(8);
 		expect(codexMed.concepts.flatMap((c) => c.upgrades)).toHaveLength(48);
@@ -66,7 +72,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 			),
 		);
 
-		const med = session.getMeditationData();
+		const med = session.evaluate(evaluateMeditationData);
 		expect(med.isCodexMode).toBe(false);
 		expect(med.totalUpgradeRanks).toBe(7);
 		const inquiry = med.concepts[0];
@@ -81,7 +87,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 	it("evaluates Summoning 6 Slots, 42 Spirits linear scaling (L-1)/99, permanent activation, and slotting discounts", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
-		const codexSum = session.getSummoningData();
+		const codexSum = session.evaluate(evaluateSummoningData);
 		expect(codexSum.slots).toHaveLength(6);
 		expect(codexSum.totalSpiritsCount).toBe(42);
 		expect(codexSum.passiveCycleSeconds).toBe(300);
@@ -111,7 +117,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 			),
 		);
 
-		const sum = session.getSummoningData();
+		const sum = session.evaluate(evaluateSummoningData);
 		expect(sum.unlockedSpiritsCount).toBe(2);
 		expect(sum.slottedCount).toBe(1);
 		expect(sum.slots[0].unlocked).toBe(true);
@@ -138,7 +144,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 	it("evaluates Sigilry 5 Shapes × 4 Substrates with exact Harmonization, Success %, and Unowned Sigil Weight", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
-		const codexSig = session.getSigilryData();
+		const codexSig = session.evaluate(evaluateSigilryData);
 		expect(codexSig.shapes).toHaveLength(5);
 		expect(codexSig.shapes[0].shape).toBe("circle");
 		expect(codexSig.shapes[0].actionsBySubstrate.paper.outcomes).toHaveLength(5);
@@ -170,7 +176,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 			),
 		);
 
-		const sig = session.getSigilryData();
+		const sig = session.evaluate(evaluateSigilryData);
 		const paperCircle = sig.shapes[0].actionsBySubstrate.paper;
 		// Harmonization = sigilrySkillLevel + AL(50) + globalHarmonization(10)
 		const expectedHarm = sig.sigilrySkillLevel + 50 + 10;
@@ -198,7 +204,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 	it("evaluates Chronomancy 4-Era Timeline (S/400, Echo, Cast Speed), 5 Warp Actions, and 9 Stabilize Actions", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
-		const codexChrono = session.getChronomancyData();
+		const codexChrono = session.evaluate(evaluateChronomancyData);
 		expect(codexChrono.eras).toHaveLength(4);
 		expect(codexChrono.warpActions).toHaveLength(5);
 		expect(codexChrono.stabilizeActions).toHaveLength(9);
@@ -236,7 +242,7 @@ describe("Specialized Skills #20 (Meditation, Summoning, Sigilry, Chronomancy) v
 			),
 		);
 
-		const chrono = session.getChronomancyData();
+		const chrono = session.evaluate(evaluateChronomancyData);
 		expect(chrono.totalStability).toBe(101);
 		expect(chrono.expRatio).toBeCloseTo(0.5, 5);
 		expect(chrono.eraEchoBonus.effectiveValue).toBeCloseTo(51 * 0.0015 * 1.2, 5);

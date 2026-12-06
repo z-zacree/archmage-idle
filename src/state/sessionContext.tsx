@@ -1,25 +1,11 @@
 import { createContext, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { getCatalog } from "../domain/catalog";
+import { type Catalog, getCatalog } from "../domain/catalog";
 import { createCompanionSession, SaveDecodeError, type StorageAdapter } from "../domain/session";
-import type {
-	ActionStats,
-	ActionStatsOptions,
-	AppraisalData,
-	ChronomancyData,
-	DiplomacyData,
-	EvaluatedSave,
-	LocationStats,
-	MeditationData,
-	MercantileData,
-	SaveSnapshot,
-	ScavengingData,
-	SigilryData,
-	SkillBonusSummary,
-	SummoningData,
-} from "../domain/types";
+import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
 
 export interface SessionContextValue {
+	catalog: Catalog;
 	activeSave: () => EvaluatedSave | null;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
@@ -35,17 +21,10 @@ export interface SessionContextValue {
 	renameSnapshot: (snapshotId: string, name: string) => void;
 	deleteSnapshot: (snapshotId: string) => void;
 	clearActiveSave: () => void;
-	getActionStats: (actionId: number, options?: ActionStatsOptions) => ActionStats;
-	getSkillBonusSummary: (skillId: number) => SkillBonusSummary;
-	getLocationStats: (locationId: number) => LocationStats;
-	getMeditationData: () => MeditationData;
-	getSummoningData: () => SummoningData;
-	getSigilryData: () => SigilryData;
-	getChronomancyData: () => ChronomancyData;
-	getAppraisalData: () => AppraisalData;
-	getMercantileData: () => MercantileData;
-	getScavengingData: () => ScavengingData;
-	getDiplomacyData: () => DiplomacyData;
+	/** Reactive helper returning owned item count when a Save Snapshot is loaded, or null in Codex mode. */
+	ownedQty: (itemId: number) => number | null;
+	/** Reactive helper running any pure domain evaluator against `(catalog, activeSave())`. */
+	evaluate: <T>(fn: (catalog: Catalog, save: EvaluatedSave | null) => T) => T;
 }
 
 const SessionContext = createContext<SessionContextValue>();
@@ -85,6 +64,7 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 	};
 
 	const value: SessionContextValue = {
+		catalog,
 		activeSave,
 		activeSnapshotId,
 		snapshots,
@@ -128,50 +108,12 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			session.clearActiveSave();
 			syncFromSession();
 		},
-		getActionStats: (actionId: number, options?: ActionStatsOptions) => {
-			activeSave();
-			return session.getActionStats(actionId, options);
+		ownedQty: (itemId: number) => {
+			const save = activeSave();
+			return save ? (save.inventory.get(itemId) ?? 0) : null;
 		},
-		getSkillBonusSummary: (skillId: number) => {
-			activeSave();
-			return session.getSkillBonusSummary(skillId);
-		},
-		getLocationStats: (locationId: number) => {
-			activeSave();
-			return session.getLocationStats(locationId);
-		},
-		getMeditationData: () => {
-			activeSave();
-			return session.getMeditationData();
-		},
-		getSummoningData: () => {
-			activeSave();
-			return session.getSummoningData();
-		},
-		getSigilryData: () => {
-			activeSave();
-			return session.getSigilryData();
-		},
-		getChronomancyData: () => {
-			activeSave();
-			return session.getChronomancyData();
-		},
-		getAppraisalData: () => {
-			activeSave();
-			return session.getAppraisalData();
-		},
-		getMercantileData: () => {
-			activeSave();
-			return session.getMercantileData();
-		},
-		getScavengingData: () => {
-			activeSave();
-			return session.getScavengingData();
-		},
-		getDiplomacyData: () => {
-			activeSave();
-			return session.getDiplomacyData();
-		},
+		evaluate: <T,>(fn: (c: Catalog, save: EvaluatedSave | null) => T): T =>
+			fn(catalog, activeSave()),
 	};
 
 	return <SessionContext value={value}>{props.children}</SessionContext>;

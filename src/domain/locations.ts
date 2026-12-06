@@ -1,11 +1,14 @@
 import {
 	type BonusEngine,
-	buildBonusEngine,
+	computeDiplomacyEnemyDpsReduction,
+	computeDiplomacyEnemyHpReduction,
 	createBaseBreakdown,
+	getBonusEngine,
 	getUsableInventoryQty,
 } from "./bonusEngine";
 import type { Catalog } from "./catalog";
-import type { SavedLocationProgress } from "./saveTypes";
+import { BONUS_IDS, SKILL_IDS } from "./ids";
+import { combineBreakdown } from "./stationBreakdown";
 import type {
 	BonusFactor,
 	EvaluatedSave,
@@ -40,7 +43,7 @@ function getActiveTonic(catalog: Catalog, save: EvaluatedSave, engine?: BonusEng
 	if (save.raw.battle?.tonicToggleEnabled === false) return null;
 	const tonicId = save.raw.battle?.loadout?.tonicId;
 	if (tonicId == null) return null;
-	const tonic = catalog.tonics.find((t) => t.id === tonicId);
+	const tonic = catalog.tonicById.get(tonicId);
 	if (!tonic) return null;
 	const ownedQty = save.inventory.get(tonic.id) ?? 0;
 	if (getUsableInventoryQty(save, tonic.id) <= 0) return null;
@@ -86,62 +89,6 @@ function makeTonicFactor(
 			actorScope: "all",
 		},
 	];
-}
-
-function findLocationProgress(
-	save: EvaluatedSave,
-	locationId: number,
-): SavedLocationProgress | null {
-	const list = save.raw.map?.locationProgress;
-	if (!Array.isArray(list)) return null;
-	for (const entry of list) {
-		const prog = Array.isArray(entry) ? entry[1] : entry;
-		if (prog && prog.locationId === locationId) return prog;
-	}
-	return null;
-}
-
-function combineMultiplicative(
-	label: string,
-	baseValue: number,
-	parts: StatBreakdown[],
-	extraFactors: BonusFactor[],
-	unit: StatBreakdown["unit"],
-	note?: string,
-): StatBreakdown {
-	const factors: BonusFactor[] = [];
-	let multProd = 1;
-	let combined = 1;
-	let addSum = 0;
-
-	for (const part of parts) {
-		for (const f of part.factors) factors.push(f);
-		multProd *= part.multiplicativeProduct;
-		addSum += part.additiveSum;
-		combined *= part.combinedMultiplier;
-	}
-	for (const f of extraFactors) {
-		factors.push(f);
-		if (f.channel === "multiplicative") {
-			multProd *= f.value;
-			combined *= f.value;
-		} else {
-			addSum += f.value;
-			combined *= 1 + f.value;
-		}
-	}
-
-	return {
-		label,
-		baseValue,
-		effectiveValue: baseValue * combined,
-		multiplicativeProduct: multProd,
-		additiveSum: addSum,
-		combinedMultiplier: combined,
-		factors,
-		unit,
-		note,
-	};
 }
 
 export function getLocationStatus(locationId: number, save: EvaluatedSave | null): LocationStatus {
@@ -237,7 +184,6 @@ export function evaluateLocationStats(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 	locationId: number,
-	prebuiltEngine?: BonusEngine,
 ): LocationStats {
 	const loc = catalog.locationById.get(locationId);
 	if (!loc) throw new Error(`Unknown locationId: ${locationId}`);
@@ -276,27 +222,21 @@ export function evaluateLocationStats(
 		};
 	}
 
-	const engine = prebuiltEngine ?? buildBonusEngine(catalog, save);
+	const engine = getBonusEngine(catalog, save);
 	const victories = save.locationVictories.get(loc.id) ?? 0;
-	const progress = findLocationProgress(save, loc.id);
 	const firstTimeRewardClaimed =
-		loc.firstTimeReward != null &&
-		(progress?.firstTimeRewardClaimed ?? victories >= 1);
+		loc.firstTimeReward != null && save.claimedFirstTimeRewards.has(loc.id);
 	const conqueredRewardClaimed =
 		loc.id !== 1 &&
 		loc.conqueredReward != null &&
-		(progress?.conqueredRewardClaimed ?? status === "conquered");
+		(save.claimedConqueredRewards.has(loc.id) || status === "conquered");
 	const conquestPercent = Math.min(100, (victories / Math.max(1, loc.conquestRequired)) * 100);
-	const diplomacyState = save.skills.get(16);
+	const diplomacyState = save.skills.get(SKILL_IDS.DIPLOMACY);
 	const diplomacySkillLevel = diplomacyState?.unlocked ? diplomacyState.level : 1;
-	const diplomacyLevel = save.locationLevels.get(`16:${loc.id}`) ?? 1;
-	const diplomacyStrength = engine.getSourceStrength("diplomacy");
+	const diplomacyLevel = save.locationLevels.get(`${SKILL_IDS.DIPLOMACY}:${loc.id}`) ?? 1;
 
 	// Enemy Max HP: global Diplomacy skill level reduces up to 50%
-	const globalHpReduction =
-		diplomacyState?.unlocked && diplomacySkillLevel > 1
-			? Math.min(0.5, (diplomacySkillLevel - 1) * (0.5 / 99) * diplomacyStrength)
-			: 0;
+	const globalHpReduction = computeDiplomacyEnemyHpReduction(save, engine);
 	const hpFactors: BonusFactor[] =
 		globalHpReduction > 0
 			? [
@@ -311,28 +251,28 @@ export function evaluateLocationStats(
 					},
 				]
 			: [];
-	const rawHp = combineMultiplicative("Enemy Max HP", baseHp, [], hpFactors, "flat", dungeonNote);
+	const rawHp = combineBreakdown("Enemy Max HP", baseHp, [], hpFactors, "flat", dungeonNote);
 	const enemyHp: StatBreakdown = {
 		...rawHp,
 		effectiveValue: Math.max(1, Math.floor(rawHp.effectiveValue)),
 	};
 
 	// Enemy Attack DPS: qp * (1 - eff(2520)) * (1 - min(0.95, aQ(locLevel) + eff(2623)))
-	const dmgRed2520 = engine.evaluateGlobal(2520, "archmage");
-	const dmgRed2623 = engine.evaluateGlobal(2623, "archmage");
+	const dmgRed2520 = engine.evaluateGlobal(BONUS_IDS.COMBAT_DROP_CHANCE, "archmage");
+	const dmgRed2623 = engine.evaluateGlobal(BONUS_IDS.DIPLOMACY_GLOBAL_DPS_RED, "archmage");
 	const enemyDmgRed = Math.min(0.95, Math.max(0, dmgRed2520.effectiveValue));
-	const locDipDpsRed =
-		diplomacyState?.unlocked && diplomacyLevel >= 2
-			? Math.min(0.5, Math.floor(diplomacyLevel / 2) * 0.01 * diplomacyStrength)
-			: 0;
-	const totalDipDpsRed = Math.min(0.95, locDipDpsRed + Math.max(0, dmgRed2623.effectiveValue));
+	const { locDpsRed: locDipDpsRed, total: totalDipDpsRed } = computeDiplomacyEnemyDpsReduction(
+		save,
+		loc.id,
+		engine,
+	);
 
 	const dpsFactors: BonusFactor[] = [];
 	if (enemyDmgRed > 0) {
 		const sources = dmgRed2520.factors.map((f) => f.label).join(", ");
 		dpsFactors.push({
 			id: "2520:enemyDamageReduction",
-			bonusId: 2520,
+			bonusId: BONUS_IDS.COMBAT_DROP_CHANCE,
 			label: sources || "Enemy Damage Reduction",
 			sourceCategory: dmgRed2520.factors[0]?.sourceCategory ?? "sigil",
 			channel: "multiplicative",
@@ -348,7 +288,7 @@ export function evaluateLocationStats(
 		}
 		dpsFactors.push({
 			id: `2623:diplomacyDps:${loc.id}`,
-			bonusId: 2623,
+			bonusId: BONUS_IDS.DIPLOMACY_GLOBAL_DPS_RED,
 			label: `${parts.join(" + ")} DPS Reduction`,
 			sourceCategory: "diplomacy",
 			channel: "multiplicative",
@@ -356,7 +296,7 @@ export function evaluateLocationStats(
 			actorScope: "all",
 		});
 	}
-	const rawDps = combineMultiplicative("Enemy Attack DPS", baseDmg, [], dpsFactors, "flat");
+	const rawDps = combineBreakdown("Enemy Attack DPS", baseDmg, [], dpsFactors, "flat");
 	const enemyDps: StatBreakdown = {
 		...rawDps,
 		effectiveValue: Number(rawDps.effectiveValue.toFixed(2)),
@@ -365,16 +305,16 @@ export function evaluateLocationStats(
 	const tonic = getActiveTonic(catalog, save, engine);
 
 	// Souls per Victory: 2032 * (lightning ? 2912 : 1) * tonic("combatSoulDrops")
-	const soulParts: StatBreakdown[] = [engine.evaluateGlobal(2032, "archmage")];
+	const soulParts: StatBreakdown[] = [engine.evaluateGlobal(BONUS_IDS.SOUL_GAIN, "archmage")];
 	if (toRegion(loc.element) === "lightning") {
-		const lightningSouls = engine.evaluateGlobal(2912, "archmage");
+		const lightningSouls = engine.evaluateGlobal(BONUS_IDS.LIGHTNING_SOULS, "archmage");
 		if (lightningSouls.factors.length > 0) soulParts.push(lightningSouls);
 	}
-	const rawSouls = combineMultiplicative(
+	const rawSouls = combineBreakdown(
 		"Souls / Victory",
 		loc.baseSouls,
 		soulParts,
-		makeTonicFactor(tonic, "combatSoulDrops", 2032),
+		makeTonicFactor(tonic, "combatSoulDrops", BONUS_IDS.SOUL_GAIN),
 		"flat",
 		dungeonNote,
 	);
@@ -384,18 +324,22 @@ export function evaluateLocationStats(
 	};
 
 	// Drop Chance (2011 * tonic) & Drop Quantity (2939 * ice 2911 * tonic)
-	const dropChanceParts: StatBreakdown[] = [engine.evaluateGlobal(2011, "archmage")];
-	const dropChanceExtra = makeTonicFactor(tonic, "combatDropChance", 2011);
+	const dropChanceParts: StatBreakdown[] = [
+		engine.evaluateGlobal(BONUS_IDS.COMBAT_LOOT_QUANTITY, "archmage"),
+	];
+	const dropChanceExtra = makeTonicFactor(tonic, "combatDropChance", BONUS_IDS.COMBAT_LOOT_QUANTITY);
 
-	const dropQtyParts: StatBreakdown[] = [engine.evaluateGlobal(2939, "archmage")];
+	const dropQtyParts: StatBreakdown[] = [
+		engine.evaluateGlobal(BONUS_IDS.RICHER_SPOILS, "archmage"),
+	];
 	if (toRegion(loc.element) === "ice") {
-		const iceSpoils = engine.evaluateGlobal(2911, "archmage");
+		const iceSpoils = engine.evaluateGlobal(BONUS_IDS.ICE_SPOILS, "archmage");
 		if (iceSpoils.factors.length > 0) dropQtyParts.push(iceSpoils);
 	}
-	const dropQtyExtra = makeTonicFactor(tonic, "combatDropQuantity", 2939);
+	const dropQtyExtra = makeTonicFactor(tonic, "combatDropQuantity", BONUS_IDS.RICHER_SPOILS);
 
 	const drops: LocationDropStats[] = loc.dropTable.map((entry) => {
-		const rawChanceBd = combineMultiplicative(
+		const rawChanceBd = combineBreakdown(
 			"Drop Chance",
 			entry.chance,
 			dropChanceParts,
@@ -417,7 +361,7 @@ export function evaluateLocationStats(
 					...dropQtyExtra,
 					{
 						id: `2011:overflow:${entry.itemId}`,
-						bonusId: 2011,
+						bonusId: BONUS_IDS.COMBAT_LOOT_QUANTITY,
 						label: "Drop Chance Overflow (>100%)",
 						sourceCategory: "overflow",
 						channel: "multiplicative" as const,
@@ -427,7 +371,7 @@ export function evaluateLocationStats(
 				]
 			: dropQtyExtra;
 
-		const quantity = combineMultiplicative(
+		const quantity = combineBreakdown(
 			"Drop Quantity",
 			entry.amount,
 			dropQtyParts,

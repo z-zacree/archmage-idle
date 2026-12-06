@@ -97,9 +97,9 @@ function loadEngine(code) {
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
 
-  const names = ['j', 'A', 'N', 'xr', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e',
-    'KA', 'mee', 'xv', 'oUe', 'fUe', 'gre', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
-    '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'kb', 'Bwe', 'WZe', 'UVe', 'cS', 'qp'];
+  const names = ['j', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e',
+    'KA', 'mee', 'WX', 'xv', 'oUe', 'fUe', 'gre', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
+    '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'WZe', 'UVe', 'cS', 'qp'];
   const exportBlock = names.map((n) => `__E__[${JSON.stringify(n)}] = ${n};`).join('\n');
   vm.runInNewContext(head + '\n' + exportBlock, sandbox, { timeout: 20000 });
   return sandbox.__E__;
@@ -225,7 +225,7 @@ function build(version, E) {
     progressionLevel: s.progressionLevel, backendActionId: s.backendActionId, goldCost: s.goldCost,
     itemCosts: (s.itemCosts ?? []).map((c) => ({ itemId: c.itemId, amount: c.amount ?? c.baseAmount ?? 1 })),
     effectLabel: s.effectLabel, bonusId: s.bonusId, maxBonus: s.maxBonus, bonusMode: s.bonusMode,
-    targetSkillId: s.targetSkillId ?? null,
+    targetSkillId: s.bonusSkillId ?? s.targetSkillId ?? null,
   }));
   const wizards = Object.values(E.bV).sort((a, b) => a.id - b.id).map((w) => ({
     id: w.id, name: w.name, title: w.title, description: w.description, type: w.type,
@@ -235,37 +235,51 @@ function build(version, E) {
   const wizardSpells = Object.values(E.mXe).sort((a, b) => a.id - b.id).map((s) => ({
     id: s.id, name: s.name, description: s.description, type: s.type, element: s.element ?? null,
     baseCooldownMs: s.baseCooldownMs ?? null, baseDamage: s.baseDamage ?? null,
-    bonusId: s.bonusId ?? null, targetSkillId: s.targetSkillId ?? null,
-    baseBonusValue: s.baseBonusValue ?? s.bonusValue ?? null, maxBonusMultiplier: s.maxBonusMultiplier ?? null,
-    channel: s.channel ?? null, scaling: s.scaling ?? null,
+    bonusId: s.bonusEffect?.bonusId ?? s.bonusId ?? null,
+    targetSkillId: s.bonusEffect?.skillId ?? s.targetSkillId ?? null,
+    baseBonusValue: s.bonusEffect?.baseValue ?? s.baseBonusValue ?? s.bonusValue ?? null,
+    maxBonusMultiplier: s.bonusEffect?.maxMultiplier ?? s.maxBonusMultiplier ?? null,
+    channel: s.bonusEffect?.channel ?? s.channel ?? null,
+    scaling: s.scaling ?? null,
   }));
   const sigilPassives = Object.entries(E.gre).map(([id, p]) => ({
     itemId: Number(id), combatBonusId: p.combatBonusId, combatBonusValue: p.combatBonusValue,
     combatBonusDescription: p.combatBonusDescription, combatChannel: p.combatChannel ?? null,
     skillingBonusId: p.skillingBonusId, skillingBonusValue: p.skillingBonusValue,
     skillingBonusDescription: p.skillingBonusDescription, skillingChannel: p.skillingChannel ?? null,
-    targetSkillId: p.targetSkillId ?? null,
+    targetSkillId: p.skillingSkillId ?? p.targetSkillId ?? null,
   }));
   const CONCEPT_AL_GATES = [1, 15, 35, 55, 75, 100];
   const concepts = E.KA.map((c) => ({
     id: c.id, name: c.name, description: c.description, actionId: c.actionId ?? c.id,
     upgrades: (c.upgrades ?? []).map((u, idx) => ({
-      id: u.id, name: u.name, description: u.description, maxLevel: u.maxLevel ?? 8,
-      requiredActionLevel: u.requiredActionLevel ?? u.unlockActionLevel ?? CONCEPT_AL_GATES[idx] ?? 1,
-      bonusId: u.bonusId, bonusPerLevel: u.bonusPerLevel ?? u.valuePerLevel ?? u.value ?? null,
-      channel: u.channel ?? 'multiplicative', targetSkillId: u.targetSkillId ?? null,
+      id: u.id, name: u.name, description: u.description, maxLevel: u.maxPurchases ?? u.maxLevel ?? 8,
+      requiredActionLevel: u.requiredExperience ?? u.requiredActionLevel ?? u.unlockActionLevel ?? CONCEPT_AL_GATES[idx] ?? 1,
+      bonusId: u.bonusId, bonusPerLevel: u.bonusValuePerLevel ?? u.bonusPerLevel ?? u.valuePerLevel ?? u.value ?? null,
+      channel: u.bonusChannel ?? u.channel ?? 'multiplicative', targetSkillId: u.skillId ?? u.targetSkillId ?? null,
       stoneItemId: u.costType === 'gold' ? 831 : 830,
       epiphanyItemId: u.epiphanyCostItemId ?? null,
       baseStoneCost: safe(() => j.conceptUpgrades.getUpgradeCost(u.id), 1),
       baseEpiphanyCost: u.epiphanyCostItemId ? safe(() => j.conceptUpgrades.getEpiphanyCost(u.id), 1) : 0,
     })),
   }));
-  const mercantileTree = Object.values(E.mee).sort((a, b) => a.id - b.id).map((n) => ({
-    id: n.id, row: n.row, col: n.col, name: n.name, description: n.description,
-    maxLevel: n.maxLevel, sealCostByLevel: n.sealCostByLevel, bonusId: n.bonusId ?? null,
-    bonusPerLevel: n.bonusPerLevel ?? n.valuePerLevel ?? null, bonusValues: n.bonusValues ?? null,
-    channel: n.channel ?? null, targetSkillId: n.targetSkillId ?? null,
-  }));
+  const mercantileTree = Object.values(E.mee).sort((a, b) => a.id - b.id).map((n) => {
+    const bonusValues =
+      n.bonusValueByLevel ??
+      (n.bonusId != null
+        ? Array.from({ length: n.maxLevel }, (_, idx) => safe(() => E.WX(n, idx + 1), null)).filter(
+            (v) => v != null,
+          )
+        : null);
+    return {
+      id: n.id, row: n.row, col: n.col, name: n.name, description: n.description,
+      maxLevel: n.maxLevel, sealCostByLevel: n.sealCostByLevel, bonusId: n.bonusId ?? null,
+      bonusPerLevel: n.bonusValuePerLevel ?? n.bonusPerLevel ?? n.valuePerLevel ?? null,
+      bonusValues: bonusValues && bonusValues.length > 0 ? bonusValues : null,
+      channel: n.bonusChannel ?? n.channel ?? null,
+      targetSkillId: n.skillId ?? n.targetSkillId ?? null,
+    };
+  });
   const astralWeb = E.xv.map((n) => {
     const d = E.oUe[n.id] ?? {};
     return {
@@ -295,11 +309,24 @@ function build(version, E) {
     storageSlots: v.storageSlots,
     bonusFactors: v.bonusFactors ?? [],
   }));
-  const guildShop = E.Dte.map((g) => ({
-    id: g.id, name: g.name, description: g.description, cost: g.cost, maxPurchases: g.maxPurchases,
-    tier: g.tier, bonusId: g.bonusId ?? null, bonusValue: g.bonusValue ?? null,
-    targetSkillId: g.targetSkillId ?? null, storageSlots: g.storageSlots ?? null,
-  }));
+  const guildShopRegs = new Map();
+  const origGuildReg = j.guildShop.registerBonus;
+  j.guildShop.registerBonus = (id, bonusId, value, isAdditive, skillId) => {
+    guildShopRegs.set(id, { bonusId, bonusValue: value, isAdditive: !!isAdditive, targetSkillId: skillId ?? null });
+  };
+  for (const g of E.Dte) {
+    safe(() => j.guildShop.applyPurchaseEffect(g.id), null);
+  }
+  j.guildShop.registerBonus = origGuildReg;
+
+  const guildShop = E.Dte.map((g) => {
+    const reg = guildShopRegs.get(g.id);
+    return {
+      id: g.id, name: g.name, description: g.description, cost: g.cost, maxPurchases: g.maxPurchases,
+      tier: g.tier, bonusId: reg?.bonusId ?? g.bonusId ?? null, bonusValue: reg?.bonusValue ?? g.bonusValue ?? null,
+      targetSkillId: reg?.targetSkillId ?? g.targetSkillId ?? null, storageSlots: g.storageSlots ?? null,
+    };
+  });
   const shopMaterials = E.Tp.map((s) => ({ itemId: s.itemId, name: s.name, description: s.description, baseCost: s.baseCost }));
   const itemTransforms = Object.values(E._V).map((t) => ({
     inputItemId: t.inputItemId, outputItemId: t.outputItemId, outputAmount: t.outputAmount ?? 1,
@@ -310,6 +337,23 @@ function build(version, E) {
     id: Number(id), name: b.name, format: b.format ?? null, isRate: !!b.isRate, isGlobal: !!b.isGlobal,
     displayAsCostMultiplier: !!b.displayAsCostMultiplier,
   }]));
+  if (!bonusDefs['2253']) {
+    bonusDefs['2253'] = {
+      id: 2253, name: 'Elixir Potency', format: 'multiplier', isRate: false, isGlobal: true,
+      displayAsCostMultiplier: false,
+    };
+  }
+
+  // Post-extraction schema assertions so silent 100%-null drift cannot recur
+  const assertNonEmpty = (label, arr, pred) => {
+    if (!arr.some(pred)) throw new Error(`Catalog extraction assertion failed: 0 populated entries for ${label}`);
+  };
+  assertNonEmpty('concepts.upgrades.bonusPerLevel', concepts.flatMap((c) => c.upgrades), (u) => u.bonusPerLevel != null);
+  assertNonEmpty('mercantileTree.bonusValues', mercantileTree, (n) => Array.isArray(n.bonusValues) && n.bonusValues.length > 0);
+  assertNonEmpty('guildShop.bonusId', guildShop, (g) => g.bonusId != null);
+  assertNonEmpty('wizardSpells.bonusId', wizardSpells, (s) => s.bonusId != null);
+  assertNonEmpty('spirits.targetSkillId', spirits, (s) => s.targetSkillId != null);
+  assertNonEmpty('sigilPassives.targetSkillId', sigilPassives, (p) => p.targetSkillId != null);
 
   // ---- acquisition sources for every item ----
   const sources = new Map();

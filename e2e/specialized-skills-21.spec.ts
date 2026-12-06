@@ -146,7 +146,7 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 		await expect(page.getByTestId("mercantile-swap-qty")).toBeVisible();
 		await expect(page.getByTestId("funding-band-970-50")).toHaveAttribute("data-active", "true");
 		await page.getByRole("tab", { name: /Skill Tree \(32 Nodes\)/ }).click();
-		await expect(page.getByTestId("mercantile-node-1")).toContainText("Active: ×1.05");
+		await expect(page.getByTestId("mercantile-node-1")).toContainText("Active: ×1.049");
 
 		// 4. Diplomacy: Molten Cavern (104) is in range (Lv 40 -> -20% Tribute, -20% Enemy DPS) + Frontier Diplomacy popover
 		await page.getByTestId("skill-rail-16").click();

@@ -20,6 +20,7 @@ import { MercantileStation } from "../components/skills/MercantileStation";
 import { ScavengingStation } from "../components/skills/ScavengingStation";
 import { SigilryStation } from "../components/skills/SigilryStation";
 import { SummoningStation } from "../components/skills/SummoningStation";
+import { evaluateActionStats, evaluateSkillBonusSummary } from "../domain/bonusEngine";
 import { getCatalog } from "../domain/catalog";
 import type { ActionDef, ActionStats, SkillDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
@@ -516,7 +517,9 @@ export function SkillsView() {
 		return save ? (save.skills.get(selectedSkillId()) ?? null) : null;
 	});
 
-	const bonusSummary = createMemo(() => session.getSkillBonusSummary(selectedSkillId()));
+	const bonusSummary = createMemo(() =>
+		session.evaluate((c, s) => evaluateSkillBonusSummary(c, s, selectedSkillId())),
+	);
 
 	const visibleSkillActions = createMemo(() => {
 		const list = (catalog.actionsBySkillId.get(selectedSkillId()) ?? []).filter(
@@ -536,7 +539,7 @@ export function SkillsView() {
 	const actionEntries = createMemo(() => {
 		return visibleSkillActions().map((action) => ({
 			action,
-			stats: session.getActionStats(action.id),
+			stats: session.evaluate((c, s) => evaluateActionStats(c, s, action.id)),
 		}));
 	});
 

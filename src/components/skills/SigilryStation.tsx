@@ -1,7 +1,7 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getCatalog } from "../../domain/catalog";
-import { SIGILRY_SUBSTRATES } from "../../domain/specializedSkills";
+import { evaluateSigilryData, SIGILRY_SUBSTRATES } from "../../domain/skills";
 import type { SigilryOutcomeTier, SigilrySubstrate } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
@@ -24,7 +24,7 @@ export function SigilryStation(props: {
 	const session = useSession();
 	const [substrate, setSubstrate] = createSignal<SigilrySubstrate>("paper");
 
-	const data = createMemo(() => session.getSigilryData());
+	const data = createMemo(() => session.evaluate(evaluateSigilryData));
 
 	const ownedQty = (itemId: number): number | null => {
 		const save = session.activeSave();

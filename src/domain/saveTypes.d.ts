@@ -86,6 +86,11 @@ export interface SavedWorldAttempt {
 	status: string;
 }
 
+export type SavedCollection<K extends string | number, V> =
+	| [K, V][]
+	| V[]
+	| Record<string, V>;
+
 export interface DecodedSave {
 	version?: number;
 	appVersion?: string;
@@ -105,8 +110,8 @@ export interface DecodedSave {
 	};
 	xp?: {
 		progress?: SavedSkillProgress[];
-		actionExperience?: SavedActionExperience[];
-		locationExperience?: SavedLocationExperience[];
+		actionExperience?: SavedCollection<number, SavedActionExperience>;
+		locationExperience?: SavedCollection<string, SavedLocationExperience>;
 	};
 	skills?: {
 		selectedReagents?: [number, number][];
@@ -135,10 +140,10 @@ export interface DecodedSave {
 	map?: {
 		currentLocationId?: number | null;
 		selectedLocationId?: number | null;
-		locationProgress?: SavedLocationProgress[];
+		locationProgress?: SavedCollection<number, SavedLocationProgress>;
 	};
 	wizards?: {
-		wizards?: [number, SavedWizard][];
+		wizards?: SavedCollection<number, SavedWizard>;
 	};
 	battle?: {
 		loadout?: {
