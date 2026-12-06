@@ -46,12 +46,6 @@ export function CustomTooltip(props: CustomTooltipProps) {
 				class={props.triggerClass}
 				onPointerEnter={trackMouse}
 				onPointerMove={trackMouse}
-				onFocus={(event) => {
-					if (event.currentTarget.matches(":focus-visible")) {
-						setFollowReady(false);
-						setCursor(null);
-					}
-				}}
 			>
 				{props.children}
 			</Tooltip.Trigger>

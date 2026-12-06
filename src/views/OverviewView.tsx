@@ -3,7 +3,6 @@ import { getCatalog } from "../domain/catalog";
 import { computeSnapshotDiff } from "../domain/session";
 import { useSession } from "../state/sessionContext";
 import { Icon } from "../components/Icons";
-import { Tooltip } from "@kobalte/core/tooltip";
 import { CustomTooltip } from "../components/CustomTooltip";
 
 function formatSigned(val: number, decimals = 0): string {
@@ -189,7 +188,7 @@ export function OverviewView() {
 												<div class="flex justify-between text-[11px] text-slate-300">
 													<span>{pillar.label}</span>
 													<span class="font-mono tabular-nums">
-														{pillar.pct.toFixed(1)}%
+														{pillar.pct.toFixed(2)}%
 													</span>
 												</div>
 												<div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
