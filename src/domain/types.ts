@@ -227,6 +227,23 @@ export interface TonicDef {
   effects: { type: string; value: number }[];
 }
 
+export interface TomeDef {
+  itemId: number;
+  elementType: string;
+  progressionRank: number;
+  arcanePulseMultiplier: number;
+  wizardSpellDamageMultiplier: number;
+  wizardCastRateBonus: number;
+}
+
+export interface VipRankDef {
+  id: number;
+  tier: number;
+  name: string;
+  storageSlots: number;
+  bonusFactors: { bonusId?: number; value?: number; channel?: string }[];
+}
+
 export interface CatalogData {
   version: string;
   saveSchema: number;
@@ -248,6 +265,8 @@ export interface CatalogData {
   elixirs: ElixirDef[];
   potions: PotionDef[];
   tonics: TonicDef[];
+  tomes: TomeDef[];
+  vipRanks: VipRankDef[];
   cauldronBuffs: { element: string; bonusId: number; name: string; channel: string; bonusScale: number }[];
   guildShop: { id: number; name: string; description: string; cost: number; maxPurchases: number; tier: number; bonusId: number | null; bonusValue: number | null; targetSkillId: number | null; storageSlots: number | null }[];
   shopMaterials: { itemId: number; name: string; baseCost: number; [k: string]: unknown }[];

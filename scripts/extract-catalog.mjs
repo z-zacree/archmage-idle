@@ -98,7 +98,7 @@ function loadEngine(code) {
   sandbox.self = sandbox;
 
   const names = ['j', 'A', 'N', 'xr', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e',
-    'KA', 'mee', 'xv', 'oUe', 'fUe', 'gre', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'vte', 'xwe',
+    'KA', 'mee', 'xv', 'oUe', 'fUe', 'gre', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
     '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'kb', 'Bwe', 'WZe', 'UVe', 'cS', 'qp'];
   const exportBlock = names.map((n) => `__E__[${JSON.stringify(n)}] = ${n};`).join('\n');
   vm.runInNewContext(head + '\n' + exportBlock, sandbox, { timeout: 20000 });
@@ -275,6 +275,21 @@ function build(version, E) {
   }));
   const potions = Object.entries(E.xwe).map(([id, p]) => ({ id: Number(id), damageMultiplier: p.damageMultiplier, wizardCastSpeedBonus: p.wizardCastSpeedBonus ?? 0 }));
   const tonics = Object.entries(E.$7e).map(([id, t]) => ({ id: Number(id), name: t.name, effects: t.effects ?? [] }));
+  const tomes = Object.values(E.dJe).map((t) => ({
+    itemId: t.itemId,
+    elementType: t.elementType,
+    progressionRank: t.progressionRank,
+    arcanePulseMultiplier: t.arcanePulseMultiplier,
+    wizardSpellDamageMultiplier: t.wizardSpellDamageMultiplier,
+    wizardCastRateBonus: t.wizardCastRateBonus,
+  }));
+  const vipRanks = E.wI.map((v) => ({
+    id: v.id,
+    tier: v.tier,
+    name: v.name,
+    storageSlots: v.storageSlots,
+    bonusFactors: v.bonusFactors ?? [],
+  }));
   const guildShop = E.Dte.map((g) => ({
     id: g.id, name: g.name, description: g.description, cost: g.cost, maxPurchases: g.maxPurchases,
     tier: g.tier, bonusId: g.bonusId ?? null, bonusValue: g.bonusValue ?? null,
@@ -355,7 +370,7 @@ function build(version, E) {
     version, saveSchema: 17, extractedAt: new Date().toISOString(),
     skills, actions, items, locations, wizards, wizardSpells, spiritSlots, spirits,
     sigilPassives, aspects, concepts, mercantileTree, astralWeb, alteredWorlds,
-    elixirs, potions, tonics, cauldronBuffs, guildShop, shopMaterials, itemTransforms, bonusDefs,
+    elixirs, potions, tonics, tomes, vipRanks, cauldronBuffs, guildShop, shopMaterials, itemTransforms, bonusDefs,
   };
 }
 
