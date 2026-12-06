@@ -300,4 +300,36 @@ describe("Companion Session Seam (#15)", () => {
 		reloaded.deleteSnapshot(olderSnap.id);
 		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS - 1);
 	});
+
+	it("exposes getActionStats() through CompanionSession in both Codex mode and Save-loaded mode (#18)", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+
+		// Codex mode -> Base Values
+		const codexStats = session.getActionStats(1);
+		expect(codexStats.isCodexMode).toBe(true);
+		expect(codexStats.durationMs).toBe(2000);
+		expect(codexStats.xp.effectiveValue).toBe(6);
+
+		// Save-loaded mode -> live Effective Values with itemized Stat Breakdown
+		session.importSave(
+			encodeSaveString(
+				sampleStandardSave({
+					xp: {
+						actionExperience: [{ actionId: 1, actionLevel: 50, experience: 0 }],
+					},
+					conceptUpgrades: { upgrades: { "3000": 4 } }, // +20% Research XP
+					guildShop: { purchases: { "6": 2 } }, // +10% additive Global XP
+				}),
+			),
+		);
+		const liveStats = session.getActionStats(1);
+		expect(liveStats.isCodexMode).toBe(false);
+		expect(liveStats.actionLevel).toBe(50);
+		// Research AL 50 => x1.25 Rate -> duration = floor(2000 / 1.25) = 1600ms
+		expect(liveStats.durationMs).toBe(1600);
+		// XP = floor(6 * 1.20 * 1.10) = 7
+		expect(liveStats.xp.effectiveValue).toBe(7);
+		expect(liveStats.xp.factors.length).toBeGreaterThanOrEqual(2);
+	});
 });

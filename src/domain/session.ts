@@ -1,11 +1,20 @@
 import type { Catalog } from "./catalog";
+import {
+	type BonusEngine,
+	buildBonusEngine,
+	evaluateActionStats,
+	evaluateSkillBonusSummary,
+} from "./bonusEngine";
 import type { DecodedSave } from "./saveTypes";
 import type {
+	ActionStats,
+	ActionStatsOptions,
 	CompletionBreakdown,
 	EvaluatedSave,
 	ReconstructedSkillState,
 	SaveSnapshot,
 	SaveSnapshotSummary,
+	SkillBonusSummary,
 	SnapshotDiff,
 } from "./types";
 
@@ -246,7 +255,9 @@ export function computeSkillLevelFromPoints(
 	};
 }
 
-export const GUILD_RANK_QUEST_THRESHOLDS = [0, 3, 10, 17, 24, 31, 38, 45, 52, 59, 66, 73, 80] as const;
+export const GUILD_RANK_QUEST_THRESHOLDS = [
+	0, 3, 10, 17, 24, 31, 38, 45, 52, 59, 66, 73, 80,
+] as const;
 
 export function computeGuildRankFromQuests(completedQuestsCount: number): number {
 	for (let rank = GUILD_RANK_QUEST_THRESHOLDS.length - 1; rank >= 0; rank--) {
@@ -357,6 +368,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	for (const skill of catalog.skills) {
 		let earnedSp = 0;
 		let trackedCount = 0;
+		let trackedLevelsSum = 0;
 
 		if (skill.id === 12 || skill.id === 16) {
 			trackedCount = catalog.locations.length;
@@ -366,7 +378,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 					locationLevels.get(`${loc.id}:${skill.id}`) ??
 					1;
 				earnedSp += Math.max(0, lv - 1);
-				totalTrackedLevelsSum += lv;
+				trackedLevelsSum += lv;
 			}
 			totalTrackedSlotsCount += trackedCount;
 		} else if (skill.id === 8) {
@@ -374,7 +386,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 			for (const sp of catalog.spirits) {
 				const lv = actionLevels.get(sp.backendActionId) ?? 1;
 				earnedSp += Math.max(0, lv - 1);
-				totalTrackedLevelsSum += lv;
+				trackedLevelsSum += lv;
 			}
 			totalTrackedSlotsCount += trackedCount;
 		} else {
@@ -385,13 +397,16 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 			for (const a of trackedActions) {
 				const lv = actionLevels.get(a.id) ?? 1;
 				earnedSp += Math.max(0, lv - 1);
-				totalTrackedLevelsSum += lv;
+				trackedLevelsSum += lv;
 			}
 			totalTrackedSlotsCount += trackedCount;
 		}
 
 		const computed = computeSkillLevelFromPoints(earnedSp, trackedCount);
 		const unlocked = unlockedSkillsSet.has(skill.id);
+
+		if (unlocked) totalTrackedLevelsSum += trackedLevelsSum;
+
 		skills.set(skill.id, {
 			skillId: skill.id,
 			unlocked,
@@ -408,17 +423,20 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	const unlockedSpirits = new Set<number>(
 		catalog.spirits.filter((sp) => unlockedActions.has(sp.backendActionId)).map((sp) => sp.id),
 	);
+
 	const conceptLevels = new Map<number, number>();
 	for (const [k, v] of readMapEntries(save.conceptUpgrades?.upgrades)) {
 		const n = Number(v ?? 0);
 		if (n > 0) conceptLevels.set(Number(k), n);
 	}
+
 	const mercantileLevels = new Map<number, number>();
 	for (const [k, v] of readMapEntries(save.mercantile?.purchasedNodes)) {
 		if (typeof v === "number" && Number.isFinite(v) && v > 0) {
 			mercantileLevels.set(Number(k), v);
 		}
 	}
+
 	const eraLevels: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
 	for (const [k, v] of readMapEntries(save.chronomancy?.eras, "id")) {
 		const eraId = Number(k);
@@ -426,6 +444,7 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 			eraLevels[eraId] = Math.max(0, Math.min(100, Math.floor(Number(v.level ?? 0))));
 		}
 	}
+
 	const totalEraStability = eraLevels[1] + eraLevels[2] + eraLevels[3] + eraLevels[4];
 
 	// Completion Log exact weights (40% Skills, 20% Map, 20% Guild, 20% Items; NG+ 80% base + 20% Animus)
@@ -481,11 +500,11 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 	}
 
 	const completion: CompletionBreakdown = {
-		totalPercent: Number(totalPercent.toFixed(2)),
-		skillsPercent: Number(skillsPercent.toFixed(2)),
-		mapPercent: Number(mapPercent.toFixed(2)),
-		guildPercent: Number(guildPercent.toFixed(2)),
-		itemsPercent: Number(itemsPercent.toFixed(2)),
+		totalPercent: Number(totalPercent.toFixed(5)),
+		skillsPercent: Number(skillsPercent.toFixed(5)),
+		mapPercent: Number(mapPercent.toFixed(5)),
+		guildPercent: Number(guildPercent.toFixed(5)),
+		itemsPercent: Number(itemsPercent.toFixed(5)),
 		animusPercent: animusPercent == null ? null : Number(animusPercent.toFixed(2)),
 		isNgPlus: ngPlusTier >= 1,
 		ngPlusTier,
@@ -575,6 +594,8 @@ export interface CompanionSession {
 	getActiveSave(): EvaluatedSave | null;
 	getActiveSnapshotId(): string | null;
 	getSnapshots(): SaveSnapshot[];
+	getActionStats(actionId: number, options?: ActionStatsOptions): ActionStats;
+	getSkillBonusSummary(skillId: number): SkillBonusSummary;
 	importSave(rawInput: string, customName?: string): EvaluatedSave;
 	restoreSnapshot(snapshotId: string): EvaluatedSave | null;
 	renameSnapshot(snapshotId: string, name: string): void;
@@ -609,22 +630,28 @@ export function createCompanionSession(
 
 	let state = readPersisted();
 	let activeEvaluated: EvaluatedSave | null = null;
+	let activeBonusEngine: BonusEngine | undefined;
+
+	const setActiveEvaluated = (evaluated: EvaluatedSave | null) => {
+		activeEvaluated = evaluated;
+		activeBonusEngine = evaluated ? buildBonusEngine(catalog, evaluated) : undefined;
+	};
 
 	const hydrateActive = () => {
 		if (!state.activeSnapshotId) {
-			activeEvaluated = null;
+			setActiveEvaluated(null);
 			return;
 		}
 		const snap = state.snapshots.find((s) => s.id === state.activeSnapshotId);
 		if (!snap) {
 			state = { ...state, activeSnapshotId: null };
-			activeEvaluated = null;
+			setActiveEvaluated(null);
 			return;
 		}
 		try {
-			activeEvaluated = evaluateSaveState(decodeSaveString(snap.rawText), catalog);
+			setActiveEvaluated(evaluateSaveState(decodeSaveString(snap.rawText), catalog));
 		} catch {
-			activeEvaluated = null;
+			setActiveEvaluated(null);
 		}
 	};
 
@@ -634,6 +661,10 @@ export function createCompanionSession(
 		getActiveSave: () => activeEvaluated,
 		getActiveSnapshotId: () => state.activeSnapshotId,
 		getSnapshots: () => state.snapshots,
+		getActionStats: (actionId: number, options?: ActionStatsOptions) =>
+			evaluateActionStats(catalog, activeEvaluated, actionId, options, activeBonusEngine),
+		getSkillBonusSummary: (skillId: number) =>
+			evaluateSkillBonusSummary(catalog, activeEvaluated, skillId, activeBonusEngine),
 
 		importSave(rawInput: string, customName?: string): EvaluatedSave {
 			const trimmed = rawInput.trim();
@@ -675,7 +706,7 @@ export function createCompanionSession(
 			}
 
 			state = { activeSnapshotId: snap.id, snapshots: nextList };
-			activeEvaluated = evaluated;
+			setActiveEvaluated(evaluated);
 			writePersisted(state);
 			return evaluated;
 		},
@@ -685,7 +716,7 @@ export function createCompanionSession(
 			if (!target) return null;
 			const evaluated = evaluateSaveState(decodeSaveString(target.rawText), catalog);
 			state = { ...state, activeSnapshotId: target.id };
-			activeEvaluated = evaluated;
+			setActiveEvaluated(evaluated);
 			writePersisted(state);
 			return evaluated;
 		},
@@ -709,13 +740,13 @@ export function createCompanionSession(
 				activeSnapshotId: nextActive,
 				snapshots: state.snapshots.filter((s) => s.id !== snapshotId),
 			};
-			if (!nextActive) activeEvaluated = null;
+			if (!nextActive) setActiveEvaluated(null);
 			writePersisted(state);
 		},
 
 		clearActiveSave(): void {
 			state = { ...state, activeSnapshotId: null };
-			activeEvaluated = null;
+			setActiveEvaluated(null);
 			writePersisted(state);
 		},
 	};
