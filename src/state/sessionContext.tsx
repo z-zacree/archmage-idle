@@ -5,11 +5,15 @@ import { createCompanionSession, SaveDecodeError, type StorageAdapter } from "..
 import type {
 	ActionStats,
 	ActionStatsOptions,
+	AppraisalData,
 	ChronomancyData,
+	DiplomacyData,
 	EvaluatedSave,
 	LocationStats,
 	MeditationData,
+	MercantileData,
 	SaveSnapshot,
+	ScavengingData,
 	SigilryData,
 	SkillBonusSummary,
 	SummoningData,
@@ -38,6 +42,10 @@ export interface SessionContextValue {
 	getSummoningData: () => SummoningData;
 	getSigilryData: () => SigilryData;
 	getChronomancyData: () => ChronomancyData;
+	getAppraisalData: () => AppraisalData;
+	getMercantileData: () => MercantileData;
+	getScavengingData: () => ScavengingData;
+	getDiplomacyData: () => DiplomacyData;
 }
 
 const SessionContext = createContext<SessionContextValue>();
@@ -147,6 +155,22 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		getChronomancyData: () => {
 			activeSave();
 			return session.getChronomancyData();
+		},
+		getAppraisalData: () => {
+			activeSave();
+			return session.getAppraisalData();
+		},
+		getMercantileData: () => {
+			activeSave();
+			return session.getMercantileData();
+		},
+		getScavengingData: () => {
+			activeSave();
+			return session.getScavengingData();
+		},
+		getDiplomacyData: () => {
+			activeSave();
+			return session.getDiplomacyData();
 		},
 	};
 

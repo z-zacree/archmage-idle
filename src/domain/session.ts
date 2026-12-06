@@ -12,18 +12,28 @@ import {
 	evaluateSigilryData,
 	evaluateSummoningData,
 } from "./specializedSkills";
+import {
+	evaluateAppraisalData,
+	evaluateDiplomacyData,
+	evaluateMercantileData,
+	evaluateScavengingData,
+} from "./specializedSkills21";
 import type { DecodedSave } from "./saveTypes";
 import type {
 	ActionStats,
 	ActionStatsOptions,
+	AppraisalData,
 	ChronomancyData,
 	CompletionBreakdown,
+	DiplomacyData,
 	EvaluatedSave,
 	LocationStats,
 	MeditationData,
+	MercantileData,
 	ReconstructedSkillState,
 	SaveSnapshot,
 	SaveSnapshotSummary,
+	ScavengingData,
 	SigilryData,
 	SkillBonusSummary,
 	SnapshotDiff,
@@ -613,6 +623,10 @@ export interface CompanionSession {
 	getSummoningData(): SummoningData;
 	getSigilryData(): SigilryData;
 	getChronomancyData(): ChronomancyData;
+	getAppraisalData(): AppraisalData;
+	getMercantileData(): MercantileData;
+	getScavengingData(): ScavengingData;
+	getDiplomacyData(): DiplomacyData;
 	importSave(rawInput: string, customName?: string): EvaluatedSave;
 	restoreSnapshot(snapshotId: string): EvaluatedSave | null;
 	renameSnapshot(snapshotId: string, name: string): void;
@@ -689,6 +703,12 @@ export function createCompanionSession(
 		getSigilryData: () => evaluateSigilryData(catalog, activeEvaluated, activeBonusEngine),
 		getChronomancyData: () =>
 			evaluateChronomancyData(catalog, activeEvaluated, activeBonusEngine),
+		getAppraisalData: () => evaluateAppraisalData(catalog, activeEvaluated, activeBonusEngine),
+		getMercantileData: () =>
+			evaluateMercantileData(catalog, activeEvaluated, activeBonusEngine),
+		getScavengingData: () =>
+			evaluateScavengingData(catalog, activeEvaluated, activeBonusEngine),
+		getDiplomacyData: () => evaluateDiplomacyData(catalog, activeEvaluated, activeBonusEngine),
 
 		importSave(rawInput: string, customName?: string): EvaluatedSave {
 			const trimmed = rawInput.trim();

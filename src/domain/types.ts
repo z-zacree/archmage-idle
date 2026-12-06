@@ -852,3 +852,135 @@ export interface ChronomancyData {
 	warpActions: ChronomancyWarpView[];
 	stabilizeActions: ChronomancyStabilizeView[];
 }
+
+export interface AppraisalStudyActionView {
+	action: ActionDef;
+	stats: ActionStats;
+	candidateItemIds: number[];
+}
+
+export interface AppraisalArtifactEntryView {
+	locationId: number;
+	locationName: string;
+	element: string;
+	mysteriousArtifactId: number;
+	artifactLevel: number;
+	curioId: number | null;
+	uniqueArtifactPool: number[];
+	unlocked: boolean;
+	ownedArtifactQty: number | null;
+}
+
+export interface AppraisalData {
+	isCodexMode: boolean;
+	appraisalSkillLevel: number;
+	identifyAction: ActionDef;
+	identifyStats: ActionStats;
+	secondOutcomeThreshold: number;
+	studyActions: AppraisalStudyActionView[];
+	artifacts: AppraisalArtifactEntryView[];
+}
+
+export interface MercantileFundingActionView {
+	action: ActionDef;
+	stats: ActionStats;
+	sealOutput: StatBreakdown;
+	activeBandIndex: number;
+	bands: {
+		minActionLevel: number;
+		gold: number;
+		items: ItemRef[];
+	}[];
+	commoditySwaps: {
+		itemId: number;
+		amount: number;
+		weight: number;
+		chance: number;
+		minTier: number;
+		unlocked: boolean;
+	}[];
+}
+
+export interface MercantileTreeNodeView {
+	id: number;
+	row: number;
+	col: number;
+	name: string;
+	description: string;
+	rank: number;
+	maxLevel: number;
+	requiredSkillLevel: number;
+	unlocked: boolean;
+	sealCostByLevel: number[];
+	nextSealCost: number | null;
+}
+
+export interface MercantileData {
+	isCodexMode: boolean;
+	mercantileSkillLevel: number;
+	ownedMerchantSeals: number | null;
+	commoditySwapChance: number;
+	commoditySwapMaxTier: number;
+	upgradeDiscount: StatBreakdown;
+	fundingActions: MercantileFundingActionView[];
+	treeNodes: MercantileTreeNodeView[];
+	rowLevelGates: readonly number[];
+}
+
+export interface ScavengingAdjacentSearchView {
+	locationId: number;
+	locationName: string;
+	mysteriousArtifactId: number | null;
+	artifactDropChance: number;
+}
+
+export interface ScavengingLocationView {
+	location: LocationDef;
+	conquered: boolean;
+	unlocked: boolean;
+	scavLevel: number;
+	stats: ActionStats;
+	xpBreakdown: StatBreakdown;
+	outputBreakdown: StatBreakdown;
+	adjacentLevelSum: number;
+	artifactChance: StatBreakdown;
+	adjacentConqueredSearches: ScavengingAdjacentSearchView[];
+	lensOfFortuneActive: boolean;
+}
+
+export interface ScavengingData {
+	isCodexMode: boolean;
+	scavengingSkillLevel: number;
+	stockpileAllowance: number;
+	lensOfFortuneEquipped: boolean;
+	locations: ScavengingLocationView[];
+}
+
+export interface DiplomacyLocationView {
+	location: LocationDef;
+	status: LocationStatus;
+	inRange: boolean;
+	unlocked: boolean;
+	diplomacyLevel: number;
+	stats: ActionStats;
+	xpBreakdown: StatBreakdown;
+	tributeReduction: StatBreakdown;
+	baseGoldTribute: number;
+	effectiveGoldTribute: number;
+	additionalItemTribute: {
+		itemId: number;
+		baseAmount: number;
+		effectiveAmount: number;
+	} | null;
+	enemyDpsReduction: number;
+	globalEnemyHpReduction: number;
+}
+
+export interface DiplomacyData {
+	isCodexMode: boolean;
+	diplomacySkillLevel: number;
+	rangeLevel: number;
+	spilloverTiers: { distance: number; percent: number; active: boolean; source: string }[];
+	globalEnemyHpReduction: number;
+	locations: DiplomacyLocationView[];
+}

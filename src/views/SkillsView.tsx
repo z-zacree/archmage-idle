@@ -12,8 +12,12 @@ import {
 } from "solid-js";
 import { Icon } from "../components/Icons";
 import { StatBreakdownPopover } from "../components/StatBreakdownPopover";
+import { AppraisalStation } from "../components/skills/AppraisalStation";
 import { ChronomancyStation } from "../components/skills/ChronomancyStation";
+import { DiplomacyStation } from "../components/skills/DiplomacyStation";
 import { MeditationStation } from "../components/skills/MeditationStation";
+import { MercantileStation } from "../components/skills/MercantileStation";
+import { ScavengingStation } from "../components/skills/ScavengingStation";
 import { SigilryStation } from "../components/skills/SigilryStation";
 import { SummoningStation } from "../components/skills/SummoningStation";
 import { getCatalog } from "../domain/catalog";
@@ -33,25 +37,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 	tonics: "Tonics",
 	elixirs: "Elixirs",
 	lecture: "Lectures",
-};
-
-const SPECIALIZED_SKILL_NOTES: Record<number, { layout: string; detail: string }> = {
-	12: {
-		layout: "Scavenging Locations",
-		detail: "Searchable conquered Location list with adjacent-hex XP synergy and Mysterious Artifact search chances.",
-	},
-	13: {
-		layout: "Appraisal Study & Identify",
-		detail: "Identify Artifact and 11 Study Item category sinks with Curio / Unique Artifact odds.",
-	},
-	14: {
-		layout: "Mercantile Funding & 32-Node Tree",
-		detail: "10 Funding actions with 4-band costs, Commodity Swaps, and the 8×4 Mercantile Skill Tree.",
-	},
-	16: {
-		layout: "Diplomacy Relations",
-		detail: "Searchable Location tribute calculator with Hex Spillover and Enemy HP/DPS reduction.",
-	},
 };
 
 function formatGold(gold: number): string {
@@ -1053,44 +1038,11 @@ export function SkillsView() {
 					</div>
 				</header>
 
-				{/* Specialized Stations (#20) & Card-Grid Skills (#18) */}
+				{/* Specialized Stations (#20 & #21) & Card-Grid Skills (#18) */}
 				<Show
 					when={isCardGridSkill()}
 					fallback={
-						<SolidSwitch
-							fallback={
-								<div
-									data-testid="specialized-station-placeholder"
-									class="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 text-xs text-slate-300"
-								>
-									<div class="flex items-center gap-2 text-sm font-semibold text-slate-100">
-										<Icon name="sparkle" class="h-4 w-4 text-amber-300" />
-										<span>
-											{SPECIALIZED_SKILL_NOTES[selectedSkillId()]?.layout ??
-												selectedSkill().name}
-										</span>
-									</div>
-									<p class="mt-1.5 text-slate-400">
-										{SPECIALIZED_SKILL_NOTES[selectedSkillId()]?.detail ??
-											"Dedicated station layout coming in a follow-up ticket."}
-									</p>
-									<div class="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-slate-300 tabular-nums">
-										<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
-											Catalog Actions: {visibleSkillActions().length}
-										</span>
-										<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
-											Milestones Loaded: {bonusSummary().milestones.length}/10
-										</span>
-										<Show when={selectedSkill().actionLevelBonuses.length > 0}>
-											<span class="rounded border border-slate-800 bg-slate-900/80 px-2 py-1">
-												AL Bonus Rules:{" "}
-												{selectedSkill().actionLevelBonuses.length}
-											</span>
-										</Show>
-									</div>
-								</div>
-							}
-						>
+						<SolidSwitch>
 							<Match when={selectedSkillId() === 6}>
 								<MeditationStation
 									hideLocked={hideLocked()}
@@ -1111,6 +1063,24 @@ export function SkillsView() {
 									hideLocked={hideLocked()}
 									highlightedActionId={deepLinkedActionId()}
 								/>
+							</Match>
+							<Match when={selectedSkillId() === 13}>
+								<AppraisalStation
+									hideLocked={hideLocked()}
+									highlightedActionId={deepLinkedActionId()}
+								/>
+							</Match>
+							<Match when={selectedSkillId() === 14}>
+								<MercantileStation
+									hideLocked={hideLocked()}
+									highlightedActionId={deepLinkedActionId()}
+								/>
+							</Match>
+							<Match when={selectedSkillId() === 12}>
+								<ScavengingStation hideLocked={hideLocked()} />
+							</Match>
+							<Match when={selectedSkillId() === 16}>
+								<DiplomacyStation hideLocked={hideLocked()} />
 							</Match>
 						</SolidSwitch>
 					}
