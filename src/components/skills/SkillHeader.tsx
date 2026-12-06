@@ -65,7 +65,11 @@ export function SkillHeader(props: SkillHeaderProps) {
 						</Show>
 					</div>
 					<p class="text-xs text-slate-400">{props.skill.description}</p>
-					<Show when={(!props.skillState || !props.skillState.unlocked) && props.skill.unlock}>
+					<Show
+						when={
+							(!props.skillState || !props.skillState.unlocked) && props.skill.unlock
+						}
+					>
 						{(u) => {
 							const save = () => session.activeSave();
 							const hasGold = () => save() != null && save()!.gold >= u().listedGold;
@@ -159,7 +163,7 @@ export function SkillHeader(props: SkillHeaderProps) {
 						</Switch.Control>
 						<Switch.Label class="cursor-pointer select-none">Hide Locked</Switch.Label>
 						<Show when={props.lockedCount > 0}>
-							<span class="rounded bg-slate-800 px-1.5 py-0.25 font-mono text-[10px] text-slate-300 tabular-nums">
+							<span class="rounded bg-slate-800 px-1.5 py-px font-mono text-[10px] text-slate-300 tabular-nums">
 								{props.lockedCount}
 							</span>
 						</Show>
@@ -285,7 +289,7 @@ export function SkillHeader(props: SkillHeaderProps) {
 			<div class="mt-4 border-t border-slate-800/80 pt-3">
 				<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
 					<h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
-						Skill Milestones (Lv 10 – 100)
+						Skill Milestones (Lv 10 - 100)
 					</h2>
 					<Show when={props.bonusSummary.swappedWithSkillId}>
 						{(swapId) => (
