@@ -180,8 +180,10 @@ export function AppShell(props: { children?: JSX.Element }) {
 						>
 							<Icon name="upload" class="h-3.5 w-3.5" />
 							<span>
-								{session.activeSave()
-									? `Snapshots (${session.snapshots().length})`
+								{session.snapshots().length > 0
+									? session.activeSave()
+										? `Manage saves (${session.snapshots().length})`
+										: "Load Save"
 									: "Import Save"}
 							</span>
 						</button>

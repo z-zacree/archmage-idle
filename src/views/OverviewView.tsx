@@ -60,7 +60,7 @@ export function OverviewView() {
 							<span>
 								{session.activeSave()
 									? `Active Save · ${session.activeSave()!.activeGameMode}`
-									: "Codex-First Companion · Standard Mode"}
+									: "Codex Companion · Standard Mode"}
 							</span>
 						</div>
 						<h1 class="font-display text-xl font-bold tracking-wide text-slate-50 sm:text-2xl">
@@ -70,21 +70,11 @@ export function OverviewView() {
 							Inspect every unlocked and locked Skill, Action, Item, Location, and
 							drop table in Archmage Idle v{catalog.version} — or import your{" "}
 							<code class="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-amber-200">
-								AT1:
+								Save Data
 							</code>{" "}
-							save export to overlay live Effective Values and compare Save Snapshots.
+							to view your progress, compare save snapshots and more!.
 						</p>
 					</div>
-					<button
-						type="button"
-						onClick={() => session.setImportDialogOpen(true)}
-						class="inline-flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25"
-					>
-						<Icon name="upload" class="h-4 w-4" />
-						<span>
-							{session.activeSave() ? "Import Newer Save" : "Import AT1: Save"}
-						</span>
-					</button>
 				</div>
 			</section>
 
