@@ -62,9 +62,7 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 	}
 
 	const shapes: SigilryShapeGroup[] = SIGILRY_SHAPES.map(({ shape, label }) => {
-		const actionsBySubstrate = {} as Record<SigilrySubstrate, SigilryActionView>;
-
-		for (const { id: substrate } of SIGILRY_SUBSTRATES) {
+		const buildSubstrateAction = (substrate: SigilrySubstrate): SigilryActionView => {
 			const action = byKey.get(`${shape}:${substrate}`);
 			if (!action || !action.sigilryConfig) {
 				throw new Error(`Catalog missing Sigilry action for ${shape}:${substrate}`);
@@ -160,7 +158,7 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 				weightBoosted: w.weightBoosted,
 			}));
 
-			actionsBySubstrate[substrate] = {
+			return {
 				action,
 				shape,
 				substrate,
@@ -172,7 +170,14 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 				goldCost: action.goldCost ?? 0,
 				outcomes,
 			};
-		}
+		};
+
+		const actionsBySubstrate: Record<SigilrySubstrate, SigilryActionView> = {
+			paper: buildSubstrateAction("paper"),
+			stone: buildSubstrateAction("stone"),
+			bone: buildSubstrateAction("bone"),
+			essence: buildSubstrateAction("essence"),
+		};
 
 		return { shape, label, actionsBySubstrate };
 	});

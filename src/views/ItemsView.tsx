@@ -23,6 +23,25 @@ function isCategoryTab(v: string): v is ItemCategoryTab {
 	return CATEGORY_TAB_IDS.has(v);
 }
 
+const ITEM_STATUS_FILTERS: readonly ItemStatusFilter[] = [
+	"all",
+	"owned",
+	"unowned",
+	"discovered",
+	"undiscovered",
+	"legacy",
+];
+const ITEM_STATUS_SET = new Set<string>(ITEM_STATUS_FILTERS);
+function isItemStatusFilter(v: string): v is ItemStatusFilter {
+	return ITEM_STATUS_SET.has(v);
+}
+
+const ITEM_SORT_MODES: readonly ItemSortMode[] = ["default", "name", "owned", "sellValue"];
+const ITEM_SORT_SET = new Set<string>(ITEM_SORT_MODES);
+function isItemSortMode(v: string): v is ItemSortMode {
+	return ITEM_SORT_SET.has(v);
+}
+
 function getCategoryIcon(category: string): IconName {
 	switch (category) {
 		case "rune":
@@ -313,9 +332,10 @@ export function ItemsView() {
 							data-testid="items-status-filter"
 							aria-label="Filter items by ownership or discovery status"
 							value={statusFilter()}
-							onChange={(e) =>
-								setStatusFilter(e.currentTarget.value as ItemStatusFilter)
-							}
+							onChange={(e) => {
+								const next = e.currentTarget.value;
+								if (isItemStatusFilter(next)) setStatusFilter(next);
+							}}
 							class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
 						>
 							<option value="all">Status: All Items</option>
@@ -332,7 +352,10 @@ export function ItemsView() {
 							data-testid="items-sort-select"
 							aria-label="Sort items"
 							value={sortMode()}
-							onChange={(e) => setSortMode(e.currentTarget.value as ItemSortMode)}
+							onChange={(e) => {
+								const next = e.currentTarget.value;
+								if (isItemSortMode(next)) setSortMode(next);
+							}}
 							class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
 						>
 							<option value="default">Sort: Catalog Order</option>

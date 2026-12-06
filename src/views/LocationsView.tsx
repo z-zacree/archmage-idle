@@ -16,6 +16,22 @@ import type { LocationRegionFilter, LocationStatusFilter } from "../domain/types
 import { useSession } from "../state/sessionContext";
 import { getElementTheme } from "../ui/themes";
 
+const LOCATION_STATUS_FILTERS: readonly LocationStatusFilter[] = [
+	"all",
+	"conquered",
+	"accessible",
+	"locked",
+];
+const LOCATION_STATUS_SET = new Set<string>(LOCATION_STATUS_FILTERS);
+function isLocationStatusFilter(v: string): v is LocationStatusFilter {
+	return LOCATION_STATUS_SET.has(v);
+}
+
+const LOCATION_REGION_SET = new Set<string>(LOCATION_REGION_TABS.map((t) => t.id));
+function isLocationRegionFilter(v: string): v is LocationRegionFilter {
+	return LOCATION_REGION_SET.has(v);
+}
+
 export function LocationsView() {
 	const session = useSession();
 	const catalog = session.catalog;
@@ -159,7 +175,7 @@ export function LocationsView() {
 						<Switch.Label class="cursor-pointer select-none">
 							Dungeons only
 						</Switch.Label>
-						<span class="rounded bg-slate-800 px-1.5 py-0.25 font-mono text-[10px] text-slate-300 tabular-nums">
+						<span class="rounded bg-slate-800 px-1.5 py-px font-mono text-[10px] text-slate-300 tabular-nums">
 							{totalDungeons}
 						</span>
 					</Switch>
@@ -182,9 +198,10 @@ export function LocationsView() {
 								data-testid="locations-status-filter"
 								aria-label="Filter locations by conquest status"
 								value={statusFilter()}
-								onChange={(e) =>
-									setStatusFilter(e.currentTarget.value as LocationStatusFilter)
-								}
+								onChange={(e) => {
+									const next = e.currentTarget.value;
+									if (isLocationStatusFilter(next)) setStatusFilter(next);
+								}}
 								class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
 							>
 								<option value="all">Status: All Locations</option>
@@ -200,7 +217,9 @@ export function LocationsView() {
 				<div class="mt-3.5 border-t border-slate-800/80 pt-3">
 					<Tabs
 						value={region()}
-						onChange={(val) => setRegion(val as LocationRegionFilter)}
+						onChange={(val) => {
+							if (isLocationRegionFilter(val)) setRegion(val);
+						}}
 						aria-label="Location Regions"
 					>
 						<Tabs.List class="flex flex-wrap gap-1.5">
