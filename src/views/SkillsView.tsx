@@ -1,7 +1,7 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
 import { type Component, createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { ActionCard, SKILL_CATEGORY_LABELS } from "../components/skills/ActionCard";
 import { AppraisalStation } from "../components/skills/AppraisalStation";
 import { ChronomancyStation } from "../components/skills/ChronomancyStation";
@@ -93,6 +93,7 @@ export function SkillsView() {
 	);
 
 	const activeStation = createMemo(() => SPECIALIZED_STATIONS[selectedSkillId()]);
+	const ActiveStation = dynamic(() => activeStation());
 
 	const visibleSkillActions = createMemo(() => {
 		if (activeStation() !== undefined) return [];
@@ -237,7 +238,6 @@ export function SkillsView() {
 				skills={visibleRailSkills()}
 				selectedSkillId={selectedSkillId()}
 				onSelectSkill={selectSkill}
-				isSkillUnlocked={isSkillUnlocked}
 				isCardGridSkillId={(id) => SPECIALIZED_STATIONS[id] === undefined}
 			/>
 
@@ -252,7 +252,7 @@ export function SkillsView() {
 				/>
 
 				<Show
-					when={activeStation()}
+					when={activeStation() !== undefined}
 					fallback={
 						<>
 							<Show when={categories().length > 2}>
@@ -312,13 +312,10 @@ export function SkillsView() {
 						</>
 					}
 				>
-					{(station) => (
-						<Dynamic
-							component={station()}
-							hideLocked={hideLocked()}
-							highlightedActionId={deepLinkedActionId()}
-						/>
-					)}
+					<ActiveStation
+						hideLocked={hideLocked()}
+						highlightedActionId={deepLinkedActionId()}
+					/>
 				</Show>
 			</section>
 		</div>

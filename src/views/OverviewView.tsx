@@ -52,8 +52,10 @@ export function OverviewView() {
 
 	const completionPillars = createMemo(() => {
 		const save = session.activeSave();
+
 		if (!save) return [];
 		const { completion } = save;
+
 		return [
 			{
 				id: "skills",

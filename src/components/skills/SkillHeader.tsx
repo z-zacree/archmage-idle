@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { computeEffectiveSkillUnlockGold } from "../../domain/bonusEngine";
 import type { ReconstructedSkillState, SkillBonusSummary, SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
@@ -25,6 +25,34 @@ export function SkillHeader(props: SkillHeaderProps) {
 		if (!st) return 0;
 		return (st.skillPoints / Math.max(1, st.maxSkillPoints)) * 100;
 	};
+
+	const unlockInfo = createMemo(() => {
+		const u = props.skill.unlock;
+		if (!u || props.skillState?.unlocked) return null;
+
+		const save = session.activeSave();
+		const effectiveGold = computeEffectiveSkillUnlockGold(session.catalog, save, props.skill);
+		const prereqSkill =
+			u.prerequisiteSkillId != null
+				? session.catalog.skillById.get(u.prerequisiteSkillId)
+				: undefined;
+
+		return {
+			listedGold: u.listedGold,
+			effectiveGold,
+			hasGold: save != null && save.gold >= effectiveGold,
+			prereqSkill,
+			hasPrereq:
+				save != null &&
+				u.prerequisiteSkillId != null &&
+				Boolean(save.skills.get(u.prerequisiteSkillId)?.unlocked),
+			requiredGuildRank: u.requiredGuildRank,
+			hasGuildRank:
+				save != null &&
+				u.requiredGuildRank != null &&
+				save.guildRank >= u.requiredGuildRank,
+		};
+	});
 
 	return (
 		<header
@@ -67,91 +95,65 @@ export function SkillHeader(props: SkillHeaderProps) {
 						</Show>
 					</div>
 					<p class="text-xs text-slate-400">{props.skill.description}</p>
-					<Show
-						when={
-							(!props.skillState || !props.skillState.unlocked) && props.skill.unlock
-						}
-					>
-						{(u) => {
-							const save = () => session.activeSave();
-							const effectiveGold = () =>
-								computeEffectiveSkillUnlockGold(
-									session.catalog,
-									save(),
-									props.skill,
-								);
-							const hasGold = () => save() != null && save()!.gold >= effectiveGold();
-							const prereqSkill = () =>
-								u().prerequisiteSkillId != null
-									? session.catalog.skillById.get(u().prerequisiteSkillId!)
-									: undefined;
-							const hasPrereq = () =>
-								save() != null &&
-								u().prerequisiteSkillId != null &&
-								Boolean(save()!.skills.get(u().prerequisiteSkillId!)?.unlocked);
-							const hasGuildRank = () =>
-								save() != null &&
-								u().requiredGuildRank != null &&
-								save()!.guildRank >= u().requiredGuildRank!;
-							return (
-								<div
-									data-testid="skill-unlock-requirements"
-									class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
+					<Show when={unlockInfo()}>
+						{(info) => (
+							<div
+								data-testid="skill-unlock-requirements"
+								class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
+							>
+								<span class="inline-flex items-center gap-1 font-medium text-slate-400">
+									<Icon name="lock" class="h-3 w-3 text-amber-300/80" />
+									Unlock Requirements:
+								</span>
+								<span
+									data-testid="skill-unlock-cost"
+									class={[
+										"inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono tabular-nums",
+										info().hasGold
+											? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+											: "border-amber-400/30 bg-amber-400/10 text-amber-200",
+									]}
 								>
-									<span class="inline-flex items-center gap-1 font-medium text-slate-400">
-										<Icon name="lock" class="h-3 w-3 text-amber-300/80" />
-										Unlock Requirements:
-									</span>
-									<span
-										data-testid="skill-unlock-cost"
-										class={[
-											"inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono tabular-nums",
-											hasGold()
-												? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-												: "border-amber-400/30 bg-amber-400/10 text-amber-200",
-										]}
-									>
+									<GoldAmount
+										amount={info().effectiveGold}
+										iconClass="h-3 w-3 shrink-0"
+									/>
+									<Show when={info().effectiveGold !== info().listedGold}>
 										<GoldAmount
-											amount={effectiveGold()}
-											iconClass="h-3 w-3 shrink-0"
+											amount={info().listedGold}
+											class="text-[10px] text-slate-500 line-through"
+											iconClass="h-2.5 w-2.5 shrink-0"
 										/>
-										<Show when={effectiveGold() !== u().listedGold}>
-											<GoldAmount
-												amount={u().listedGold}
-												class="text-[10px] text-slate-500 line-through"
-												iconClass="h-2.5 w-2.5 shrink-0"
-											/>
-										</Show>
-									</span>
-									<Show when={prereqSkill()}>
-										{(prereq) => (
-											<span
-												class={[
-													"rounded-full border px-2 py-0.5",
-													hasPrereq()
-														? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-														: "border-slate-700 bg-slate-900/90 text-slate-300",
-												]}
-											>
-												Requires {prereq().name}
-											</span>
-										)}
 									</Show>
-									<Show when={u().requiredGuildRank != null}>
+								</span>
+								<Show when={info().prereqSkill}>
+									{(prereq) => (
 										<span
 											class={[
-												"rounded-full border px-2 py-0.5 font-mono tabular-nums",
-												hasGuildRank()
+												"rounded-full border px-2 py-0.5",
+												info().hasPrereq
 													? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
 													: "border-slate-700 bg-slate-900/90 text-slate-300",
 											]}
 										>
-											Guild Rank {u().requiredGuildRank}+
+											Requires {prereq().name}
 										</span>
-									</Show>
-								</div>
-							);
-						}}
+									)}
+								</Show>
+								<Show when={info().requiredGuildRank != null}>
+									<span
+										class={[
+											"rounded-full border px-2 py-0.5 font-mono tabular-nums",
+											info().hasGuildRank
+												? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+												: "border-slate-700 bg-slate-900/90 text-slate-300",
+										]}
+									>
+										Guild Rank {info().requiredGuildRank}+
+									</span>
+								</Show>
+							</div>
+						)}
 					</Show>
 				</div>
 

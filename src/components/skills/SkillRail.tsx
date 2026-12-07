@@ -9,7 +9,6 @@ export interface SkillRailProps {
 	skills: SkillDef[];
 	selectedSkillId: number;
 	onSelectSkill: (skillId: number) => void;
-	isSkillUnlocked: (skill: SkillDef) => boolean;
 	isCardGridSkillId: (skillId: number) => boolean;
 }
 
@@ -35,13 +34,16 @@ export function SkillRail(props: SkillRailProps) {
 			<div class="flex gap-1.5 overflow-x-auto pb-1 md:flex-col md:overflow-x-visible md:pb-0">
 				<For each={props.skills}>
 					{(skill) => {
+						const st = () => session.activeSave()?.skills.get(skill.id);
+						const unlocked = () => {
+							const s = st();
+							return s ? s.unlocked : skill.unlock == null;
+						};
 						const active = () => props.selectedSkillId === skill.id;
-						const st = () => session.activeSave()?.skills.get(skill.id) ?? null;
-						const unlocked = () => props.isSkillUnlocked(skill);
 						const ratio = () => {
 							const s = st();
 							if (!s) return 0;
-							return (s.skillPoints / Math.max(1, s.maxSkillPoints)) * 100;
+							return Math.min(100, (s.skillPoints / Math.max(1, s.maxSkillPoints)) * 100);
 						};
 
 						return (
@@ -56,9 +58,9 @@ export function SkillRail(props: SkillRailProps) {
 									"flex shrink-0 cursor-pointer flex-col gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none md:w-full",
 									active()
 										? "border-amber-400/45 bg-amber-400/10 text-slate-50"
-										: !unlocked()
-											? "border-transparent bg-slate-950/40 text-slate-400 opacity-70 hover:bg-slate-800/50 hover:opacity-100"
-											: "border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-slate-100",
+										: unlocked()
+											? "border-transparent text-slate-300 hover:bg-slate-800/60 hover:text-slate-100"
+											: "border-transparent bg-slate-950/40 text-slate-400 opacity-70 hover:bg-slate-800/50 hover:opacity-100",
 								]}
 							>
 								<div class="flex items-center justify-between gap-2">
