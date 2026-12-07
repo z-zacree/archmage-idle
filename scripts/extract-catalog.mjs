@@ -3,7 +3,7 @@
  * Extracts the Archmage Idle static Catalog from Steam's app.asar into
  * src/data/catalog-<version>.json.
  *
- *   node scripts/extract-catalog.mjs [--asar "<app.asar>"] [--out "<file.json>"]
+ *   node scripts/extract-catalog.mjs [--asar "<app.asar>"] [--out "<file.json>"] [--check] [--if-available]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,10 +15,12 @@ const DEFAULT_ASAR =
   'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Archmage Idle\\resources\\app.asar';
 
 function parseArgs(argv) {
-  const args = { asar: DEFAULT_ASAR, out: null };
+  const args = { asar: DEFAULT_ASAR, out: null, check: false, ifAvailable: false };
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--asar' && argv[i + 1]) args.asar = argv[++i];
     else if (argv[i] === '--out' && argv[i + 1]) args.out = argv[++i];
+    else if (argv[i] === '--check') args.check = true;
+    else if (argv[i] === '--if-available') args.ifAvailable = true;
   }
   return args;
 }
@@ -473,12 +475,38 @@ function build(version, E) {
 
 const args = parseArgs(process.argv);
 if (!fs.existsSync(args.asar)) {
+  if (args.ifAvailable) {
+    console.log(`Skipping catalog ${args.check ? 'check' : 'extract'}: app.asar not found at ${args.asar}`);
+    process.exit(0);
+  }
   console.error(`app.asar not found at ${args.asar}`);
   process.exit(1);
 }
 const { version, code } = readAsar(args.asar);
 const catalog = build(version, loadEngine(code));
 const out = args.out ?? path.join(repoRoot, 'src', 'data', `catalog-${version}.json`);
+
+if (args.check) {
+  if (!fs.existsSync(out)) {
+    console.error(`Catalog check failed: expected ${out} does not exist. Run "npm run extract:catalog".`);
+    process.exit(1);
+  }
+  const existing = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const normalize = (obj) => JSON.stringify({ ...obj, extractedAt: null });
+  if (normalize(catalog) !== normalize(existing)) {
+    const allKeys = new Set([...Object.keys(catalog), ...Object.keys(existing)]);
+    const diffKeys = [...allKeys].filter(
+      (k) => k !== 'extractedAt' && JSON.stringify(catalog[k]) !== JSON.stringify(existing[k]),
+    );
+    console.error(
+      `Catalog check failed: ${path.relative(repoRoot, out)} is out of date with scripts/extract-catalog.mjs (changed sections: ${diffKeys.join(', ')}). Run "npm run extract:catalog".`,
+    );
+    process.exit(1);
+  }
+  console.log(`Catalog check passed: v${version} matches ${path.relative(repoRoot, out)}`);
+  process.exit(0);
+}
+
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(catalog));
 const legacy = catalog.items.filter((i) => i.isLegacy);
