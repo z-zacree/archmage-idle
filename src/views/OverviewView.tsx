@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Icon } from "../components/Icons";
+import { CustomTooltip } from "../components/ui/CustomTooltip";
 import { DEFAULT_WORLD_ID } from "../domain/ids";
 import { computeSnapshotDiff } from "../domain/session";
 import { useSession } from "../state/sessionContext";
@@ -47,6 +48,63 @@ export function OverviewView() {
 		if (!save || save.activeWorldId === DEFAULT_WORLD_ID) return "Standard World";
 		const found = catalog.worldById.get(save.activeWorldId);
 		return found ? found.key : `World ${save.activeWorldId}`;
+	});
+
+	const completionPillars = createMemo(() => {
+		const save = session.activeSave();
+		if (!save) return [];
+		const { completion } = save;
+		return [
+			{
+				id: "skills",
+				label: completion.isNgPlus ? "Skills (32%)" : "Skills (40%)",
+				pct: completion.skillsPercent,
+				tooltipLabel: "Skill Levels",
+				tooltipCount: completion.sumSkillLevels,
+				tooltipTotal: catalog.skills.length * 100,
+				color: "#818cf8",
+			},
+			{
+				id: "map",
+				label: completion.isNgPlus ? "World Map (16%)" : "World Map (20%)",
+				pct: completion.mapPercent,
+				tooltipLabel: "Conquered Locations",
+				tooltipCount: completion.conqueredLocations,
+				tooltipTotal: catalog.locations.length,
+				color: "#34d399",
+			},
+			{
+				id: "guild",
+				label: completion.isNgPlus ? "Guild & Wizards (16%)" : "Guild & Wizards (20%)",
+				pct: completion.guildPercent,
+				tooltipLabel: "WIP",
+				tooltipCount: 0,
+				tooltipTotal: 0,
+				color: "#38bdf8",
+			},
+			{
+				id: "items",
+				label: completion.isNgPlus ? "Item Codex (16%)" : "Item Codex (20%)",
+				pct: completion.itemsPercent,
+				tooltipLabel: "Discovered Items",
+				tooltipCount: completion.discoveredItems,
+				tooltipTotal: completion.totalItems,
+				color: "#f5b942",
+			},
+			...(completion.animusPercent != null
+				? [
+						{
+							id: "animus",
+							label: "Animus Calibration (NG+ 20%)",
+							pct: completion.animusPercent,
+							tooltipLabel: "WIP",
+							tooltipCount: 0,
+							tooltipTotal: 0,
+							color: "#c084fc",
+						},
+					]
+				: []),
+		];
 	});
 
 	return (
@@ -150,65 +208,34 @@ export function OverviewView() {
 								</div>
 
 								<div class="mt-4 space-y-2.5 text-xs">
-									<For
-										each={[
-											{
-												label: save().completion.isNgPlus
-													? "Skills (32%)"
-													: "Skills (40%)",
-												pct: save().completion.skillsPercent,
-												color: "#818cf8",
-											},
-											{
-												label: save().completion.isNgPlus
-													? "World Map (16%)"
-													: "World Map (20%)",
-												pct: save().completion.mapPercent,
-												color: "#34d399",
-											},
-											{
-												label: save().completion.isNgPlus
-													? "Guild & Wizards (16%)"
-													: "Guild & Wizards (20%)",
-												pct: save().completion.guildPercent,
-												color: "#38bdf8",
-											},
-											{
-												label: save().completion.isNgPlus
-													? "Item Codex (16%)"
-													: "Item Codex (20%)",
-												pct: save().completion.itemsPercent,
-												color: "#f5b942",
-											},
-											...(save().completion.animusPercent != null
-												? [
-														{
-															label: "Animus Calibration (NG+ 20%)",
-															pct: save().completion.animusPercent!,
-															color: "#c084fc",
-														},
-													]
-												: []),
-										]}
-									>
+									<For each={completionPillars()} keyed={(pillar) => pillar.id}>
 										{(pillar) => (
-											<div>
+											<CustomTooltip
+												disabled={pillar().tooltipLabel === "WIP"}
+												content={
+													<>
+														{pillar().tooltipLabel}:{" "}
+														{pillar().tooltipCount.toLocaleString()}/
+														{pillar().tooltipTotal.toLocaleString()}
+													</>
+												}
+											>
 												<div class="flex justify-between text-[11px] text-slate-300">
-													<span>{pillar.label}</span>
+													<span>{pillar().label}</span>
 													<span class="font-mono tabular-nums">
-														{pillar.pct.toFixed(2)}%
+														{pillar().pct.toFixed(2)}%
 													</span>
 												</div>
 												<div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
 													<div
 														class="h-full rounded-full"
 														style={{
-															width: `${Math.min(100, pillar.pct)}%`,
-															"background-color": pillar.color,
+															width: `${Math.min(100, pillar().pct)}%`,
+															"background-color": pillar().color,
 														}}
 													/>
 												</div>
-											</div>
+											</CustomTooltip>
 										)}
 									</For>
 								</div>
@@ -295,7 +322,10 @@ export function OverviewView() {
 													class="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold text-amber-200 tabular-nums"
 												>
 													<span>{formatSigned(diff().goldDelta)}</span>
-													<Icon name="coins" class="h-3.5 w-3.5 shrink-0" />
+													<Icon
+														name="coins"
+														class="h-3.5 w-3.5 shrink-0"
+													/>
 												</div>
 											</div>
 											<div class="col-span-2 rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5 sm:col-span-2">
@@ -337,9 +367,8 @@ export function OverviewView() {
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-indigo-300">
 						{catalog.actions.filter((a) => !a.hiddenFromActionLists).length} Actions
-						&amp;{" "}
-						{catalog.skills.reduce((sum, s) => sum + s.milestones.length, 0)} Milestones
-						→
+						&amp; {catalog.skills.reduce((sum, s) => sum + s.milestones.length, 0)}{" "}
+						Milestones →
 					</div>
 				</a>
 
@@ -455,9 +484,14 @@ export function OverviewView() {
 									</div>
 									<Show when={skillState()?.unlocked ? skillState() : null}>
 										{(st) => (
-											<div
-												title={`${st().skillPoints}/${st().maxSkillPoints} SP (${spRatio().toFixed(2)}%)`}
-												class="mt-2 flex w-full items-center gap-2"
+											<CustomTooltip
+												triggerClass="mt-2 flex w-full items-center gap-2"
+												content={
+													<>
+														{st().skillPoints}/{st().maxSkillPoints} SP
+														({spRatio().toFixed(2)}%)
+													</>
+												}
 											>
 												<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
 													<div
@@ -473,7 +507,7 @@ export function OverviewView() {
 													<span class="flex-1">{st().skillPoints} </span>
 													<span>SP</span>
 												</div>
-											</div>
+											</CustomTooltip>
 										)}
 									</Show>
 								</a>
