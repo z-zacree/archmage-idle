@@ -14,8 +14,12 @@ import { SkillHeader } from "../components/skills/SkillHeader";
 import { SkillRail } from "../components/skills/SkillRail";
 import { SummoningStation } from "../components/skills/SummoningStation";
 import { EmptyState } from "../components/ui/EmptyState";
-import { evaluateActionStats, evaluateSkillBonusSummary } from "../domain/bonusEngine";
-import { SKILL_IDS } from "../domain/ids";
+import {
+	evaluateActionStats,
+	evaluateSkillBonusSummary,
+	getBonusEngine,
+} from "../domain/bonusEngine";
+import { BONUS_IDS, SKILL_IDS } from "../domain/ids";
 import {
 	evaluateAppraisalData,
 	evaluateChronomancyData,
@@ -26,8 +30,14 @@ import {
 	evaluateSigilryData,
 	evaluateSummoningData,
 } from "../domain/skills";
-import type { SkillDef } from "../domain/types";
+import type { ActionDef, EvaluatedSave, SkillDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
+
+function isActionUnlocked(action: ActionDef, save: EvaluatedSave | null): boolean {
+	if (!save) return action.progressionLevel <= 1;
+	const skillUnlocked = save.skills.get(action.skillId)?.unlocked ?? false;
+	return skillUnlocked && (save.unlockedActions.has(action.id) || action.progressionLevel <= 1);
+}
 
 interface StationProps {
 	hideLocked: boolean;
@@ -45,7 +55,7 @@ const SPECIALIZED_STATIONS: Partial<Record<number, Component<StationProps>>> = {
 	[SKILL_IDS.DIPLOMACY]: DiplomacyStation,
 };
 
-const INITIAL_ACTION_BATCH = 12;
+const ACTIONS_PAGE_SIZE = 12;
 
 export function SkillsView() {
 	const session = useSession();
@@ -54,7 +64,11 @@ export function SkillsView() {
 
 	const [hideLocked, setHideLocked] = createSignal(false);
 	const [selectedCategory, setSelectedCategory] = createSignal<string>("all");
-	const [expandedSkillId, setExpandedSkillId] = createSignal<number | null>(null);
+	const [actionPage, setActionPage] = createSignal<{ key: string; count: number }>({
+		key: "",
+		count: ACTIONS_PAGE_SIZE,
+	});
+	const [actionSentinelEl, setActionSentinelEl] = createSignal<HTMLDivElement | null>(null);
 
 	const selectedSkillId = createMemo(() => {
 		const raw = Number(searchParams.skill);
@@ -110,33 +124,56 @@ export function SkillsView() {
 		return ["all", ...seen];
 	});
 
-	const actionEntries = createMemo(() =>
-		visibleSkillActions().map((action) => ({
-			action,
-			stats: evaluateActionStats(catalog, session.activeSave(), action.id),
-		})),
-	);
-
 	const filteredActions = createMemo(() => {
 		const cat = selectedCategory();
 		const hide = hideLocked();
-		return actionEntries().filter((entry) => {
-			if (cat !== "all" && entry.action.category !== cat) return false;
-			if (hide && !entry.stats.unlocked) return false;
+		const save = session.activeSave();
+		return visibleSkillActions().filter((action) => {
+			if (cat !== "all" && action.category !== cat) return false;
+			if (hide && !isActionUnlocked(action, save)) return false;
 			return true;
 		});
 	});
 
+	const actionPageKey = createMemo(
+		() => `${selectedSkillId()}:${selectedCategory()}:${hideLocked() ? 1 : 0}`,
+	);
+
 	const renderedActions = createMemo(() => {
 		const list = filteredActions();
-		if (
-			list.length <= INITIAL_ACTION_BATCH ||
-			deepLinkedActionId() !== null ||
-			expandedSkillId() === selectedSkillId()
-		) {
+		if (list.length <= ACTIONS_PAGE_SIZE || deepLinkedActionId() !== null) {
 			return list;
 		}
-		return list.slice(0, INITIAL_ACTION_BATCH);
+		const page = actionPage();
+		const limit = page.key === actionPageKey() ? page.count : ACTIONS_PAGE_SIZE;
+		return limit >= list.length ? list : list.slice(0, limit);
+	});
+
+	const hasMoreActions = createMemo(
+		() =>
+			deepLinkedActionId() === null &&
+			renderedActions().length < filteredActions().length,
+	);
+
+	const loadMoreActions = () => {
+		const key = actionPageKey();
+		const total = filteredActions().length;
+		setActionPage((prev) => {
+			const current = prev.key === key ? prev.count : ACTIONS_PAGE_SIZE;
+			return { key, count: Math.min(total, current + ACTIONS_PAGE_SIZE) };
+		});
+	};
+
+	const actionUnlockDiscount = createMemo(() => {
+		const save = session.activeSave();
+		if (!save) return 1;
+		return Math.max(
+			1e-6,
+			getBonusEngine(catalog, save).evaluateGlobal(
+				BONUS_IDS.ACTION_UNLOCK_DISCOUNT,
+				"archmage",
+			).effectiveValue,
+		);
 	});
 
 	const lockedCount = createMemo(() => {
@@ -195,27 +232,33 @@ export function SkillsView() {
 					d.treeNodes.filter((n) => !n.unlocked).length
 				);
 			}
-			default:
-				return actionEntries().filter((e) => !e.stats.unlocked).length;
+			default: {
+				const save = session.activeSave();
+				return visibleSkillActions().filter((a) => !isActionUnlocked(a, save)).length;
+			}
 		}
 	});
 
 	createEffect(
+		() => (hasMoreActions() ? actionSentinelEl() : null),
+		(el) => {
+			if (!el || typeof IntersectionObserver === "undefined") return;
+			const root = el.closest('[data-testid="app-scroll-container"]');
+			const observer = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((e) => e.isIntersecting)) loadMoreActions();
+				},
+				{ root, rootMargin: "360px 0px" },
+			);
+			observer.observe(el);
+			return () => observer.disconnect();
+		},
+	);
+
+	createEffect(
 		() => selectedSkillId(),
-		(skillId) => {
-			setSelectedCategory("all");
-			if (typeof requestAnimationFrame === "undefined") {
-				setExpandedSkillId(skillId);
-				return;
-			}
-			let raf2 = 0;
-			const raf1 = requestAnimationFrame(() => {
-				raf2 = requestAnimationFrame(() => setExpandedSkillId(skillId));
-			});
-			return () => {
-				cancelAnimationFrame(raf1);
-				cancelAnimationFrame(raf2);
-			};
+		() => {
+			if (selectedCategory() !== "all") setSelectedCategory("all");
 		},
 	);
 
@@ -229,6 +272,7 @@ export function SkillsView() {
 	);
 
 	const selectSkill = (skillId: number) => {
+		setSelectedCategory("all");
 		setSearchParams({ skill: String(skillId), action: undefined });
 	};
 
@@ -296,18 +340,40 @@ export function SkillsView() {
 									class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
 								>
 									<For each={renderedActions()}>
-										{(entry) => (
+										{(action) => (
 											<ActionCard
-												action={entry.action}
-												stats={entry.stats}
-												highlighted={
-													deepLinkedActionId() === entry.action.id
-												}
+												action={action}
+												stats={evaluateActionStats(
+													catalog,
+													session.activeSave(),
+													action.id,
+												)}
+												highlighted={deepLinkedActionId() === action.id}
 												skillColor={selectedSkill().color}
+												unlockDiscount={actionUnlockDiscount()}
 											/>
 										)}
 									</For>
 								</div>
+								<Show when={hasMoreActions()}>
+									<div
+										ref={setActionSentinelEl}
+										data-testid="actions-load-more-sentinel"
+										class="flex items-center justify-center gap-3 py-4 text-xs text-slate-400"
+									>
+										<span class="font-mono tabular-nums">
+											Loaded {renderedActions().length} of{" "}
+											{filteredActions().length}
+										</span>
+										<button
+											type="button"
+											onClick={loadMoreActions}
+											class="cursor-pointer rounded-md border border-slate-700/90 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
+										>
+											Load more
+										</button>
+									</div>
+								</Show>
 							</Show>
 						</>
 					}

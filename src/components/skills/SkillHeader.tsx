@@ -301,32 +301,34 @@ export function SkillHeader(props: SkillHeaderProps) {
 					</Show>
 				</div>
 				<div data-testid="milestones-strip" class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-					<For each={props.bonusSummary.milestones}>
+					<For each={props.bonusSummary.milestones} keyed={(ms) => ms.level}>
 						{(ms) => (
 							<div
-								data-testid={`milestone-${ms.level}`}
-								data-unlocked={ms.unlocked ? "true" : "false"}
+								data-testid={`milestone-${ms().level}`}
+								data-unlocked={ms().unlocked ? "true" : "false"}
 								class={[
 									"rounded-lg border px-2 py-1.5 text-[11px] transition",
-									ms.unlocked
+									ms().unlocked
 										? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
 										: "border-slate-800/90 bg-slate-900/55 text-slate-400",
 								]}
 							>
 								<div class="flex items-center justify-between gap-1">
 									<span class="font-mono text-[10px] font-semibold tabular-nums">
-										Lv {ms.level}
+										Lv {ms().level}
 									</span>
 									<span
 										class={[
 											"font-mono text-[11px] font-semibold tabular-nums",
-											ms.unlocked ? "text-emerald-300" : "text-amber-300/90",
+											ms().unlocked ? "text-emerald-300" : "text-amber-300/90",
 										]}
 									>
-										{ms.formattedValue}
+										{ms().formattedValue}
 									</span>
 								</div>
-								<div class="mt-0.5 truncate text-[10px] opacity-85">{ms.label}</div>
+								<div class="mt-0.5 truncate text-[10px] opacity-85">
+									{ms().label}
+								</div>
 							</div>
 						)}
 					</For>
