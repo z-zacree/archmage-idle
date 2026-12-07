@@ -5,9 +5,9 @@ import { GoldAmount } from "../components/ui/GoldAmount";
 import { SearchInput } from "../components/ui/SearchInput";
 import {
 	countItemsByCategoryTab,
-	evaluateItemSellValue,
 	filterAndSortItems,
 	formatRawItemCategory,
+	getItemSellValueMultipliers,
 	getOwnedQuantity,
 	isItemDiscovered,
 	ITEM_CATEGORY_TABS,
@@ -15,7 +15,7 @@ import {
 	type ItemSortMode,
 	type ItemStatusFilter,
 } from "../domain/itemsDirectory";
-import type { ItemDef } from "../domain/types";
+import type { EvaluatedSave, ItemDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 import { capitalize } from "../ui/format";
 import { getRarityTheme } from "../ui/themes";
@@ -61,21 +61,23 @@ function getCategoryIcon(category: string): IconName {
 	}
 }
 
-function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
-	const session = useSession();
+function ItemDirectoryEntry(props: {
+	item: ItemDef;
+	layout: "grid" | "list";
+	save: EvaluatedSave | null;
+	sellValue: number;
+}) {
 	const rarity = () => getRarityTheme(props.item.rarity);
-	const ownedQty = () => getOwnedQuantity(props.item.id, session.activeSave());
-	const discovered = () => isItemDiscovered(props.item.id, session.activeSave());
-	const saveOne = () => session.activeSave()?.saveOneItems.has(props.item.id) ?? false;
-	const effectiveSellValue = () =>
-		evaluateItemSellValue(session.catalog, session.activeSave(), props.item).effectiveValue;
+	const ownedQty = () => getOwnedQuantity(props.item.id, props.save);
+	const discovered = () => isItemDiscovered(props.item.id, props.save);
+	const saveOne = () => props.save?.saveOneItems.has(props.item.id) ?? false;
 
 	return (
 		<a
 			href={`/items/${props.item.id}`}
 			data-testid={`item-entry-${props.item.id}`}
 			class={[
-				"group rounded-xl border bg-obsidian-900/90 transition hover:bg-obsidian-800",
+				"cv-item-card group rounded-xl border bg-obsidian-900/90 transition hover:bg-obsidian-800",
 				rarity().border,
 				props.layout === "grid"
 					? "flex flex-col justify-between p-3.5"
@@ -156,12 +158,12 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 				]}
 			>
 				<GoldAmount
-					amount={effectiveSellValue()}
+					amount={props.sellValue}
 					class="font-mono text-xs font-medium text-amber-300"
 				/>
 
 				<Show
-					when={session.activeSave() !== null}
+					when={props.save !== null}
 					fallback={
 						<span class="font-mono text-[11px] text-slate-500 tabular-nums">
 							#{props.item.id}
@@ -213,6 +215,9 @@ export function ItemsView() {
 	const categoryCounts = countItemsByCategoryTab(catalog.items);
 	const hasLegacyItems = catalog.items.some((item) => item.isLegacy);
 	const isSaveMode = createMemo(() => session.activeSave() !== null);
+	const sellMultipliers = createMemo(() =>
+		getItemSellValueMultipliers(catalog, session.activeSave()),
+	);
 
 	createEffect(
 		() => isSaveMode(),
@@ -478,7 +483,21 @@ export function ItemsView() {
 					}
 				>
 					<For each={visibleItems()}>
-						{(item) => <ItemDirectoryEntry item={item} layout={layout()} />}
+						{(item) => (
+							<ItemDirectoryEntry
+								item={item}
+								layout={layout()}
+								save={session.activeSave()}
+								sellValue={
+									item.sellValue > 0
+										? item.sellValue *
+											(catalog.tomeByItemId.has(item.id)
+												? sellMultipliers().tome
+												: sellMultipliers().base)
+										: item.sellValue
+								}
+							/>
+						)}
 					</For>
 				</Show>
 			</section>

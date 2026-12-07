@@ -1,7 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 import { getBonusEngine } from "../../domain/bonusEngine";
+import type { Catalog } from "../../domain/catalog";
 import { BONUS_IDS } from "../../domain/ids";
-import type { ActionDef, ActionStats } from "../../domain/types";
+import type { ActionDef, ActionStats, EvaluatedSave } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { compressionBadge, formatChancePct, formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
@@ -28,14 +29,15 @@ function getUnlockGold(action: ActionDef): number {
 }
 
 function ActionItemChip(props: {
+	catalog: Catalog;
+	save: EvaluatedSave | null;
 	itemId: number;
 	amount?: number;
 	chance?: number;
 	variant?: "input" | "output" | "extra" | "failure";
 }) {
-	const session = useSession();
-	const item = () => session.catalog.itemById.get(props.itemId);
-	const ownedQty = () => session.ownedQty(props.itemId);
+	const item = () => props.catalog.itemById.get(props.itemId);
+	const ownedQty = () => (props.save ? (props.save.inventory.get(props.itemId) ?? 0) : null);
 
 	const variantClass = () => {
 		switch (props.variant) {
@@ -110,7 +112,9 @@ export function ActionCard(props: ActionCardProps) {
 	const [showAllReagents, setShowAllReagents] = createSignal(false);
 
 	const baseUnlockGold = () => getUnlockGold(props.action);
+	const isLocked = () => !props.stats.unlocked;
 	const unlockGold = () => {
+		if (!isLocked()) return 0;
 		const base = baseUnlockGold();
 		if (base <= 0) return 0;
 		const save = session.activeSave();
@@ -121,7 +125,6 @@ export function ActionCard(props: ActionCardProps) {
 		).effectiveValue;
 		return Math.max(1, Math.floor(base / Math.max(1e-6, discount)));
 	};
-	const isLocked = () => !props.stats.unlocked;
 	const hasOutputs = () => props.action.itemOutputs.length > 0;
 	const hasInputs = () => props.action.itemInputs.length > 0;
 	const hasSelectable = () => props.action.selectableInputs.length > 0;
@@ -136,7 +139,7 @@ export function ActionCard(props: ActionCardProps) {
 			data-testid={`action-card-${props.action.id}`}
 			data-locked={isLocked() ? "true" : "false"}
 			class={[
-				"flex flex-col justify-between rounded-xl border p-3.5 transition",
+				"cv-action-card flex flex-col justify-between rounded-xl border p-3.5 transition",
 				props.highlighted
 					? "border-amber-400/80 bg-obsidian-800 ring-2 ring-amber-400/30"
 					: isLocked()
@@ -341,6 +344,8 @@ export function ActionCard(props: ActionCardProps) {
 								<For each={props.action.itemInputs}>
 									{(inp) => (
 										<ActionItemChip
+											catalog={session.catalog}
+											save={session.activeSave()}
 											itemId={inp.itemId}
 											amount={inp.amount}
 											variant="input"
@@ -373,6 +378,8 @@ export function ActionCard(props: ActionCardProps) {
 								<For each={visibleReagents()}>
 									{(inp) => (
 										<ActionItemChip
+											catalog={session.catalog}
+											save={session.activeSave()}
 											itemId={inp.itemId}
 											amount={inp.amount}
 											variant="input"
@@ -392,6 +399,8 @@ export function ActionCard(props: ActionCardProps) {
 								<For each={props.action.itemOutputs}>
 									{(out) => (
 										<ActionItemChip
+											catalog={session.catalog}
+											save={session.activeSave()}
 											itemId={out.itemId}
 											amount={out.amount}
 											chance={out.chance}
@@ -417,6 +426,8 @@ export function ActionCard(props: ActionCardProps) {
 								<Show when={props.action.chromaticRuneId}>
 									{(chromId) => (
 										<ActionItemChip
+											catalog={session.catalog}
+											save={session.activeSave()}
 											itemId={chromId()}
 											chance={
 												props.stats.chromaticChance &&
@@ -431,6 +442,8 @@ export function ActionCard(props: ActionCardProps) {
 								<For each={props.action.failureOutputs}>
 									{(fail) => (
 										<ActionItemChip
+											catalog={session.catalog}
+											save={session.activeSave()}
 											itemId={fail.itemId}
 											amount={fail.amount}
 											variant="failure"

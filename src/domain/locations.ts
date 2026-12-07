@@ -180,7 +180,34 @@ export function groupLocationsByRegion(locations: readonly LocationDef[]): Locat
 	return groups;
 }
 
+const CODEX_LOCATION_KEY: object = {};
+const locationStatsCache = new WeakMap<Catalog, WeakMap<object, Map<number, LocationStats>>>();
+
 export function evaluateLocationStats(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+	locationId: number,
+): LocationStats {
+	let bySave = locationStatsCache.get(catalog);
+	if (!bySave) {
+		bySave = new WeakMap();
+		locationStatsCache.set(catalog, bySave);
+	}
+	const saveKey: object = save ?? CODEX_LOCATION_KEY;
+	let byLoc = bySave.get(saveKey);
+	if (!byLoc) {
+		byLoc = new Map();
+		bySave.set(saveKey, byLoc);
+	}
+	const cached = byLoc.get(locationId);
+	if (cached) return cached;
+
+	const computed = computeLocationStats(catalog, save, locationId);
+	byLoc.set(locationId, computed);
+	return computed;
+}
+
+function computeLocationStats(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 	locationId: number,

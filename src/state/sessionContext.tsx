@@ -45,9 +45,12 @@ function getBrowserStorage(): StorageAdapter {
 	};
 }
 
+const CODEX_EVAL_KEY: object = {};
+
 export function SessionProvider(props: { children?: JSX.Element }) {
 	const catalog = getCatalog();
 	const session = createCompanionSession(getBrowserStorage(), catalog);
+	const evalCacheBySave = new WeakMap<object, WeakMap<(...args: never[]) => unknown, unknown>>();
 
 	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(session.getActiveSave());
 	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(
@@ -112,8 +115,22 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			const save = activeSave();
 			return save ? (save.inventory.get(itemId) ?? 0) : null;
 		},
-		evaluate: <T,>(fn: (c: Catalog, save: EvaluatedSave | null) => T): T =>
-			fn(catalog, activeSave()),
+		evaluate: <T,>(fn: (c: Catalog, save: EvaluatedSave | null) => T): T => {
+			const save = activeSave();
+			const saveKey: object = save ?? CODEX_EVAL_KEY;
+			let byFn = evalCacheBySave.get(saveKey);
+			if (!byFn) {
+				byFn = new WeakMap();
+				evalCacheBySave.set(saveKey, byFn);
+			}
+			const key = fn as (...args: never[]) => unknown;
+			if (byFn.has(key)) {
+				return byFn.get(key) as T;
+			}
+			const result = fn(catalog, save);
+			byFn.set(key, result);
+			return result;
+		},
 	};
 
 	return <SessionContext value={value}>{props.children}</SessionContext>;

@@ -18,10 +18,12 @@ import { evaluateActionStats, evaluateSkillBonusSummary } from "../domain/bonusE
 import { SKILL_IDS } from "../domain/ids";
 import {
 	evaluateAppraisalData,
+	evaluateChronomancyData,
 	evaluateDiplomacyData,
 	evaluateMeditationData,
 	evaluateMercantileData,
 	evaluateScavengingData,
+	evaluateSigilryData,
 	evaluateSummoningData,
 } from "../domain/skills";
 import type { SkillDef } from "../domain/types";
@@ -43,6 +45,8 @@ const SPECIALIZED_STATIONS: Partial<Record<number, Component<StationProps>>> = {
 	[SKILL_IDS.DIPLOMACY]: DiplomacyStation,
 };
 
+const INITIAL_ACTION_BATCH = 12;
+
 export function SkillsView() {
 	const session = useSession();
 	const catalog = session.catalog;
@@ -50,6 +54,7 @@ export function SkillsView() {
 
 	const [hideLocked, setHideLocked] = createSignal(false);
 	const [selectedCategory, setSelectedCategory] = createSignal<string>("all");
+	const [expandedSkillId, setExpandedSkillId] = createSignal<number | null>(null);
 
 	const selectedSkillId = createMemo(() => {
 		const raw = Number(searchParams.skill);
@@ -84,14 +89,17 @@ export function SkillsView() {
 	});
 
 	const bonusSummary = createMemo(() =>
-		session.evaluate((c, s) => evaluateSkillBonusSummary(c, s, selectedSkillId())),
+		evaluateSkillBonusSummary(catalog, session.activeSave(), selectedSkillId()),
 	);
 
-	const visibleSkillActions = createMemo(() =>
-		(catalog.actionsBySkillId.get(selectedSkillId()) ?? []).filter(
+	const activeStation = createMemo(() => SPECIALIZED_STATIONS[selectedSkillId()]);
+
+	const visibleSkillActions = createMemo(() => {
+		if (activeStation() !== undefined) return [];
+		return (catalog.actionsBySkillId.get(selectedSkillId()) ?? []).filter(
 			(a) => !a.hiddenFromActionLists,
-		),
-	);
+		);
+	});
 
 	const categories = createMemo(() => {
 		const seen = new Set<string>();
@@ -104,7 +112,7 @@ export function SkillsView() {
 	const actionEntries = createMemo(() =>
 		visibleSkillActions().map((action) => ({
 			action,
-			stats: session.evaluate((c, s) => evaluateActionStats(c, s, action.id)),
+			stats: evaluateActionStats(catalog, session.activeSave(), action.id),
 		})),
 	);
 
@@ -116,6 +124,18 @@ export function SkillsView() {
 			if (hide && !entry.stats.unlocked) return false;
 			return true;
 		});
+	});
+
+	const renderedActions = createMemo(() => {
+		const list = filteredActions();
+		if (
+			list.length <= INITIAL_ACTION_BATCH ||
+			deepLinkedActionId() !== null ||
+			expandedSkillId() === selectedSkillId()
+		) {
+			return list;
+		}
+		return list.slice(0, INITIAL_ACTION_BATCH);
 	});
 
 	const lockedCount = createMemo(() => {
@@ -134,6 +154,23 @@ export function SkillsView() {
 			case SKILL_IDS.SUMMONING: {
 				const d = session.evaluate(evaluateSummoningData);
 				return d.totalSpiritsCount - d.unlockedSpiritsCount;
+			}
+			case SKILL_IDS.CHRONOMANCY: {
+				const d = session.evaluate(evaluateChronomancyData);
+				return (
+					d.warpActions.filter((a) => !a.stats.unlocked).length +
+					d.stabilizeActions.filter((a) => !a.stats.unlocked).length
+				);
+			}
+			case SKILL_IDS.SIGILRY: {
+				const d = session.evaluate(evaluateSigilryData);
+				let locked = 0;
+				for (const shape of d.shapes) {
+					for (const act of Object.values(shape.actionsBySubstrate)) {
+						if (!act.stats.unlocked) locked += 1;
+					}
+				}
+				return locked;
 			}
 			case SKILL_IDS.SCAVENGING: {
 				const d = session.evaluate(evaluateScavengingData);
@@ -164,8 +201,20 @@ export function SkillsView() {
 
 	createEffect(
 		() => selectedSkillId(),
-		() => {
+		(skillId) => {
 			setSelectedCategory("all");
+			if (typeof requestAnimationFrame === "undefined") {
+				setExpandedSkillId(skillId);
+				return;
+			}
+			let raf2 = 0;
+			const raf1 = requestAnimationFrame(() => {
+				raf2 = requestAnimationFrame(() => setExpandedSkillId(skillId));
+			});
+			return () => {
+				cancelAnimationFrame(raf1);
+				cancelAnimationFrame(raf2);
+			};
 		},
 	);
 
@@ -181,8 +230,6 @@ export function SkillsView() {
 	const selectSkill = (skillId: number) => {
 		setSearchParams({ skill: String(skillId), action: undefined });
 	};
-
-	const activeStation = createMemo(() => SPECIALIZED_STATIONS[selectedSkillId()]);
 
 	return (
 		<div class="flex flex-col gap-4 md:flex-row md:items-start">
@@ -248,7 +295,7 @@ export function SkillsView() {
 									data-testid="action-cards-grid"
 									class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
 								>
-									<For each={filteredActions()}>
+									<For each={renderedActions()}>
 										{(entry) => (
 											<ActionCard
 												action={entry.action}

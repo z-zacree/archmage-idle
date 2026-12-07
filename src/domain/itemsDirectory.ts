@@ -170,6 +170,22 @@ export function evaluateItemSellValue(
 	return combineBreakdown("Direct Sell Value", item.sellValue, parts, [], "flat");
 }
 
+export function getItemSellValueMultipliers(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+): { base: number; tome: number } {
+	if (!save) return { base: 1, tome: 1 };
+	const engine = getBonusEngine(catalog, save);
+	const sale = engine.evaluateGlobal(BONUS_IDS.SALE_PRICE, "archmage");
+	const direct = engine.evaluateGlobal(BONUS_IDS.DIRECT_SALE_VALUE, "archmage");
+	const tome = engine.evaluateGlobal(BONUS_IDS.TOME_SALE_VALUE, "archmage");
+	const base =
+		sale.combinedMultiplier * (direct.factors.length > 0 ? direct.combinedMultiplier : 1);
+	const tomeMult =
+		tome.factors.length > 0 ? base * tome.combinedMultiplier : base;
+	return { base, tome: tomeMult };
+}
+
 export function filterAndSortItems(
 	items: readonly ItemDef[],
 	query: ItemsDirectoryQuery = {},
@@ -188,8 +204,12 @@ export function filterAndSortItems(
 			matchesItemStatusFilter(item, status, save),
 	);
 
-	const sellValueFor = (item: ItemDef): number =>
-		catalog && save ? evaluateItemSellValue(catalog, save, item).effectiveValue : item.sellValue;
+	const sellMults =
+		catalog && save ? getItemSellValueMultipliers(catalog, save) : { base: 1, tome: 1 };
+	const sellValueFor = (item: ItemDef): number => {
+		if (!catalog || !save || item.sellValue <= 0) return item.sellValue;
+		return item.sellValue * (catalog.tomeByItemId.has(item.id) ? sellMults.tome : sellMults.base);
+	};
 
 	return [...filtered].sort((a, b) => {
 		switch (sort) {

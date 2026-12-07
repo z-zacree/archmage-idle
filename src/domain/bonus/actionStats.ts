@@ -547,7 +547,36 @@ function evaluateSkillSpecificStats(
 	return { successRate, manaCost, chromaticChance, wizardXp };
 }
 
+const CODEX_ACTION_KEY: object = {};
+const actionStatsCache = new WeakMap<Catalog, WeakMap<object, Map<string, ActionStats>>>();
+
 export function evaluateActionStats(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+	actionId: number,
+	options: ActionStatsOptions = {},
+): ActionStats {
+	let bySave = actionStatsCache.get(catalog);
+	if (!bySave) {
+		bySave = new WeakMap();
+		actionStatsCache.set(catalog, bySave);
+	}
+	const saveKey: object = save ?? CODEX_ACTION_KEY;
+	let byKey = bySave.get(saveKey);
+	if (!byKey) {
+		byKey = new Map();
+		bySave.set(saveKey, byKey);
+	}
+	const cacheKey = `${actionId}:${options.actor ?? "archmage"}:${options.actionLevel ?? ""}`;
+	const cached = byKey.get(cacheKey);
+	if (cached) return cached;
+
+	const computed = computeActionStats(catalog, save, actionId, options);
+	byKey.set(cacheKey, computed);
+	return computed;
+}
+
+function computeActionStats(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 	actionId: number,

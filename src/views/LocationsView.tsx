@@ -10,9 +10,10 @@ import {
 	filterLocations,
 	getActiveTonicSummary,
 	groupLocationsByRegion,
+	LOCATION_REGIONS,
 	LOCATION_REGION_TABS,
 } from "../domain/locations";
-import type { LocationRegionFilter, LocationStatusFilter } from "../domain/types";
+import type { LocationDef, LocationRegion, LocationRegionFilter, LocationStatusFilter } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 import { getElementTheme } from "../ui/themes";
 
@@ -32,6 +33,8 @@ function isLocationRegionFilter(v: string): v is LocationRegionFilter {
 	return LOCATION_REGION_SET.has(v);
 }
 
+const INITIAL_LOCATION_BATCH = 12;
+
 export function LocationsView() {
 	const session = useSession();
 	const catalog = session.catalog;
@@ -41,6 +44,26 @@ export function LocationsView() {
 	const [dungeonsOnly, setDungeonsOnly] = createSignal(searchParams.dungeons === "1");
 	const [statusFilter, setStatusFilter] = createSignal<LocationStatusFilter>("all");
 	const [search, setSearch] = createSignal("");
+	const [expandedAll, setExpandedAll] = createSignal(false);
+
+	createEffect(
+		() => expandedAll(),
+		(expanded) => {
+			if (expanded) return;
+			if (typeof requestAnimationFrame === "undefined") {
+				setExpandedAll(true);
+				return;
+			}
+			let raf2 = 0;
+			const raf1 = requestAnimationFrame(() => {
+				raf2 = requestAnimationFrame(() => setExpandedAll(true));
+			});
+			return () => {
+				cancelAnimationFrame(raf1);
+				cancelAnimationFrame(raf2);
+			};
+		},
+	);
 
 	createEffect(
 		() => searchParams.dungeons,
@@ -71,6 +94,25 @@ export function LocationsView() {
 	);
 
 	const regionGroups = createMemo(() => groupLocationsByRegion(filteredLocations()));
+	const locationsByRegion = createMemo(() => {
+		const map = new Map<LocationRegion, LocationDef[]>();
+		const renderAll =
+			expandedAll() ||
+			highlightedLocId() !== null ||
+			filteredLocations().length <= INITIAL_LOCATION_BATCH;
+		let remaining = renderAll ? Number.POSITIVE_INFINITY : INITIAL_LOCATION_BATCH;
+		for (const group of regionGroups()) {
+			if (remaining <= 0) break;
+			if (group.locations.length <= remaining) {
+				map.set(group.region, group.locations);
+				remaining -= group.locations.length;
+			} else {
+				map.set(group.region, group.locations.slice(0, remaining));
+				remaining = 0;
+			}
+		}
+		return map;
+	});
 
 	const activeTonicSummary = createMemo(() =>
 		getActiveTonicSummary(catalog, session.activeSave()),
@@ -267,7 +309,7 @@ export function LocationsView() {
 				</div>
 			</section>
 
-			{/* Region-Grouped Location Cards */}
+			{/* Region-Grouped Location Cards (stably keyed by region so filtering reuses card DOM) */}
 			<Show
 				when={regionGroups().length > 0}
 				fallback={
@@ -275,62 +317,64 @@ export function LocationsView() {
 				}
 			>
 				<div class="space-y-6">
-					<For each={regionGroups()}>
-						{(group) => {
-							const theme = () => getElementTheme(group.region);
-							const dungeonCount = () =>
-								group.locations.filter((l) => l.isDungeon).length;
+					<For each={LOCATION_REGIONS}>
+						{(reg) => {
+							const locs = createMemo(() => locationsByRegion().get(reg.id) ?? []);
+							const theme = getElementTheme(reg.id);
+							const dungeonCount = createMemo(
+								() => locs().filter((l) => l.isDungeon).length,
+							);
 							return (
-								<section
-									data-testid={`region-section-${group.region}`}
-									class="space-y-3"
-								>
-									<div
-										class={[
-											"flex items-center justify-between rounded-lg border bg-slate-900/40 px-3.5 py-2",
-											theme().headerBorderClass,
-										]}
+								<Show when={locs().length > 0}>
+									<section
+										data-testid={`region-section-${reg.id}`}
+										class="space-y-3"
 									>
-										<div class="flex items-center gap-2">
-											<span
-												class={[
-													"h-2.5 w-2.5 rounded-full",
-													theme().dotClass,
-												]}
-											/>
-											<h2
-												class={[
-													"font-display text-sm font-bold tracking-wide uppercase",
-													theme().accentTextClass,
-												]}
-											>
-												{group.label} Region
-											</h2>
-										</div>
-										<span class="font-mono text-[11px] text-slate-300 tabular-nums">
-											{group.locations.length}{" "}
-											{group.locations.length === 1
-												? "Location"
-												: "Locations"}
-											<Show when={dungeonCount() > 0}>
-												{" "}
-												· {dungeonCount()} Dungeons
-											</Show>
-										</span>
-									</div>
-
-									<div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
-										<For each={group.locations}>
-											{(loc) => (
-												<LocationCard
-													location={loc}
-													highlighted={highlightedLocId() === loc.id}
-													onSelect={selectLocation}
+										<div
+											class={[
+												"flex items-center justify-between rounded-lg border bg-slate-900/40 px-3.5 py-2",
+												theme.headerBorderClass,
+											]}
+										>
+											<div class="flex items-center gap-2">
+												<span
+													class={[
+														"h-2.5 w-2.5 rounded-full",
+														theme.dotClass,
+													]}
 												/>
-											)}
-										</For>
-									</div>
-								</section>
+												<h2
+													class={[
+														"font-display text-sm font-bold tracking-wide uppercase",
+														theme.accentTextClass,
+													]}
+												>
+													{reg.label} Region
+												</h2>
+											</div>
+											<span class="font-mono text-[11px] text-slate-300 tabular-nums">
+												{locs().length}{" "}
+												{locs().length === 1 ? "Location" : "Locations"}
+												<Show when={dungeonCount() > 0}>
+													{" "}
+													· {dungeonCount()} Dungeons
+												</Show>
+											</span>
+										</div>
+
+										<div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
+											<For each={locs()}>
+												{(loc) => (
+													<LocationCard
+														location={loc}
+														highlighted={highlightedLocId() === loc.id}
+														onSelect={selectLocation}
+													/>
+												)}
+											</For>
+										</div>
+									</section>
+								</Show>
 							);
 						}}
 					</For>

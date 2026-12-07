@@ -56,7 +56,7 @@ export function AppShell(props: { children?: JSX.Element }) {
 				data-testid="app-sidebar"
 				data-collapsed={collapsed() ? "true" : "false"}
 				class={[
-					"flex h-full shrink-0 flex-col overflow-y-auto border-r border-slate-800/80 bg-obsidian-900/95 backdrop-blur transition-[width] duration-150",
+					"flex h-full shrink-0 flex-col overflow-y-auto border-r border-slate-800/80 bg-obsidian-900/95 transition-[width] duration-150",
 					collapsed() ? "w-14" : "w-52",
 				]}
 			>
@@ -150,7 +150,7 @@ export function AppShell(props: { children?: JSX.Element }) {
 			</aside>
 
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-				<header class="z-20 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#090e19]/90 px-4 backdrop-blur">
+				<header class="z-20 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-slate-800/80 bg-[#090e19]/98 px-4">
 					<div class="flex min-w-0 items-center gap-2">
 						<span class="text-xs font-semibold tracking-wide text-slate-300 uppercase">
 							{activeNavLabel()}

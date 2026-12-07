@@ -1,4 +1,5 @@
 import { createMemo, For, Show } from "solid-js";
+import type { Catalog } from "../../domain/catalog";
 import { evaluateLocationStats } from "../../domain/locations";
 import type { ItemRef, LocationDef, LocationStatus } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
@@ -28,13 +29,13 @@ function statusBadge(status: LocationStatus): { label: string; cls: string } {
 }
 
 function RewardItemChip(props: {
+	catalog: Catalog;
 	label: string;
 	reward: ItemRef;
 	ownedQty: number | null;
 	claimed: boolean;
 }) {
-	const session = useSession();
-	const item = () => session.catalog.itemById.get(props.reward.itemId);
+	const item = () => props.catalog.itemById.get(props.reward.itemId);
 	return (
 		<a
 			href={`/items/${props.reward.itemId}`}
@@ -76,7 +77,7 @@ export function LocationCard(props: {
 	const session = useSession();
 	const catalog = session.catalog;
 	const stats = createMemo(() =>
-		session.evaluate((c, s) => evaluateLocationStats(c, s, props.location.id)),
+		evaluateLocationStats(catalog, session.activeSave(), props.location.id),
 	);
 	const theme = () => getElementTheme(props.location.element);
 	const badge = () => statusBadge(stats().status);
@@ -104,7 +105,7 @@ export function LocationCard(props: {
 			data-status={stats().status}
 			data-highlighted={props.highlighted ? "true" : "false"}
 			class={[
-				"flex flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-4 transition focus:outline-none",
+				"cv-location-card flex flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-4 transition focus:outline-none",
 				props.highlighted
 					? "border-amber-400/75 ring-2 ring-amber-400/35"
 					: props.location.isDungeon
@@ -243,6 +244,7 @@ export function LocationCard(props: {
 						<Show when={stats().firstTimeReward}>
 							{(reward) => (
 								<RewardItemChip
+									catalog={catalog}
 									label="First Victory"
 									reward={reward()}
 									ownedQty={ownedOrNull(reward().itemId)}
@@ -253,6 +255,7 @@ export function LocationCard(props: {
 						<Show when={stats().conqueredReward}>
 							{(reward) => (
 								<RewardItemChip
+									catalog={catalog}
 									label="Conquest"
 									reward={reward()}
 									ownedQty={ownedOrNull(reward().itemId)}

@@ -70,7 +70,34 @@ export function computeEffectiveSkillUnlockGold(
 	return baseGold === 0 ? 0 : Math.max(1, Math.floor(baseGold * skillUnlockCost));
 }
 
+const CODEX_SKILL_SUMMARY_KEY: object = {};
+const skillSummaryCache = new WeakMap<Catalog, WeakMap<object, Map<number, SkillBonusSummary>>>();
+
 export function evaluateSkillBonusSummary(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+	skillId: number,
+): SkillBonusSummary {
+	let bySave = skillSummaryCache.get(catalog);
+	if (!bySave) {
+		bySave = new WeakMap();
+		skillSummaryCache.set(catalog, bySave);
+	}
+	const saveKey: object = save ?? CODEX_SKILL_SUMMARY_KEY;
+	let bySkill = bySave.get(saveKey);
+	if (!bySkill) {
+		bySkill = new Map();
+		bySave.set(saveKey, bySkill);
+	}
+	const cached = bySkill.get(skillId);
+	if (cached) return cached;
+
+	const computed = computeSkillBonusSummary(catalog, save, skillId);
+	bySkill.set(skillId, computed);
+	return computed;
+}
+
+function computeSkillBonusSummary(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 	skillId: number,

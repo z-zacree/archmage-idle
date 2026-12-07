@@ -88,6 +88,7 @@ export class BonusContainer {
 	readonly label: string;
 	readonly baseValue: number;
 	private readonly factors = new Map<string, BonusFactor>();
+	private readonly cachedEval = new Map<Exclude<ActorScope, "all">, StatBreakdown>();
 
 	constructor(bonusId: number, label: string, baseValue: number) {
 		this.bonusId = bonusId;
@@ -103,16 +104,22 @@ export class BonusContainer {
 			channel,
 			actorScope: factor.actorScope ?? "all",
 		});
+		this.cachedEval.clear();
 	}
 
 	remove(id: string): void {
 		this.factors.delete(id);
+		this.cachedEval.clear();
 	}
 
 	evaluate(
 		actor: Exclude<ActorScope, "all"> = "archmage",
 		extraFactors: BonusFactor[] = [],
 	): StatBreakdown {
+		if (extraFactors.length === 0) {
+			const cached = this.cachedEval.get(actor);
+			if (cached) return cached;
+		}
 		const activeFactors: BonusFactor[] = [];
 		let multProd = 1;
 		let addSum = 0;
@@ -134,7 +141,7 @@ export class BonusContainer {
 			this.baseValue === 0 ? addSum * multProd : this.baseValue * multProd * (1 + addSum);
 		const combinedMultiplier = this.baseValue === 0 ? multProd : multProd * (1 + addSum);
 
-		return {
+		const result: StatBreakdown = {
 			label: this.label,
 			baseValue: this.baseValue,
 			effectiveValue,
@@ -144,6 +151,10 @@ export class BonusContainer {
 			factors: activeFactors,
 			unit: this.baseValue === 1 ? "multiplier" : "flat",
 		};
+		if (extraFactors.length === 0) {
+			this.cachedEval.set(actor, result);
+		}
+		return result;
 	}
 }
 
@@ -154,6 +165,8 @@ export class BonusEngine {
 	private readonly milestoneSwapMap = new Map<number, number>();
 	private readonly globalContainers = new Map<number, BonusContainer>();
 	private readonly skillContainers = new Map<string, BonusContainer>();
+	private readonly emptyGlobalCache = new Map<number, StatBreakdown>();
+	private readonly emptySkillCache = new Map<string, StatBreakdown>();
 
 	constructor(catalog: Catalog, activeWorldId = DEFAULT_WORLD_ID) {
 		this.catalog = catalog;
@@ -226,11 +239,13 @@ export class BonusEngine {
 
 	registerGlobal(factor: BonusFactor): void {
 		const norm = normalizeBonusId(factor.bonusId);
+		this.emptyGlobalCache.delete(norm);
 		this.getOrCreateGlobal(norm).register({ ...factor, bonusId: norm });
 	}
 
 	registerSkill(skillId: number, factor: BonusFactor): void {
 		const norm = normalizeBonusId(factor.bonusId);
+		this.emptySkillCache.delete(`${skillId}:${norm}`);
 		this.getOrCreateSkill(skillId, norm).register({ ...factor, bonusId: norm, skillId });
 	}
 
@@ -250,6 +265,19 @@ export class BonusEngine {
 		const norm = normalizeBonusId(bonusId);
 		const c = this.globalContainers.get(norm);
 		if (c) return c.evaluate(actor, extraFactors);
+		if (extraFactors.length === 0) {
+			let empty = this.emptyGlobalCache.get(norm);
+			if (!empty) {
+				const meta = this.getBonusMeta(norm);
+				empty = createBaseBreakdown(
+					meta.name,
+					meta.baseValue,
+					meta.baseValue === 1 ? "multiplier" : "flat",
+				);
+				this.emptyGlobalCache.set(norm, empty);
+			}
+			return empty;
+		}
 		const meta = this.getBonusMeta(norm);
 		return new BonusContainer(norm, meta.name, meta.baseValue).evaluate(actor, extraFactors);
 	}
@@ -264,6 +292,20 @@ export class BonusEngine {
 		const key = `${skillId}:${norm}`;
 		const c = this.skillContainers.get(key);
 		if (c) return c.evaluate(actor, extraFactors);
+		if (extraFactors.length === 0) {
+			let empty = this.emptySkillCache.get(key);
+			if (!empty) {
+				const meta = this.getBonusMeta(norm);
+				const skillName = this.catalog.skillById.get(skillId)?.name ?? `Skill ${skillId}`;
+				empty = createBaseBreakdown(
+					`${skillName} ${meta.name}`,
+					meta.baseValue,
+					meta.baseValue === 1 ? "multiplier" : "flat",
+				);
+				this.emptySkillCache.set(key, empty);
+			}
+			return empty;
+		}
 		const meta = this.getBonusMeta(norm);
 		const skillName = this.catalog.skillById.get(skillId)?.name ?? `Skill ${skillId}`;
 		return new BonusContainer(norm, `${skillName} ${meta.name}`, meta.baseValue).evaluate(

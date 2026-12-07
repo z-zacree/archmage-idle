@@ -80,3 +80,18 @@
 .font-display {
 	font-family: var(--font-display);
 }
+
+.cv-location-card {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 340px;
+}
+
+.cv-action-card {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 240px;
+}
+
+.cv-item-card {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 150px;
+}

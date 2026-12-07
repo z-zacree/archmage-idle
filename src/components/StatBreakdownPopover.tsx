@@ -1,5 +1,5 @@
 import { Popover } from "@kobalte/core/popover";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { BonusFactor, StatBreakdown } from "../domain/types";
 import { Icon } from "./Icons";
 
@@ -77,29 +77,28 @@ export interface StatBreakdownPopoverProps {
 	testId?: string;
 }
 
-export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
+const TONE_CLASSES: Record<NonNullable<StatBreakdownPopoverProps["tone"]>, string> = {
+	default: "border-slate-700/80 bg-slate-900/75 text-slate-200 hover:border-slate-500",
+	amber: "border-amber-400/25 bg-amber-400/8 text-amber-200 hover:border-amber-400/50",
+	sky: "border-sky-400/25 bg-sky-400/8 text-sky-200 hover:border-sky-400/50",
+	emerald: "border-emerald-400/25 bg-emerald-400/8 text-emerald-200 hover:border-emerald-400/50",
+	purple: "border-purple-400/25 bg-purple-400/8 text-purple-200 hover:border-purple-400/50",
+	rose: "border-rose-400/25 bg-rose-400/8 text-rose-200 hover:border-rose-400/50",
+};
+
+const TRIGGER_BASE_CLASS =
+	"inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition focus:ring-1 focus:ring-amber-400/60 focus:outline-none";
+
+function ActiveStatBreakdownPopover(props: StatBreakdownPopoverProps) {
+	const [open, setOpen] = createSignal(true);
+
 	const valueText = () =>
 		props.displayValue ??
 		formatBreakdownValue(props.breakdown.effectiveValue, props.breakdown.unit);
 
 	const hasFactors = () => props.breakdown.factors.length > 0;
 
-	const toneClasses = () => {
-		switch (props.tone) {
-			case "amber":
-				return "border-amber-400/25 bg-amber-400/8 text-amber-200 hover:border-amber-400/50";
-			case "sky":
-				return "border-sky-400/25 bg-sky-400/8 text-sky-200 hover:border-sky-400/50";
-			case "emerald":
-				return "border-emerald-400/25 bg-emerald-400/8 text-emerald-200 hover:border-emerald-400/50";
-			case "purple":
-				return "border-purple-400/25 bg-purple-400/8 text-purple-200 hover:border-purple-400/50";
-			case "rose":
-				return "border-rose-400/25 bg-rose-400/8 text-rose-200 hover:border-rose-400/50";
-			default:
-				return "border-slate-700/80 bg-slate-900/75 text-slate-200 hover:border-slate-500";
-		}
-	};
+	const triggerClass = () => `${TRIGGER_BASE_CLASS} ${TONE_CLASSES[props.tone ?? "default"]}`;
 
 	const showCombinedMultiplier = () => {
 		const b = props.breakdown;
@@ -113,30 +112,18 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 	};
 
 	return (
-		<Popover placement="top-start" gutter={6}>
-			<Popover.Trigger
-				type="button"
-				data-testid={props.testId}
-				class={[
-					"inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition focus:ring-1 focus:ring-amber-400/60 focus:outline-none",
-					toneClasses(),
-				].join(" ")}
-			>
+		<Popover open={open()} onOpenChange={setOpen} placement="top-start" gutter={6}>
+			<Popover.Trigger type="button" data-testid={props.testId} class={triggerClass()}>
 				<span class="text-[10px] font-medium text-slate-400">{props.shortLabel}</span>
 				<span class="font-mono font-semibold tabular-nums">{valueText()}</span>
-				<Show when={props.badge}>
-					{(b) => (
-						<span class="rounded bg-amber-400/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-200 tabular-nums">
-							{b()}
-						</span>
-					)}
-				</Show>
-				<Show when={!props.isCodexMode && hasFactors()}>
-					<span
-						aria-hidden="true"
-						class="h-1.5 w-1.5 rounded-full bg-emerald-400/90"
-					/>
-				</Show>
+				{props.badge && (
+					<span class="rounded bg-amber-400/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-200 tabular-nums">
+						{props.badge}
+					</span>
+				)}
+				{!props.isCodexMode && hasFactors() && (
+					<span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
+				)}
 			</Popover.Trigger>
 
 			<Popover.Portal>
@@ -217,7 +204,8 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 									<Show
 										when={showCombinedMultiplier()}
 										fallback={
-											props.breakdown.unit === "flat" || props.breakdown.unit === "mana"
+											props.breakdown.unit === "flat" ||
+											props.breakdown.unit === "mana"
 												? `${props.breakdown.additiveSum >= 0 ? "+" : ""}${Number(props.breakdown.additiveSum.toFixed(2))}`
 												: `${props.breakdown.additiveSum >= 0 ? "+" : ""}${Number((props.breakdown.additiveSum * 100).toFixed(2))}%`
 										}
@@ -246,5 +234,44 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 				</Popover.Content>
 			</Popover.Portal>
 		</Popover>
+	);
+}
+
+export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
+	const [activated, setActivated] = createSignal(false);
+
+	return (
+		<Show
+			when={activated()}
+			fallback={
+				<button
+					type="button"
+					data-testid={props.testId}
+					aria-haspopup="dialog"
+					aria-expanded="false"
+					onClick={() => setActivated(true)}
+					class={`${TRIGGER_BASE_CLASS} ${TONE_CLASSES[props.tone ?? "default"]}`}
+				>
+					<span class="text-[10px] font-medium text-slate-400">{props.shortLabel}</span>
+					<span class="font-mono font-semibold tabular-nums">
+						{props.displayValue ??
+							formatBreakdownValue(
+								props.breakdown.effectiveValue,
+								props.breakdown.unit,
+							)}
+					</span>
+					{props.badge && (
+						<span class="rounded bg-amber-400/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-200 tabular-nums">
+							{props.badge}
+						</span>
+					)}
+					{!props.isCodexMode && props.breakdown.factors.length > 0 && (
+						<span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
+					)}
+				</button>
+			}
+		>
+			<ActiveStatBreakdownPopover {...props} />
+		</Show>
 	);
 }
