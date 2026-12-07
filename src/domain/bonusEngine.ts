@@ -16,5 +16,9 @@ export {
 	isSkillScopedBonusId,
 	normalizeBonusId,
 } from "./bonus/engine";
-export { evaluateSkillBonusSummary } from "./bonus/skillSummary";
+export {
+	computeEffectiveSkillUnlockGold,
+	evaluateSkillBonusSummary,
+	roundShopGold,
+} from "./bonus/skillSummary";
 export { buildBonusEngine, getBonusEngine } from "./bonus/sources";

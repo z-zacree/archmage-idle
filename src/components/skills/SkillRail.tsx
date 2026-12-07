@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { computeEffectiveSkillUnlockGold } from "../../domain/bonusEngine";
 import type { SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { Icon } from "../Icons";
@@ -75,12 +76,14 @@ export function SkillRail(props: SkillRailProps) {
 											<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/80 tabular-nums">
 												<Icon name="lock" class="h-2.5 w-2.5" />
 												<Show when={skill.unlock} fallback="Locked">
-													{(u) => (
-														<GoldAmount
-															amount={u().listedGold}
-															iconClass="h-2.5 w-2.5 shrink-0"
-														/>
-													)}
+													<GoldAmount
+														amount={computeEffectiveSkillUnlockGold(
+															session.catalog,
+															session.activeSave(),
+															skill,
+														)}
+														iconClass="h-2.5 w-2.5 shrink-0"
+													/>
 												</Show>
 											</span>
 										}

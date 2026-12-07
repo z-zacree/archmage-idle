@@ -1,6 +1,6 @@
 import type { Catalog } from "../catalog";
 import { BONUS_IDS, DEFAULT_WORLD_ID, SKILL_IDS } from "../ids";
-import type { EffectiveMilestone, EvaluatedSave, SkillBonusSummary } from "../types";
+import type { EffectiveMilestone, EvaluatedSave, SkillBonusSummary, SkillDef } from "../types";
 import { BonusEngine, formatBonusValue, isSkillScopedBonusId } from "./engine";
 import {
 	computeActiveCauldronState,
@@ -9,6 +9,66 @@ import {
 	resolveMilestone,
 } from "./helpers";
 import { getBonusEngine } from "./sources";
+
+const NICE_GOLD_MANTISSAS = [
+	10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 35, 40, 45, 50, 60, 70, 80,
+	90, 100,
+] as const;
+
+/**
+ * Matches `app.asar`'s `Qb` / `Q8e(n, "nearest")` shop gold rounding.
+ */
+export function roundShopGold(n: number): number {
+	if (n <= 0) return 1;
+	if (n < 10) return Math.max(1, Math.round(n));
+	const pow = 10 ** Math.floor(Math.log10(n));
+	const scaled = (n / pow) * 10;
+	let best: number = NICE_GOLD_MANTISSAS[0];
+	let bestDiff = Math.abs(best - scaled);
+	for (const candidate of NICE_GOLD_MANTISSAS) {
+		const diff = Math.abs(candidate - scaled);
+		if (diff < bestDiff) {
+			bestDiff = diff;
+			best = candidate;
+		}
+	}
+	return Number(((best / 10) * pow).toPrecision(12));
+}
+
+/**
+ * Returns the skill unlock gold cost:
+ * - In Codex mode (`save === null`), returns the raw catalog `listedGold`.
+ * - In Save mode, applies `ShopManager.getSkillUnlockGoldCost`:
+ *   `SHOP_DISCOUNT (2051)` divides `rawListedGold` with `roundShopGold` for all
+ *   lockable skills except Attunement (`15`), then `SKILL_UNLOCK_COST (2925)`
+ *   multiplies and floors (min 1).
+ */
+export function computeEffectiveSkillUnlockGold(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+	skill: SkillDef,
+): number {
+	const unlock = skill.unlock;
+	if (!unlock) return 0;
+	if (!save) return unlock.listedGold;
+
+	const engine = getBonusEngine(catalog, save);
+	const shopDiscount = Math.max(
+		1e-9,
+		engine.evaluateGlobal(BONUS_IDS.SHOP_DISCOUNT, "archmage").effectiveValue,
+	);
+	const skillUnlockCost = engine.evaluateGlobal(
+		BONUS_IDS.SKILL_UNLOCK_COST,
+		"archmage",
+	).effectiveValue;
+
+	const baseGold =
+		skill.id === SKILL_IDS.ATTUNEMENT
+			? unlock.listedGold
+			: roundShopGold(Math.floor(unlock.rawListedGold / shopDiscount));
+
+	return baseGold === 0 ? 0 : Math.max(1, Math.floor(baseGold * skillUnlockCost));
+}
 
 export function evaluateSkillBonusSummary(
 	catalog: Catalog,

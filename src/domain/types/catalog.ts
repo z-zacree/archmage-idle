@@ -37,6 +37,7 @@ export interface SkillDef {
 		prerequisiteSkillId: number | null;
 		requiredGuildRank: number | null;
 		listedGold: number;
+		rawListedGold: number;
 	} | null;
 	milestones: SkillMilestoneDef[];
 	actionLevelBonuses: ActionLevelBonusDef[];

@@ -7,6 +7,7 @@ import {
 	BonusContainer,
 	BonusEngine,
 	buildBonusEngine,
+	computeEffectiveSkillUnlockGold,
 	evaluateActionStats,
 	evaluateSkillBonusSummary,
 } from "./bonusEngine";
@@ -816,5 +817,52 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		const emberSpark = evaluateActionStats(catalog, save, 1200);
 		expect(emberSpark.rate.factors.some((f) => f.id === "2870:attunement:synergyRate")).toBe(false);
 		expect(emberSpark.output.factors.some((f) => f.bonusId === 2932)).toBe(true);
+	});
+
+	it("keeps raw listedGold in Codex mode and applies Shop Discount + Skill Scholarships in Save mode", () => {
+		const attunement = catalog.skillById.get(15)!;
+		const meditation = catalog.skillById.get(6)!;
+		const mercantile = catalog.skillById.get(14)!;
+		const diplomacy = catalog.skillById.get(16)!;
+		const research = catalog.skillById.get(1)!;
+
+		// Codex mode (save === null): always returns raw catalog listedGold (0 for starter Research)
+		expect(computeEffectiveSkillUnlockGold(catalog, null, research)).toBe(0);
+		expect(computeEffectiveSkillUnlockGold(catalog, null, attunement)).toBe(250);
+		expect(computeEffectiveSkillUnlockGold(catalog, null, meditation)).toBe(3_500);
+		expect(computeEffectiveSkillUnlockGold(catalog, null, mercantile)).toBe(50_000_000);
+		expect(computeEffectiveSkillUnlockGold(catalog, null, diplomacy)).toBe(230_000_000);
+
+		// Save mode with no discounts: matches listedGold across all 12 lockable skills
+		const plainSave = evaluateSaveState(makeSave(), catalog);
+		for (const skill of catalog.skills) {
+			expect(computeEffectiveSkillUnlockGold(catalog, plainSave, skill)).toBe(
+				skill.unlock?.listedGold ?? 0,
+			);
+		}
+
+		// Save mode with Shop Discount 2051 = x1.20 (Concept Upgrade 3038 Lv 4):
+		// Mercantile uses unrounded rawListedGold (~52.237M / 1.2 -> 45M, not 40M); Attunement ignores 2051
+		const disc120Save = evaluateSaveState(
+			makeSave({ conceptUpgrades: { upgrades: { "3038": 4 } } }),
+			catalog,
+		);
+		expect(computeEffectiveSkillUnlockGold(catalog, disc120Save, attunement)).toBe(250);
+		expect(computeEffectiveSkillUnlockGold(catalog, disc120Save, mercantile)).toBe(45_000_000);
+
+		// Save mode with Shop Discount 2051 = x1.25 (3038 Lv 5) + Skill Scholarships 2925 = x0.8 (Astral Web 61050):
+		// Attunement skips 2051 -> floor(250 * 0.8) = 200
+		// Meditation: roundShopGold(floor(3500 / 1.25)) = 3000 -> floor(3000 * 0.8) = 2400
+		// Diplomacy: roundShopGold(floor(230047060.63 / 1.25)) = 180_000_000 -> floor(180M * 0.8) = 144_000_000
+		const combinedSave = evaluateSaveState(
+			makeSave({
+				conceptUpgrades: { upgrades: { "3038": 5 } },
+				worldEngine: { allocated: [61050] },
+			}),
+			catalog,
+		);
+		expect(computeEffectiveSkillUnlockGold(catalog, combinedSave, attunement)).toBe(200);
+		expect(computeEffectiveSkillUnlockGold(catalog, combinedSave, meditation)).toBe(2_400);
+		expect(computeEffectiveSkillUnlockGold(catalog, combinedSave, diplomacy)).toBe(144_000_000);
 	});
 });

@@ -97,7 +97,7 @@ function loadEngine(code) {
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
 
-  const names = ['j', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e',
+  const names = ['j', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e', 'Gu',
     'KA', 'mee', 'WX', 'xv', 'oUe', 'fUe', 'gre', 'Zee', 'AJe', 'yJe', 'G9e', 'h9e', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
     '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'WZe', 'UVe', 'cS', 'qp'];
   const exportBlock = names.map((n) => `__E__[${JSON.stringify(n)}] = ${n};`).join('\n');
@@ -132,6 +132,11 @@ function build(version, E) {
         cost: u.cost, tier: u.tier, prerequisiteSkillId: u.prerequisiteSkillId ?? null,
         requiredGuildRank: u.requirements?.guildRank ?? null,
         listedGold: safe(() => j.shop.getSkillUnlockListedGold(s.id), u.cost),
+        rawListedGold: safe(() => {
+          if (j.shop.usesClassicListedGoldSkillUnlock(u)) return u.cost;
+          const ratio = Math.min(1, Math.max(0, u.tier / 100));
+          return u.cost * E.Gu(ratio, j.par) * Math.max(1e-9, j.par.parShopDiscount(u.tier));
+        }, u.cost),
       } : null,
       milestones: (E.d7.get(s.id)?.bonuses ?? []).map((b) => ({
         level: b.level, bonusId: b.bonusId, value: b.value,

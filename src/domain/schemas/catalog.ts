@@ -43,6 +43,7 @@ const SkillDefSchema = z.strictObject({
 			prerequisiteSkillId: finiteNumber.nullable(),
 			requiredGuildRank: finiteNumber.nullable(),
 			listedGold: finiteNumber,
+			rawListedGold: finiteNumber,
 		})
 		.nullable(),
 	milestones: z.array(SkillMilestoneSchema),

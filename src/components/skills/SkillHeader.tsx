@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { computeEffectiveSkillUnlockGold } from "../../domain/bonusEngine";
 import type { ReconstructedSkillState, SkillBonusSummary, SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { formatInt } from "../../ui/format";
@@ -73,7 +74,13 @@ export function SkillHeader(props: SkillHeaderProps) {
 					>
 						{(u) => {
 							const save = () => session.activeSave();
-							const hasGold = () => save() != null && save()!.gold >= u().listedGold;
+							const effectiveGold = () =>
+								computeEffectiveSkillUnlockGold(
+									session.catalog,
+									save(),
+									props.skill,
+								);
+							const hasGold = () => save() != null && save()!.gold >= effectiveGold();
 							const prereqSkill = () =>
 								u().prerequisiteSkillId != null
 									? session.catalog.skillById.get(u().prerequisiteSkillId!)
@@ -98,16 +105,23 @@ export function SkillHeader(props: SkillHeaderProps) {
 									<span
 										data-testid="skill-unlock-cost"
 										class={[
-											"inline-flex items-center rounded-full border px-2 py-0.5 font-mono tabular-nums",
+											"inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono tabular-nums",
 											hasGold()
 												? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
 												: "border-amber-400/30 bg-amber-400/10 text-amber-200",
 										]}
 									>
 										<GoldAmount
-											amount={u().listedGold}
+											amount={effectiveGold()}
 											iconClass="h-3 w-3 shrink-0"
 										/>
+										<Show when={effectiveGold() !== u().listedGold}>
+											<GoldAmount
+												amount={u().listedGold}
+												class="text-[10px] text-slate-500 line-through"
+												iconClass="h-2.5 w-2.5 shrink-0"
+											/>
+										</Show>
 									</span>
 									<Show when={prereqSkill()}>
 										{(prereq) => (
