@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
 import type { DecodedSave } from "./saveTypes";
 import { evaluateSaveState } from "./session";
+import { makeSave as makeBaseSave } from "./testHelpers";
 import {
 	BonusContainer,
 	BonusEngine,
@@ -13,12 +14,7 @@ import {
 const catalog = getCatalog();
 
 function makeSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
-	return {
-		version: 17,
-		appVersion: "3.0.10",
-		gameVersion: "3.0.10",
-		timestamp: 1765000000000,
-		activeGameMode: "standard",
+	return makeBaseSave({
 		player: { gold: 100000, guildMarks: 100 },
 		unlock: { unlockedSkills: [1, 3, 5, 15, 17] },
 		actionUnlock: { unlockedActions: [1, 2, 200, 410, 1200, 1414] },
@@ -35,7 +31,7 @@ function makeSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
 			locationProgress: [{ locationId: 1, victories: 10, conquered: true }],
 		},
 		...overrides,
-	};
+	});
 }
 
 /**

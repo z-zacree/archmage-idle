@@ -1,10 +1,10 @@
-import { Switch } from "@kobalte/core/switch";
 import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { LocationCard } from "../components/locations/LocationCard";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SearchInput } from "../components/ui/SearchInput";
+import { ToggleSwitch } from "../components/ui/ToggleSwitch";
 import {
 	countLocationsByRegion,
 	filterLocations,
@@ -159,36 +159,14 @@ export function LocationsView() {
 					</div>
 
 					{/* Dungeons Only Kobalte Switch */}
-					<Switch
+					<ToggleSwitch
 						checked={dungeonsOnly()}
 						onChange={handleDungeonsToggle}
-						data-testid="locations-dungeons-toggle"
-						aria-checked={dungeonsOnly() ? "true" : "false"}
-						class={[
-							"inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
-							dungeonsOnly()
-								? "border-purple-400/50 bg-purple-500/15 text-purple-200"
-								: "border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-slate-600",
-						]}
-					>
-						<Switch.Input class="sr-only" />
-						<Switch.Control
-							class={[
-								"inline-flex h-4 w-7 items-center rounded-full p-0.5 transition",
-								dungeonsOnly()
-									? "justify-end bg-purple-400/80"
-									: "justify-start bg-slate-700",
-							]}
-						>
-							<Switch.Thumb class="h-3 w-3 rounded-full bg-slate-950 shadow-sm" />
-						</Switch.Control>
-						<Switch.Label class="cursor-pointer select-none">
-							Dungeons only
-						</Switch.Label>
-						<span class="rounded bg-slate-800 px-1.5 py-px font-mono text-[10px] text-slate-300 tabular-nums">
-							{totalDungeons}
-						</span>
-					</Switch>
+						label="Dungeons only"
+						badge={totalDungeons}
+						tone="purple"
+						testId="locations-dungeons-toggle"
+					/>
 				</div>
 
 				{/* Search + Status Filter (Status Filter when save is loaded) */}

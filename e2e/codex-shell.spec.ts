@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectNoHorizontalOverflow } from './helpers/layout';
 
 test.describe('Codex Shell & Overview (#14)', () => {
   test('opens directly in Codex mode at split-screen width with collapsible sidebar and deep-linkable routes', async ({
@@ -18,10 +19,7 @@ test.describe('Codex Shell & Overview (#14)', () => {
     await expect(page.getByTestId('summary-dungeons')).toContainText('15');
 
     // No horizontal overflow at 820px split-screen width
-    const hasOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    );
-    expect(hasOverflow).toBe(false);
+    await expectNoHorizontalOverflow(page);
 
     // Collapsible sidebar toggles cleanly
     const sidebar = page.getByTestId('app-sidebar');

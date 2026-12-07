@@ -9,21 +9,8 @@ import {
 	encodeSaveString,
 	MAX_SNAPSHOTS,
 	SaveDecodeError,
-	type StorageAdapter,
 } from "./session";
-
-function createMemoryStorage(): StorageAdapter {
-	const store = new Map<string, string>();
-	return {
-		getItem: (k) => store.get(k) ?? null,
-		setItem: (k, v) => {
-			store.set(k, v);
-		},
-		removeItem: (k) => {
-			store.delete(k);
-		},
-	};
-}
+import { createMemoryStorage } from "./testHelpers";
 
 function sampleStandardSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
 	return {

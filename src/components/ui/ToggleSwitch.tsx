@@ -1,35 +1,52 @@
 import { Switch } from "@kobalte/core/switch";
+import { Show } from "solid-js";
 
 export interface ToggleSwitchProps {
 	checked: boolean;
 	onChange: (checked: boolean) => void;
 	label: string;
-	badge?: string;
+	badge?: string | number;
+	tone?: "amber" | "purple";
 	testId?: string;
 }
 
 export function ToggleSwitch(props: ToggleSwitchProps) {
+	const isPurple = () => props.tone === "purple";
+
 	return (
 		<Switch
 			checked={props.checked}
 			onChange={props.onChange}
-			class="inline-flex items-center gap-2 rounded-lg border border-slate-800/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-300"
+			data-testid={props.testId}
+			aria-checked={props.checked ? "true" : "false"}
+			class={[
+				"inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
+				props.checked
+					? isPurple()
+						? "border-purple-400/50 bg-purple-500/15 text-purple-200"
+						: "border-amber-400/50 bg-amber-400/15 text-amber-200"
+					: "border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-slate-600",
+			]}
 		>
-			<Switch.Input class="peer sr-only" />
+			<Switch.Input class="sr-only" />
 			<Switch.Control
-				data-testid={props.testId}
-				class="inline-flex h-4 w-7 cursor-pointer items-center rounded-full border border-slate-700 bg-slate-900 p-0.5 transition peer-focus-visible:ring-2 peer-focus-visible:ring-amber-400/70 data-checked:border-amber-400/60 data-checked:bg-amber-400/30"
+				class={[
+					"inline-flex h-4 w-7 items-center rounded-full p-0.5 transition",
+					props.checked
+						? isPurple()
+							? "justify-end bg-purple-400/80"
+							: "justify-end bg-amber-400/80"
+						: "justify-start bg-slate-700",
+				]}
 			>
-				<Switch.Thumb class="h-3 w-3 rounded-full bg-slate-400 transition-transform data-checked:translate-x-3 data-checked:bg-amber-300" />
+				<Switch.Thumb class="h-3 w-3 rounded-full bg-slate-950 shadow-sm" />
 			</Switch.Control>
-			<Switch.Label class="cursor-pointer select-none font-medium text-slate-200">
-				{props.label}
-				{props.badge ? (
-					<span class="ml-1 font-mono text-[10px] text-slate-400 tabular-nums">
-						{props.badge}
-					</span>
-				) : null}
-			</Switch.Label>
+			<Switch.Label class="cursor-pointer select-none">{props.label}</Switch.Label>
+			<Show when={props.badge !== undefined && props.badge !== "" && props.badge !== 0}>
+				<span class="rounded bg-slate-800 px-1.5 py-px font-mono text-[10px] text-slate-300 tabular-nums">
+					{props.badge}
+				</span>
+			</Show>
 		</Switch>
 	);
 }

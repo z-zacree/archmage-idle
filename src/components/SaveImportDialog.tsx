@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 import { MAX_SNAPSHOTS } from "../domain/session";
 import { useSession } from "../state/sessionContext";
 import { Icon } from "./Icons";
+import { GoldAmount } from "./ui/GoldAmount";
 
 export function SaveImportDialog() {
 	const session = useSession();
@@ -250,16 +251,29 @@ export function SaveImportDialog() {
 																	</Show>
 																</div>
 															</Show>
-															<div class="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
-																{snap.summary.completionPercent.toFixed(
-																	1,
-																)}
-																% · Skill Σ{" "}
-																{snap.summary.sumSkillLevels} ·{" "}
-																{snap.summary.conqueredLocations}/64
-																Hex ·{" "}
-																{snap.summary.gold.toLocaleString()}
-																g · v{snap.summary.gameVersion}
+															<div class="mt-0.5 flex flex-wrap items-center gap-x-1 font-mono text-[11px] text-slate-400 tabular-nums">
+																<span>
+																	{snap.summary.completionPercent.toFixed(
+																		1,
+																	)}
+																	% · Skill Σ{" "}
+																	{snap.summary.sumSkillLevels} ·{" "}
+																	{snap.summary.conqueredLocations}
+																	/
+																	{
+																		session.catalog.locations
+																			.length
+																	}{" "}
+																	Hex ·
+																</span>
+																<GoldAmount
+																	amount={snap.summary.gold}
+																	class="text-amber-300/90"
+																	iconClass="h-3 w-3 shrink-0"
+																/>
+																<span>
+																	· v{snap.summary.gameVersion}
+																</span>
 															</div>
 														</div>
 

@@ -1,4 +1,3 @@
-import { Switch } from "@kobalte/core/switch";
 import { For, Show } from "solid-js";
 import type { ReconstructedSkillState, SkillBonusSummary, SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
@@ -6,6 +5,7 @@ import { formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
+import { ToggleSwitch } from "../ui/ToggleSwitch";
 
 export interface SkillHeaderProps {
 	skill: SkillDef;
@@ -142,41 +142,18 @@ export function SkillHeader(props: SkillHeaderProps) {
 				</div>
 
 				<div class="flex items-center gap-2">
-					<Switch
+					<ToggleSwitch
 						checked={props.hideLocked}
 						onChange={props.onHideLockedChange}
-						data-testid="hide-locked-toggle"
-						aria-checked={props.hideLocked ? "true" : "false"}
-						class={[
-							"inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
-							props.hideLocked
-								? "border-amber-400/50 bg-amber-400/15 text-amber-200"
-								: "border-slate-700/90 bg-slate-900/80 text-slate-300 hover:border-slate-600",
-						]}
-					>
-						<Switch.Input class="sr-only" />
-						<Switch.Control
-							class={[
-								"inline-flex h-4 w-7 items-center rounded-full p-0.5 transition",
-								props.hideLocked
-									? "justify-end bg-amber-400/80"
-									: "justify-start bg-slate-700",
-							]}
-						>
-							<Switch.Thumb class="h-3 w-3 rounded-full bg-slate-950 shadow-sm" />
-						</Switch.Control>
-						<Switch.Label class="cursor-pointer select-none">Hide Locked</Switch.Label>
-						<Show when={props.lockedCount > 0}>
-							<span class="rounded bg-slate-800 px-1.5 py-px font-mono text-[10px] text-slate-300 tabular-nums">
-								{props.lockedCount}
-							</span>
-						</Show>
-					</Switch>
+						label="Hide Locked"
+						badge={props.lockedCount > 0 ? props.lockedCount : undefined}
+						testId="hide-locked-toggle"
+					/>
 				</div>
 			</div>
 
-			{/* SP Progress Bar when save-loaded */}
-			<Show when={props.skillState}>
+			{/* SP Progress Bar when save-loaded and skill unlocked */}
+			<Show when={props.skillState?.unlocked ? props.skillState : null}>
 				{(st) => (
 					<div class="mt-3 space-y-1">
 						<div class="flex items-center justify-between text-[11px] text-slate-400">

@@ -108,7 +108,7 @@ Players must complete (`100%`) all 5 Altered Worlds in `rosterCycle.worlds` befo
 | ID | World Name | Swapped Skill Milestone Pairs | Amplified Bonus Sources |
 |---:|---|---|---|
 | `60000` | Base NG+ | *(none)* | *(none)* |
-| `60001` | **War Market** | `Research ↔ Scavenging`, `Alchemy ↔ Attunement` | Mercantile `×2.0`, Spirits `×1.5` |
+| `60001` | **War Market** | `Research ↔ Diplomacy`, `Alchemy ↔ Attunement` | Mercantile `×2.0`, Spirits `×1.5` |
 | `60002` | **Wizard's Dominion** | `Runecrafting ↔ Academy`, `Sigilry ↔ Mercantile` | Wizards `×1.25`, Tomes `×1.25` |
 | `60003` | **Echo Workshop** | `Alchemy ↔ Chronomancy`, `Appraisal ↔ Summoning` | Alchemy `×1.5`, Sigils `×1.25` |
 | `60004` | **Serene Concord** | `Meditation ↔ Chronomancy`, `Diplomacy ↔ Scavenging` | Meditation `×1.25`, Diplomacy `×1.5` |

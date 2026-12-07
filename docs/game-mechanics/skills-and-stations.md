@@ -132,7 +132,7 @@ Both are manager-driven skills tracked via per-location `locationExperience` (`1
 
 ### Scavenging
 - **Base Time**: `10,000 ms`. Requires target map tile to be **conquered**.
-- **Adjacent XP Synergy**: Base location XP multiplies by `1 + 0.01 * sum(scavLevel of adjacent hexes)`.
+- **Per-Location Base XP & Adjacent XP Synergy**: Base location XP is `h9e(loc) = floor(10 + nV(loc) * 0.9)` (where `nV(loc)` maps location difficulty onto `1..100`), multiplied by `1 + 0.01 * sum(scavLevel of geometrically adjacent hexes)` and floored before XP multipliers.
 - **Outputs**:
   - Location-level output bonus: `1 + floor(L / 5) * 0.01` (`×1.20` at Lv100). Materials additionally multiply by `scavengingMaterialOutput`.
   - **Mysterious Artifacts**: Penalty-free stockpile allowance = `1 + artifactStockpileAllowance` (`+10` via Astral Web `61046`). Location artifact rate scales `1.0× → 1.1×` (Lv 1→100), and Scavenging AL 100 grants `×1.5`!
@@ -141,9 +141,9 @@ Both are manager-driven skills tracked via per-location `locationExperience` (`1
 
 ### Diplomacy
 - **Base Time**: `8,000 ms`. Auto-stops at Location Level 100.
-- **Range**: At Shop Range Lv 0, requires conquered or accessible tile; at Range Lv 1–2, any tile within hex distance `<= range` of any conquered/accessible tile.
-- **Tribute Cost**: Gold (+ optional item), reduced by `min(0.99, diplomacyTributeReduction + 0.005 * locLevel)` (up to `99%` reduction; items further scale by `diplomacyItemCost`).
-- **XP & Hex Spillover**: Dungeons grant **`2×` base XP**; unconquered tiles multiply by `frontierDiplomacyXp` (`×1.5` via Astral Web `61022`). Spillover radiates XP to surrounding hexes: **`50%`** at distance 1 (Shop Lv1), **`10%`** at distance 2 (Shop Lv2), **`5%`** at distance 3 (VIP 5).
+- **Range**: At Shop Range Lv 0, requires conquered or accessible tile; at Range Lv 1–2, any tile within geometric hex distance `<= range` of any conquered/accessible tile.
+- **Tribute Cost**: Raw base Gold (+ optional item) from `G9e(locId)`, reduced by `r = min(0.99, diplomacyTributeReduction + 0.005 * locLevel)` and **floored** (`max(1, floor(base * max(0.01, 1 - r) * itemCostMult))`, where `diplomacyItemCost` applies to non-Gold items only).
+- **XP & Hex Spillover**: Base location XP is `KX(loc) = floor(10 + loc.difficulty * 2)`; Dungeons grant **`2×`** base XP; unconquered tiles multiply by `frontierDiplomacyXp` (`×1.5` via Astral Web `61022`). Spillover radiates XP to surrounding hexes: **`50%`** at distance 1 (Shop Lv1), **`10%`** at distance 2 (Shop Lv2), **`5%`** at distance 3 (VIP 5).
 - **Combat Weakening**: Per-location level reduces that tile's Enemy DPS (`aQ(locLevel)`), combined with global `diplomacyExperienceReduction`; Diplomacy **Skill Level** reduces **Enemy Max HP** globally across the entire map!
 - **Action-Level Rules**: `+1%` Rate / 2 AL; `+0.5%` Tribute Reduction / 1 AL.
 

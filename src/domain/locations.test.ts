@@ -7,34 +7,15 @@ import {
 	groupLocationsByRegion,
 } from "./locations";
 import type { DecodedSave } from "./saveTypes";
-import {
-	createCompanionSession,
-	encodeSaveString,
-	type StorageAdapter,
-} from "./session";
-
-function createMemoryStorage(): StorageAdapter {
-	const store = new Map<string, string>();
-	return {
-		getItem: (k) => store.get(k) ?? null,
-		setItem: (k, v) => {
-			store.set(k, v);
-		},
-		removeItem: (k) => {
-			store.delete(k);
-		},
-	};
-}
+import { createCompanionSession, encodeSaveString } from "./session";
+import { createMemoryStorage, makeSave as makeBaseSave } from "./testHelpers";
 
 function makeSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
-	return {
-		version: 17,
-		gameVersion: "3.0.10",
+	return makeBaseSave({
 		timestamp: 1765020000000,
-		activeGameMode: "standard",
 		player: { gold: 50000, guildMarks: 25 },
 		...overrides,
-	};
+	});
 }
 
 describe("Locations & Drop Tables (#19)", () => {

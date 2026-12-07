@@ -1,12 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { makeAt1Save } from "./helpers/at1";
-
-async function expectNoHorizontalOverflow(page: Page) {
-	const hasOverflow = await page.evaluate(
-		() => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-	);
-	expect(hasOverflow).toBe(false);
-}
+import { expectNoHorizontalOverflow } from "./helpers/layout";
 
 test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 	test("displays all 64 locations and 15 dungeons by region, composes filters/search, deep-links ?loc, opens drop popovers, and navigates to /items/:id in Codex mode", async ({

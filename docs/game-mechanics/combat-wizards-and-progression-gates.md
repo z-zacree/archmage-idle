@@ -128,10 +128,10 @@ Each Aspect multiplies **Arcane Pulse damage**, **Wizard spell damage**, AND **P
 
 ### Roles (4 Roles Total)
 - **Major Wizards (12)**:
-  - `commander` (**1 exclusive slot**): Casts combat spell(s); registers `COMMANDER_BURST_DAMAGE` (`1.0× → 4.25×` linearly Lv 1→100) and `SPELL_CAST_SPEED` (`+1%` at Lv 9, then `+1%` every 10 levels, scaled by `growthExponent`).
-  - `manager` (**unlimited, default role**): Activates all `passive_noncombat` spells.
+  - `commander` (**1 exclusive slot**): Casts combat spell(s); registers `COMMANDER_BURST_DAMAGE` (`2867`, `1.0× → 4.25×` linearly Lv 1→100). *(Does not register global `SPELL_CAST_SPEED` `2022` on `BonusManager`.)*
+  - `manager` (**unlimited, default role**): Activates all `passive_noncombat` spells (including `additionalBonusIds`, e.g., Miravel's `+5%` across all 4 Epiphany bonus IDs `2252, 2850, 2851, 2852`).
 - **Minor Wizards (12)**:
-  - `acolyte` (**1 exclusive slot**): Casts combat spell(s); registers `ACOLYTE_BURST_DAMAGE` (`1.0× → 4.25×`) and `SPELL_CAST_SPEED`.
+  - `acolyte` (**1 exclusive slot**): Casts combat spell(s); registers `ACOLYTE_BURST_DAMAGE` (`2868`, `1.0× → 4.25×`). *(Does not register global `SPELL_CAST_SPEED` `2022` on `BonusManager`.)*
   - `assistant` (**unlimited, default role**): Activates all `passive_noncombat` spells.
 
 ### Leveling & Cap

@@ -1,12 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { makeAt1Save } from './helpers/at1';
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const hasOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-  );
-  expect(hasOverflow).toBe(false);
-}
+import { expectNoHorizontalOverflow } from './helpers/layout';
 
 async function getRenderedItemIds(page: Page): Promise<number[]> {
   return page.locator('[data-testid^="item-entry-"]').evaluateAll((els) =>

@@ -72,7 +72,7 @@ export function OverviewView() {
 							<code class="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-amber-200">
 								Save Data
 							</code>{" "}
-							to view your progress, compare save snapshots and more!.
+							to view your progress, compare save snapshots, and more.
 						</p>
 					</div>
 				</div>
@@ -88,9 +88,10 @@ export function OverviewView() {
 								<div class="text-[11px] text-slate-400">Gold</div>
 								<div
 									data-testid="overview-gold"
-									class="mt-1 font-mono text-lg font-semibold text-amber-300 tabular-nums"
+									class="mt-1 inline-flex items-center gap-1.5 font-mono text-lg font-semibold text-amber-300 tabular-nums"
 								>
-									{save().gold.toLocaleString()}
+									<span>{save().gold.toLocaleString()}</span>
+									<Icon name="coins" class="h-4 w-4 shrink-0" />
 								</div>
 							</div>
 							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
@@ -291,9 +292,10 @@ export function OverviewView() {
 												<div class="text-[11px] text-slate-400">Gold</div>
 												<div
 													data-testid="diff-gold"
-													class="mt-0.5 font-mono text-sm font-semibold text-amber-200 tabular-nums"
+													class="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold text-amber-200 tabular-nums"
 												>
-													{formatSigned(diff().goldDelta)}
+													<span>{formatSigned(diff().goldDelta)}</span>
+													<Icon name="coins" class="h-3.5 w-3.5 shrink-0" />
 												</div>
 											</div>
 											<div class="col-span-2 rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5 sm:col-span-2">
@@ -335,7 +337,9 @@ export function OverviewView() {
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-indigo-300">
 						{catalog.actions.filter((a) => !a.hiddenFromActionLists).length} Actions
-						&amp; 130 Milestones →
+						&amp;{" "}
+						{catalog.skills.reduce((sum, s) => sum + s.milestones.length, 0)} Milestones
+						→
 					</div>
 				</a>
 
@@ -395,7 +399,7 @@ export function OverviewView() {
 			<section class="rounded-xl border border-slate-800/90 bg-[#0c1220]/90 p-4">
 				<div class="mb-3 flex items-center justify-between">
 					<h2 class="text-xs font-semibold tracking-wider text-slate-300 uppercase">
-						13 Core Magical Disciplines
+						{catalog.skills.length} Core Magical Disciplines
 					</h2>
 					<a href="/skills" class="text-xs text-amber-300 hover:underline">
 						Explore Skills Codex →
@@ -449,7 +453,7 @@ export function OverviewView() {
 											)}
 										</Show>
 									</div>
-									<Show when={skillState()}>
+									<Show when={skillState()?.unlocked ? skillState() : null}>
 										{(st) => (
 											<div
 												title={`${st().skillPoints}/${st().maxSkillPoints} SP (${spRatio().toFixed(2)}%)`}
