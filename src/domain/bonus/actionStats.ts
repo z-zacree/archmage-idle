@@ -74,7 +74,10 @@ function evaluateRateAndCompression(
 			? catalog.locationById.get(save.raw.map.currentLocationId)
 			: undefined;
 	const elemSynergyUnlocked = save.raw.shop?.attunementElementalSynergyPurchased === true;
-	const elemSynergyBonus = engine.evaluateGlobal(BONUS_IDS.SIGILRY_SUCCESS, actor).effectiveValue;
+	const elemSynergyBonus = engine.evaluateGlobal(
+		BONUS_IDS.ATTUNEMENT_ELEM_SYNERGY,
+		actor,
+	).effectiveValue;
 	const isElementMatch =
 		action.skillId === SKILL_IDS.ATTUNEMENT &&
 		elemSynergyUnlocked &&
@@ -87,10 +90,10 @@ function evaluateRateAndCompression(
 		currentLoc.element !== action.category;
 
 	if (isElementMatch) {
-		const synRate = 1 + (elemSynergyBonus > 0 ? elemSynergyBonus : 0.15);
+		const synRate = 1 + 0.25 + elemSynergyBonus;
 		extraRateFactors.push({
 			id: "2870:attunement:synergyRate",
-			bonusId: BONUS_IDS.SIGILRY_SUCCESS,
+			bonusId: BONUS_IDS.ATTUNEMENT_ELEM_SYNERGY,
 			label: `Elemental Synergy (${currentLoc.element})`,
 			sourceCategory: "attunement",
 			channel: "multiplicative",
@@ -426,19 +429,23 @@ function evaluateSkillSpecificStats(
 	// Attunement Mana Cost
 	let manaCost: StatBreakdown | null = null;
 	if (action.manaCost != null) {
-		const extraManaFactors = [...(projected.get(BONUS_IDS.ACTION_ECHO) ?? [])];
+		const extraManaFactors = [...(projected.get(BONUS_IDS.ATTUNEMENT_MANA_EFFICIENCY) ?? [])];
 		if (isElementMatch && currentLocElement) {
 			extraManaFactors.push({
 				id: "2870:attunement:synergyMana",
-				bonusId: BONUS_IDS.ACTION_ECHO,
+				bonusId: BONUS_IDS.ATTUNEMENT_MANA_EFFICIENCY,
 				label: `Elemental Synergy (${currentLocElement})`,
 				sourceCategory: "attunement",
 				channel: "additive",
-				value: -(elemSynergyBonus > 0 ? elemSynergyBonus : 0.15),
+				value: -(0.25 + elemSynergyBonus),
 				actorScope: actor,
 			});
 		}
-		const manaBd = engine.evaluateGlobal(BONUS_IDS.ACTION_ECHO, actor, extraManaFactors);
+		const manaBd = engine.evaluateGlobal(
+			BONUS_IDS.ATTUNEMENT_MANA_EFFICIENCY,
+			actor,
+			extraManaFactors,
+		);
 		const multiplier = Math.max(0, 1 + manaBd.effectiveValue);
 		manaCost = {
 			label: "Mana Cost",

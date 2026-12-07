@@ -98,7 +98,7 @@ function loadEngine(code) {
   sandbox.self = sandbox;
 
   const names = ['j', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e',
-    'KA', 'mee', 'WX', 'xv', 'oUe', 'fUe', 'gre', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
+    'KA', 'mee', 'WX', 'xv', 'oUe', 'fUe', 'gre', 'Zee', 'AJe', 'yJe', 'G9e', 'h9e', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
     '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'WZe', 'UVe', 'cS', 'qp'];
   const exportBlock = names.map((n) => `__E__[${JSON.stringify(n)}] = ${n};`).join('\n');
   vm.runInNewContext(head + '\n' + exportBlock, sandbox, { timeout: 20000 });
@@ -185,22 +185,40 @@ function build(version, E) {
   const locations = Object.values(E.F$).sort((a, b) => a.difficulty - b.difficulty || a.id - b.id).map((loc) => {
     const art = E.Qu.get(loc.id) ?? null;
     const baseSouls = safe(() => j.par.parSoulsPerEncounter(loc.difficulty, loc.id), 1);
+    const rawBaseSouls = Number((baseSouls * (loc.isDungeon ? 1.5 : 1)).toFixed(6));
+    const rawTribute = safe(() => E.G9e(loc.id), null);
+    const diplomacyTribute = rawTribute
+      ? {
+          itemId: rawTribute.itemId,
+          amount: rawTribute.amount,
+          ...(rawTribute.additionalItem
+            ? {
+                additionalItem: {
+                  itemId: rawTribute.additionalItem.itemId,
+                  amount: rawTribute.additionalItem.amount,
+                },
+              }
+            : {}),
+        }
+      : null;
     return {
       id: loc.id, name: loc.name, description: loc.description, coords: loc.coords,
       element: loc.element ?? 'neutral', isDungeon: !!loc.isDungeon, difficulty: loc.difficulty,
       conquestRequired: loc.conquestRequired, enemyName: loc.enemyName ?? null,
       enemyHealthMultiplier: loc.enemyHealthMultiplier ?? 1,
-      adjacentIds: loc.adjacentIds ?? [], abilityIds: loc.abilityIds ?? [],
+      adjacentIds: safe(() => j.map.getAdjacentLocations(loc.id), loc.adjacentIds ?? []), abilityIds: loc.abilityIds ?? [],
       dropTable: (loc.dropTable ?? []).map((d) => ({ itemId: d.itemId, chance: d.chance, amount: d.amount ?? 1 })),
       firstTimeReward: loc.firstTimeReward ?? null,
       conqueredReward: safe(() => j.map.getConqueredReward(loc.id)),
-      baseSouls: Math.max(1, Math.floor(baseSouls * (loc.isDungeon ? 1.5 : 1))),
+      baseSouls: Math.max(1, Math.floor(rawBaseSouls)),
+      rawBaseSouls,
       baseEnemyHp: safe(() => Math.floor(E.cS(loc.difficulty, loc.id) * (loc.isDungeon ? 1.5 : 1))),
       baseEnemyDmg: safe(() => Math.round(E.qp(loc.difficulty, loc.id) * 10) / 10),
       mysteriousArtifactId: art?.uidItemId ?? null, curioId: art?.identifiedGenericItemId ?? null,
       artifactLevel: art?.artifactLevel ?? null, uniqueArtifactPool: art?.uniquePool ?? [],
       artifactDropChance: safe(() => j.scavenging.getArtifactDropChanceForLocation(loc.id), 0),
-      diplomacyTribute: safe(() => j.diplomacy.getTributeCost(loc.id)),
+      scavengingBaseXp: safe(() => E.h9e(loc), 10),
+      diplomacyTribute,
     };
   });
 
@@ -236,19 +254,31 @@ function build(version, E) {
     id: s.id, name: s.name, description: s.description, type: s.type, element: s.element ?? null,
     baseCooldownMs: s.baseCooldownMs ?? null, baseDamage: s.baseDamage ?? null,
     bonusId: s.bonusEffect?.bonusId ?? s.bonusId ?? null,
+    additionalBonusIds: Array.isArray(s.bonusEffect?.additionalBonusIds)
+      ? s.bonusEffect.additionalBonusIds.map(Number)
+      : [],
     targetSkillId: s.bonusEffect?.skillId ?? s.targetSkillId ?? null,
     baseBonusValue: s.bonusEffect?.baseValue ?? s.baseBonusValue ?? s.bonusValue ?? null,
     maxBonusMultiplier: s.bonusEffect?.maxMultiplier ?? s.maxBonusMultiplier ?? null,
     channel: s.bonusEffect?.channel ?? s.channel ?? null,
     scaling: s.scaling ?? null,
   }));
-  const sigilPassives = Object.entries(E.gre).map(([id, p]) => ({
+  const sigilPassives = Object.entries(E.Zee).map(([id, p]) => ({
     itemId: Number(id), combatBonusId: p.combatBonusId, combatBonusValue: p.combatBonusValue,
     combatBonusDescription: p.combatBonusDescription, combatChannel: p.combatChannel ?? null,
     skillingBonusId: p.skillingBonusId, skillingBonusValue: p.skillingBonusValue,
     skillingBonusDescription: p.skillingBonusDescription, skillingChannel: p.skillingChannel ?? null,
     targetSkillId: p.skillingSkillId ?? p.targetSkillId ?? null,
   }));
+  const sigilPassiveScaling = {
+    default: { scale: E.yJe.scale, cap: E.yJe.cap },
+    byBonusId: Object.fromEntries(
+      [...E.AJe.entries()].map(([bonusId, cfg]) => [
+        String(bonusId),
+        { scale: cfg.scale, cap: cfg.cap },
+      ]),
+    ),
+  };
   const CONCEPT_AL_GATES = [1, 15, 35, 55, 75, 100];
   const concepts = E.KA.map((c) => ({
     id: c.id, name: c.name, description: c.description, actionId: c.actionId ?? c.id,
@@ -301,6 +331,14 @@ function build(version, E) {
     arcanePulseMultiplier: t.arcanePulseMultiplier,
     wizardSpellDamageMultiplier: t.wizardSpellDamageMultiplier,
     wizardCastRateBonus: t.wizardCastRateBonus,
+    skillingBonus: t.skillingBonus
+      ? {
+          bonusId: t.skillingBonus.bonusId,
+          skillId: t.skillingBonus.skillId ?? null,
+          bonusValue: t.skillingBonus.bonusValue,
+          bonusDescription: t.skillingBonus.bonusDescription ?? '',
+        }
+      : null,
   }));
   const vipRanks = E.wI.map((v) => ({
     id: v.id,
@@ -339,7 +377,7 @@ function build(version, E) {
   }]));
   if (!bonusDefs['2253']) {
     bonusDefs['2253'] = {
-      id: 2253, name: 'Elixir Potency', format: 'multiplier', isRate: false, isGlobal: true,
+      id: 2253, name: 'Elixir Yield', format: 'multiplier', isRate: false, isGlobal: true,
       displayAsCostMultiplier: false,
     };
   }
@@ -352,8 +390,13 @@ function build(version, E) {
   assertNonEmpty('mercantileTree.bonusValues', mercantileTree, (n) => Array.isArray(n.bonusValues) && n.bonusValues.length > 0);
   assertNonEmpty('guildShop.bonusId', guildShop, (g) => g.bonusId != null);
   assertNonEmpty('wizardSpells.bonusId', wizardSpells, (s) => s.bonusId != null);
+  assertNonEmpty('wizardSpells.additionalBonusIds', wizardSpells, (s) => s.additionalBonusIds.length > 0);
   assertNonEmpty('spirits.targetSkillId', spirits, (s) => s.targetSkillId != null);
   assertNonEmpty('sigilPassives.targetSkillId', sigilPassives, (p) => p.targetSkillId != null);
+  assertNonEmpty('tomes.skillingBonus', tomes, (t) => t.skillingBonus != null);
+  if (Object.keys(sigilPassiveScaling.byBonusId).length === 0) {
+    throw new Error('Catalog extraction assertion failed: 0 entries for sigilPassiveScaling.byBonusId');
+  }
 
   // ---- acquisition sources for every item ----
   const sources = new Map();
@@ -418,7 +461,7 @@ function build(version, E) {
   return {
     version, saveSchema: 17, extractedAt: new Date().toISOString(),
     skills, actions, items, locations, wizards, wizardSpells, spiritSlots, spirits,
-    sigilPassives, aspects, concepts, mercantileTree, astralWeb, alteredWorlds,
+    sigilPassives, sigilPassiveScaling, aspects, concepts, mercantileTree, astralWeb, alteredWorlds,
     elixirs, potions, tonics, tomes, vipRanks, cauldronBuffs, guildShop, shopMaterials, itemTransforms, bonusDefs,
   };
 }

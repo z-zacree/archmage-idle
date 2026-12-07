@@ -2,16 +2,18 @@ import { useParams } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 import { Icon } from "../components/Icons";
 import { ItemEffectsPanel } from "../components/items/ItemEffectsPanel";
+import { StatBreakdownPopover } from "../components/StatBreakdownPopover";
 import { GoldAmount } from "../components/ui/GoldAmount";
 import {
 	type DescribedAcquisitionSource,
 	describeAcquisitionSource,
+	evaluateItemSellValue,
 	formatRawItemCategory,
 	isItemDiscovered,
 } from "../domain/itemsDirectory";
 import type { UsedInConsumer } from "../domain/types";
 import { useSession } from "../state/sessionContext";
-import { capitalize } from "../ui/format";
+import { capitalize, formatGold } from "../ui/format";
 import { getRarityTheme } from "../ui/themes";
 
 const CONSUMER_KIND_META: Record<UsedInConsumer["kind"], { label: string; badgeClass: string }> = {
@@ -138,6 +140,11 @@ export function ItemDetailView() {
 		return Boolean(cur && save && save.saveOneItems.has(cur.id));
 	});
 
+	const sellValueBreakdown = createMemo(() => {
+		const cur = item();
+		return cur ? evaluateItemSellValue(catalog, session.activeSave(), cur) : null;
+	});
+
 	return (
 		<Show
 			when={item()}
@@ -228,11 +235,54 @@ export function ItemDetailView() {
 									<div class="text-[10px] tracking-wider text-slate-400 uppercase">
 										Sell Value
 									</div>
-									<div class="mt-0.5 font-mono text-sm font-semibold text-amber-300">
-										<GoldAmount
-											amount={currentItem().sellValue}
-											iconClass="h-3.5 w-3.5 shrink-0"
-										/>
+									<div class="mt-0.5 flex items-center gap-2 font-mono text-sm font-semibold text-amber-300">
+										<Show
+											when={
+												session.activeSave() !== null &&
+												sellValueBreakdown() &&
+												sellValueBreakdown()!.factors.length > 0
+													? sellValueBreakdown()
+													: null
+											}
+											fallback={
+												<GoldAmount
+													amount={
+														sellValueBreakdown()?.effectiveValue ??
+														currentItem().sellValue
+													}
+													iconClass="h-3.5 w-3.5 shrink-0"
+												/>
+											}
+										>
+											{(bd) => (
+												<>
+													<StatBreakdownPopover
+														testId="item-detail-sell-value"
+														shortLabel="Gold"
+														displayValue={formatGold(
+															bd().effectiveValue,
+														)}
+														breakdown={bd()}
+														isCodexMode={false}
+														tone="amber"
+													/>
+													<Show
+														when={
+															Math.abs(
+																bd().effectiveValue -
+																	currentItem().sellValue,
+															) > 1e-6
+														}
+													>
+														<GoldAmount
+															amount={currentItem().sellValue}
+															class="text-[11px] font-normal text-slate-500 line-through"
+															iconClass="h-3 w-3 shrink-0"
+														/>
+													</Show>
+												</>
+											)}
+										</Show>
 									</div>
 								</div>
 

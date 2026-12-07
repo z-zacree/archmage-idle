@@ -1,5 +1,14 @@
+import { createBaseBreakdown, getBonusEngine } from "./bonusEngine";
 import type { Catalog } from "./catalog";
-import type { AcquisitionSource, EvaluatedSave, ItemDef, SigilPassiveDef } from "./types";
+import { BONUS_IDS } from "./ids";
+import { combineBreakdown } from "./stationBreakdown";
+import type {
+	AcquisitionSource,
+	EvaluatedSave,
+	ItemDef,
+	SigilPassiveDef,
+	StatBreakdown,
+} from "./types";
 
 export type ItemCategoryTab =
 	| "all"
@@ -142,10 +151,30 @@ export function matchesItemStatusFilter(
 	}
 }
 
+export function evaluateItemSellValue(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+	item: ItemDef,
+): StatBreakdown {
+	if (!save || item.sellValue <= 0) {
+		return createBaseBreakdown("Direct Sell Value", item.sellValue, "flat");
+	}
+	const engine = getBonusEngine(catalog, save);
+	const parts: StatBreakdown[] = [engine.evaluateGlobal(BONUS_IDS.SALE_PRICE, "archmage")];
+	if (catalog.tomeByItemId.has(item.id)) {
+		const tomeSale = engine.evaluateGlobal(BONUS_IDS.TOME_SALE_VALUE, "archmage");
+		if (tomeSale.factors.length > 0) parts.push(tomeSale);
+	}
+	const directSale = engine.evaluateGlobal(BONUS_IDS.DIRECT_SALE_VALUE, "archmage");
+	if (directSale.factors.length > 0) parts.push(directSale);
+	return combineBreakdown("Direct Sell Value", item.sellValue, parts, [], "flat");
+}
+
 export function filterAndSortItems(
 	items: readonly ItemDef[],
 	query: ItemsDirectoryQuery = {},
 	save: EvaluatedSave | null = null,
+	catalog?: Catalog,
 ): ItemDef[] {
 	const category = query.category ?? "all";
 	const search = query.search ?? "";
@@ -159,6 +188,9 @@ export function filterAndSortItems(
 			matchesItemStatusFilter(item, status, save),
 	);
 
+	const sellValueFor = (item: ItemDef): number =>
+		catalog && save ? evaluateItemSellValue(catalog, save, item).effectiveValue : item.sellValue;
+
 	return [...filtered].sort((a, b) => {
 		switch (sort) {
 			case "name":
@@ -166,7 +198,7 @@ export function filterAndSortItems(
 			case "owned":
 				return getOwnedQuantity(b.id, save) - getOwnedQuantity(a.id, save) || a.id - b.id;
 			case "sellValue":
-				return b.sellValue - a.sellValue || a.id - b.id;
+				return sellValueFor(b) - sellValueFor(a) || a.id - b.id;
 			case "default":
 			default:
 				return a.id - b.id;

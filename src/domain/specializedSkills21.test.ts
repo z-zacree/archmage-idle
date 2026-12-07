@@ -234,6 +234,9 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		expect(clearing.adjacentXpSynergyPct).toBeCloseTo(0.3, 5);
 		expect(clearing.ownedArtifactQty).toBe(11);
 		expect(clearing.overStockpileCap).toBe(true);
+		// Per-location Scavenging base XP matches extracted h9e(loc) (Loc 1 = 10, Loc 104 > Loc 1)
+		expect(clearing.xpBreakdown.baseValue).toBe(clearing.location.scavengingBaseXp);
+		expect(clearing.xpBreakdown.baseValue).toBe(10);
 		expect(clearing.xpBreakdown.factors.some((f) => f.id === "scavenging:adjSynergy:1")).toBe(
 			true,
 		);
@@ -272,7 +275,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		expect(codexMolten.xpBreakdown.combinedMultiplier).toBe(2);
 
 		// Save-loaded:
-		// Conquered loc 1 (accessible: 100, 200, 300); Diplomacy Range Lv 1 reaches 104 and 202 (Icicle Forest, Souls primary tribute!)
+		// Conquered loc 1 (accessible: 100, 200, 300); Diplomacy Range Lv 2 reaches 104 (dist 2 from 100) and 202 (Icicle Forest, dist 1 from 200, Souls primary tribute!)
 		// Diplomacy loc 104 at Lv 40 -> 20% tribute reduction, 20% loc DPS reduction
 		// Astral Web 61022 (Frontier Diplomacy x1.5 XP), 61047 (Efficient Tribute 2921 x0.9 item cost)
 		session.importSave(
@@ -291,7 +294,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 						})),
 					},
 					shop: {
-						diplomacyRangeLevel: 1,
+						diplomacyRangeLevel: 2,
 						diplomacySpilloverLevel: 2,
 					},
 					worldEngine: { allocated: [61022, 61047] },
@@ -302,7 +305,7 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 
 		const dip = session.evaluate(evaluateDiplomacyData);
 		expect(dip.locations).toHaveLength(64);
-		expect(dip.rangeLevel).toBe(1);
+		expect(dip.rangeLevel).toBe(2);
 		expect(dip.globalEnemyHpReduction).toBeCloseTo(
 			Math.min(0.5, (dip.diplomacySkillLevel - 1) * (0.5 / 99)),
 			6,
@@ -315,28 +318,30 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		expect(molten.tributeReduction.effectiveValue).toBeCloseTo(0.2, 5);
 		expect(molten.primaryTribute.isGold).toBe(true);
 		expect(molten.primaryTribute.effectiveAmount).toBe(
-			Math.max(1, Math.round(molten.primaryTribute.baseAmount * 0.8)),
+			Math.max(1, Math.floor(molten.primaryTribute.baseAmount * 0.8)),
 		);
 		expect(molten.additionalItemTribute).not.toBeNull();
 		expect(molten.additionalItemTribute!.itemId).toBe(600);
-		// Additional item tribute reflects both 20% tribute reduction AND 0.9x Efficient Tribute (2921)
+		// Additional item tribute reflects both 20% tribute reduction AND 0.9x Efficient Tribute (2921) with Math.floor
 		expect(molten.additionalItemTribute!.effectiveAmount).toBe(
-			Math.max(1, Math.round(molten.additionalItemTribute!.baseAmount * 0.8 * 0.9)),
+			Math.max(1, Math.floor(molten.additionalItemTribute!.baseAmount * 0.8 * 0.9)),
 		);
+		// Per-location Diplomacy base XP: floor(10 + diff * 2) -> Molten Cavern (diff 14) = 38, Dungeon x2 => 76 before Frontier Diplomacy
+		expect(molten.xpBreakdown.baseValue).toBe(Math.floor(10 + molten.location.difficulty * 2));
 		// Molten Cavern is unconquered & a Dungeon -> Frontier Diplomacy (61022) & Dungeon x2 XP both apply
 		expect(molten.xpBreakdown.factors.some((f) => f.id === "2930:astral:61022")).toBe(true);
 		expect(molten.xpBreakdown.factors.some((f) => f.id === "diplomacy:dungeonXp")).toBe(true);
 		// Enemy DPS reduction = 20% (loc Lv 40) + Diplomacy Lv 20 milestone (+10% 2623) = 30%
 		expect(molten.enemyDpsReduction).toBeCloseTo(0.3, 5);
 
-		// Non-Gold Primary Tribute location: Icicle Forest (202) uses Souls (itemId 3, base 52)
+		// Non-Gold Primary Tribute location: Icicle Forest (202) uses Souls (itemId 3, raw base 53)
 		const icicle = dip.locations.find((l) => l.location.id === 202)!;
 		expect(icicle.primaryTribute.isGold).toBe(false);
 		expect(icicle.primaryTribute.itemId).toBe(3);
-		expect(icicle.primaryTribute.baseAmount).toBe(52);
+		expect(icicle.primaryTribute.baseAmount).toBe(53);
 		// Lv 10 -> 5% tribute reduction, plus 0.9x Efficient Tribute (2921) on non-Gold primary tribute
 		expect(icicle.primaryTribute.effectiveAmount).toBe(
-			Math.max(1, Math.round(52 * 0.95 * 0.9)),
+			Math.max(1, Math.floor(53 * 0.95 * 0.9)),
 		);
 	});
 });

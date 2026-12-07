@@ -73,13 +73,14 @@ export function evaluateScavengingData(
 			}
 		}
 
+		const locBaseXp = loc.scavengingBaseXp;
 		const adjacentXpSynergyPct = adjacentLevelSum * 0.01;
 		let xpBreakdown: StatBreakdown;
 		let outputBreakdown: StatBreakdown;
 		let artifactChance: StatBreakdown;
 
 		if (!save || !artRateBd || !matQtyBd) {
-			xpBreakdown = stats.xp;
+			xpBreakdown = createBaseBreakdown("Scavenging XP", locBaseXp, "xp");
 			outputBreakdown = stats.output;
 			artifactChance = createBaseBreakdown(
 				"Mysterious Artifact Chance",
@@ -101,13 +102,7 @@ export function evaluateScavengingData(
 							},
 						]
 					: [];
-			const rawXp = combineBreakdown(
-				"Scavenging XP",
-				stats.xp.baseValue,
-				[stats.xp],
-				xpExtra,
-				"xp",
-			);
+			const rawXp = combineBreakdown("Scavenging XP", locBaseXp, [stats.xp], xpExtra, "xp");
 			xpBreakdown = {
 				...rawXp,
 				effectiveValue: Math.floor(rawXp.effectiveValue),

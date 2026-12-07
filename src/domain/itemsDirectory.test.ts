@@ -5,6 +5,7 @@ import type { ItemDef } from "./types";
 import {
 	countItemsByCategoryTab,
 	describeAcquisitionSource,
+	evaluateItemSellValue,
 	filterAndSortItems,
 	getItemCategoryTab,
 	ITEM_CATEGORY_TABS,
@@ -242,5 +243,32 @@ describe("itemsDirectory domain logic (#16)", () => {
 		);
 		expect(described1450.some((d) => d.badge === "Aspect Forge")).toBe(true);
 		expect(described1450.some((d) => d.route === "/items/1000")).toBe(true);
+	});
+
+	it("computes effective Direct Sell Value with SALE_PRICE (2050), TOME_SALE_VALUE (2935), and DIRECT_SALE_VALUE (2936)", () => {
+		const tome = catalog.itemById.get(700)!;
+		const mat = catalog.itemById.get(556)!;
+
+		// Codex mode returns raw sellValue
+		expect(evaluateItemSellValue(catalog, null, tome).effectiveValue).toBe(tome.sellValue);
+
+		const encoded = encodeSaveString({
+			version: 17,
+			gameVersion: "3.0.10",
+			timestamp: 1765009200000,
+			activeGameMode: "standard",
+			conceptUpgrades: { upgrades: { "3036": 4 } }, // x1.20 Sale Price (2050)
+			worldEngine: { allocated: [61053, 61054] }, // x5 Tome Sale Value (2935), x2 Direct Sale Value (2936)
+		});
+		const save = evaluateSaveState(decodeSaveString(encoded), catalog);
+
+		expect(evaluateItemSellValue(catalog, save, mat).effectiveValue).toBeCloseTo(
+			mat.sellValue * 1.2 * 2,
+			4,
+		);
+		expect(evaluateItemSellValue(catalog, save, tome).effectiveValue).toBeCloseTo(
+			tome.sellValue * 1.2 * 5 * 2,
+			4,
+		);
 	});
 });

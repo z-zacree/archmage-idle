@@ -152,22 +152,30 @@ export function OverviewView() {
 									<For
 										each={[
 											{
-												label: "Skills (40%)",
+												label: save().completion.isNgPlus
+													? "Skills (32%)"
+													: "Skills (40%)",
 												pct: save().completion.skillsPercent,
 												color: "#818cf8",
 											},
 											{
-												label: "World Map (20%)",
+												label: save().completion.isNgPlus
+													? "World Map (16%)"
+													: "World Map (20%)",
 												pct: save().completion.mapPercent,
 												color: "#34d399",
 											},
 											{
-												label: "Guild & Wizards (20%)",
+												label: save().completion.isNgPlus
+													? "Guild & Wizards (16%)"
+													: "Guild & Wizards (20%)",
 												pct: save().completion.guildPercent,
 												color: "#38bdf8",
 											},
 											{
-												label: "Item Codex (20%)",
+												label: save().completion.isNgPlus
+													? "Item Codex (16%)"
+													: "Item Codex (20%)",
 												pct: save().completion.itemsPercent,
 												color: "#f5b942",
 											},

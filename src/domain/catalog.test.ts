@@ -75,4 +75,25 @@ describe("Catalog (bundled v3.0.10)", () => {
 		expect(catalog.skillById.get(16)?.unlock?.listedGold).toBe(230_000_000);
 		expect(catalog.skillById.get(16)?.unlock?.requiredGuildRank).toBe(5);
 	});
+
+	it("preserves extracted Zee sigil values, sigil scaling table, Tome skillingBonus, Miravel additionalBonusIds, and rawBaseSouls", () => {
+		expect(catalog.sigilPassives.find((s) => s.itemId === 1060)?.combatBonusValue).toBeCloseTo(
+			0.094,
+			6,
+		);
+		expect(catalog.sigilPassiveScaling.default).toEqual({ scale: 0.15, cap: 0.15 });
+		expect(catalog.sigilPassiveScaling.byBonusId["2060"]).toEqual({ scale: 0.1, cap: 0.3 });
+		expect(catalog.tomes.every((t) => t.skillingBonus != null)).toBe(true);
+		expect(catalog.tomeByItemId.get(721)?.skillingBonus).toMatchObject({
+			bonusId: 2073,
+			skillId: 15,
+			bonusValue: 0.25,
+		});
+		expect(catalog.wizardSpellById.get(1175)?.additionalBonusIds).toEqual([2850, 2851, 2852]);
+		// Unreduced raw diplomacy tribute on Loc 1 (10999 -> Lv1 reduces 0.5% to 10944)
+		expect(catalog.locationById.get(1)?.diplomacyTribute?.amount).toBe(10999);
+		expect(catalog.locationById.get(104)?.rawBaseSouls).toBeGreaterThan(
+			catalog.locationById.get(104)!.baseSouls,
+		);
+	});
 });

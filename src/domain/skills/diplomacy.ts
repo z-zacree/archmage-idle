@@ -93,11 +93,13 @@ export function evaluateDiplomacyData(
 			: null;
 		let enemyDpsReduction = 0;
 
+		const locBaseXp = Math.floor(10 + loc.difficulty * 2);
+
 		if (!save || !engine || !frontierXpBd) {
 			if (dungeonXpFactor.length > 0) {
 				const rawXp = combineBreakdown(
 					"Diplomacy XP",
-					stats.xp.baseValue,
+					locBaseXp,
 					[stats.xp],
 					dungeonXpFactor,
 					"xp",
@@ -105,7 +107,7 @@ export function evaluateDiplomacyData(
 				);
 				xpBreakdown = { ...rawXp, effectiveValue: Math.floor(rawXp.effectiveValue) };
 			} else {
-				xpBreakdown = stats.xp;
+				xpBreakdown = createBaseBreakdown("Diplomacy XP", locBaseXp, "xp");
 			}
 			tributeReduction = createBaseBreakdown("Tribute Reduction", 0, "percent");
 		} else {
@@ -115,7 +117,7 @@ export function evaluateDiplomacyData(
 			}
 			const rawXp = combineBreakdown(
 				"Diplomacy XP",
-				stats.xp.baseValue,
+				locBaseXp,
 				xpParts,
 				dungeonXpFactor,
 				"xp",
@@ -152,7 +154,7 @@ export function evaluateDiplomacyData(
 				isGold: primaryIsGold,
 				baseAmount: basePrimaryAmount,
 				effectiveAmount:
-					basePrimaryAmount > 0 ? Math.max(1, Math.round(basePrimaryAmount * primaryMult)) : 0,
+					basePrimaryAmount > 0 ? Math.max(1, Math.floor(basePrimaryAmount * primaryMult)) : 0,
 			};
 			if (addItem) {
 				additionalItemTribute = {
@@ -160,7 +162,7 @@ export function evaluateDiplomacyData(
 					baseAmount: addItem.amount,
 					effectiveAmount: Math.max(
 						1,
-						Math.round(addItem.amount * (1 - effRed) * itemCostMult),
+						Math.floor(addItem.amount * (1 - effRed) * itemCostMult),
 					),
 				};
 			}

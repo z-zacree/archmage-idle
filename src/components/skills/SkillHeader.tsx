@@ -280,7 +280,7 @@ export function SkillHeader(props: SkillHeaderProps) {
 					>
 						<Icon name="flame" class="h-3.5 w-3.5" />
 						<span>
-							Cauldron T{props.bonusSummary.cauldron.tier}:{" "}
+							Cauldron T{props.bonusSummary.cauldron.tier + 1}:{" "}
 							<strong class="font-mono tabular-nums">
 								{props.bonusSummary.cauldron.buffLabel}
 							</strong>

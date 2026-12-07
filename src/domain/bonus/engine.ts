@@ -184,10 +184,19 @@ export class BonusEngine {
 		const norm = normalizeBonusId(bonusId);
 		const def = this.catalog.bonusDefs[String(norm)];
 		const format = def?.format ?? "multiplier";
+		let baseValue = format === "multiplier" ? 1 : 0;
+		if (norm === BONUS_IDS.CRIT_DAMAGE) {
+			baseValue = 1.5;
+		} else if (
+			norm === BONUS_IDS.WIZARD_STARTING_LEVEL ||
+			norm === BONUS_IDS.SPIRIT_STARTING_LEVEL
+		) {
+			baseValue = 1;
+		}
 		return {
 			name: def?.name ?? `Bonus ${norm}`,
 			format,
-			baseValue: format === "multiplier" ? 1 : 0,
+			baseValue,
 		};
 	}
 

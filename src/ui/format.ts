@@ -4,19 +4,23 @@ export function formatDuration(ms: number): string {
 }
 
 export function formatGold(gold: number): string {
-	if (gold >= 1e12) return `${Number((gold / 1e12).toFixed(2))}T`;
-	if (gold >= 1e9) return `${Number((gold / 1e9).toFixed(2))}B`;
-	if (gold >= 1e6) return `${Number((gold / 1e6).toFixed(1))}M`;
-	if (gold >= 1e3) return `${Number((gold / 1e3).toFixed(1))}k`;
-	if (gold > 0 && gold < 1) return Number(gold.toFixed(2)).toLocaleString();
-	return Math.round(gold).toLocaleString();
+	const abs = Math.abs(gold);
+	const sign = gold < 0 ? "-" : "";
+	if (abs >= 1e12) return `${sign}${Number((abs / 1e12).toFixed(2))}T`;
+	if (abs >= 1e9) return `${sign}${Number((abs / 1e9).toFixed(2))}B`;
+	if (abs >= 1e6) return `${sign}${Number((abs / 1e6).toFixed(1))}M`;
+	if (abs >= 1e3) return `${sign}${Number((abs / 1e3).toFixed(1))}k`;
+	if (abs > 0 && abs < 1) return `${sign}${Number(abs.toFixed(2)).toLocaleString()}`;
+	return `${sign}${Math.round(abs).toLocaleString()}`;
 }
 
 export function formatCompactNumber(val: number): string {
-	if (val >= 1e9) return `${(val / 1e9).toFixed(2)}B`;
-	if (val >= 1e6) return `${(val / 1e6).toFixed(2)}M`;
-	if (val >= 1e4) return `${(val / 1e3).toFixed(1)}k`;
-	return Math.round(val).toLocaleString();
+	const abs = Math.abs(val);
+	const sign = val < 0 ? "-" : "";
+	if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
+	if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+	if (abs >= 1e4) return `${sign}${(abs / 1e3).toFixed(1)}k`;
+	return `${sign}${Math.round(abs).toLocaleString()}`;
 }
 
 export function formatChancePct(val: number): string {

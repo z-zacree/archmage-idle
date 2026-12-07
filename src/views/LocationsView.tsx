@@ -89,6 +89,16 @@ export function LocationsView() {
 		setDungeonsOnly(false);
 		setStatusFilter("all");
 		setSearch("");
+		if (searchParams.dungeons) {
+			setSearchParams({ dungeons: undefined });
+		}
+	};
+
+	const handleDungeonsToggle = (checked: boolean) => {
+		setDungeonsOnly(checked);
+		if (!checked && searchParams.dungeons) {
+			setSearchParams({ dungeons: undefined });
+		}
 	};
 
 	const selectLocation = (locId: number) => {
@@ -151,7 +161,7 @@ export function LocationsView() {
 					{/* Dungeons Only Kobalte Switch */}
 					<Switch
 						checked={dungeonsOnly()}
-						onChange={setDungeonsOnly}
+						onChange={handleDungeonsToggle}
 						data-testid="locations-dungeons-toggle"
 						aria-checked={dungeonsOnly() ? "true" : "false"}
 						class={[

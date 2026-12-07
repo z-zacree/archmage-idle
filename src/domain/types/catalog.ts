@@ -175,6 +175,7 @@ export interface LocationDef {
 	firstTimeReward: ItemRef | null;
 	conqueredReward: ItemRef | null;
 	baseSouls: number;
+	rawBaseSouls: number;
 	baseEnemyHp: number | null;
 	baseEnemyDmg: number | null;
 	mysteriousArtifactId: number | null;
@@ -182,6 +183,7 @@ export interface LocationDef {
 	artifactLevel: number | null;
 	uniqueArtifactPool: number[];
 	artifactDropChance: number;
+	scavengingBaseXp: number;
 	diplomacyTribute: { itemId: number; amount: number; additionalItem?: ItemRef } | null;
 }
 
@@ -208,6 +210,16 @@ export interface SpiritDef {
 	maxBonus: number;
 	bonusMode: string;
 	targetSkillId: number | null;
+}
+
+export interface SigilPassiveScalingRule {
+	scale: number;
+	cap: number;
+}
+
+export interface SigilPassiveScalingTable {
+	default: SigilPassiveScalingRule;
+	byBonusId: Record<string, SigilPassiveScalingRule>;
 }
 
 export interface SigilPassiveDef {
@@ -302,6 +314,13 @@ export interface TonicDef {
 	effects: { type: string; value: number }[];
 }
 
+export interface TomeSkillingBonusDef {
+	bonusId: number;
+	skillId: number | null;
+	bonusValue: number;
+	bonusDescription: string;
+}
+
 export interface TomeDef {
 	itemId: number;
 	elementType: string;
@@ -309,6 +328,7 @@ export interface TomeDef {
 	arcanePulseMultiplier: number;
 	wizardSpellDamageMultiplier: number;
 	wizardCastRateBonus: number;
+	skillingBonus: TomeSkillingBonusDef | null;
 }
 
 export interface VipRankDef {
@@ -348,6 +368,7 @@ export interface CatalogData {
 		baseCooldownMs: number | null;
 		baseDamage: number | null;
 		bonusId: number | null;
+		additionalBonusIds: number[];
 		targetSkillId: number | null;
 		baseBonusValue: number | null;
 		maxBonusMultiplier: number | null;
@@ -364,6 +385,7 @@ export interface CatalogData {
 	}[];
 	spirits: SpiritDef[];
 	sigilPassives: SigilPassiveDef[];
+	sigilPassiveScaling: SigilPassiveScalingTable;
 	aspects: AspectDef[];
 	concepts: ConceptDef[];
 	mercantileTree: MercantileNodeDef[];

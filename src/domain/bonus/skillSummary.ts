@@ -69,7 +69,7 @@ export function evaluateSkillBonusSummary(
 	let mana: SkillBonusSummary["mana"] = null;
 	if (skillId === SKILL_IDS.ATTUNEMENT) {
 		const attLevel = save ? (save.skills.get(SKILL_IDS.ATTUNEMENT)?.level ?? 1) : 1;
-		const poolBd = engine.evaluateGlobal(BONUS_IDS.ATTUNEMENT_MANA_REDUCTION, "archmage");
+		const poolBd = engine.evaluateGlobal(BONUS_IDS.MANA_POOL_BONUS, "archmage");
 		const regenBd = engine.evaluateGlobal(BONUS_IDS.MANA_REGEN, "archmage");
 		const pulseBd = engine.evaluateGlobal(BONUS_IDS.ARCANE_PULSE_FLAT_DMG, "archmage");
 		mana = {

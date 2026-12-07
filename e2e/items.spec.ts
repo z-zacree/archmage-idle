@@ -122,24 +122,12 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(resultCount).toHaveText('Showing 405 of 405 Items');
     await expect(searchInput).toHaveValue('');
 
-    // 3. Ownership / Discovery / Legacy status filters in Codex mode (no save loaded)
-    await statusSelect.selectOption('owned');
-    await expect(resultCount).toHaveText('Showing 0 of 405 Items');
-    await expect(page.getByText(/Import an AT1: save export/i)).toBeVisible();
-
-    await statusSelect.selectOption('discovered');
-    await expect(resultCount).toHaveText('Showing 0 of 405 Items');
-
-    await statusSelect.selectOption('unowned');
-    await expect(resultCount).toHaveText('Showing 405 of 405 Items');
-
-    await statusSelect.selectOption('undiscovered');
-    await expect(resultCount).toHaveText('Showing 405 of 405 Items');
-
-    await statusSelect.selectOption('legacy');
-    await expect(resultCount).toHaveText('Showing 0 of 405 Items');
-
-    await statusSelect.selectOption('all');
+    // 3. In Codex mode (no save loaded), save-only status options are disabled and empty Legacy option is hidden
+    await expect(statusSelect.locator('option[value="owned"]')).toBeDisabled();
+    await expect(statusSelect.locator('option[value="unowned"]')).toBeDisabled();
+    await expect(statusSelect.locator('option[value="discovered"]')).toBeDisabled();
+    await expect(statusSelect.locator('option[value="undiscovered"]')).toBeDisabled();
+    await expect(statusSelect.locator('option[value="legacy"]')).toHaveCount(0);
     await expect(resultCount).toHaveText('Showing 405 of 405 Items');
 
     // 4. Sorting: Default (Catalog Order), Name (A-Z), Sell Value (desc)
@@ -217,6 +205,7 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
 
     await page.goto('/items/700');
     await expect(page.getByTestId('item-special-effects')).toContainText(/Spell Tome/i);
+    await expect(page.getByTestId('tome-skilling-bonus')).toBeVisible();
 
     await page.goto('/items/556');
     const actionUsedIn = page.getByTestId('used-in-panel').getByRole('link', { name: /Basic Fire Rune/i });

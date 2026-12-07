@@ -258,7 +258,7 @@ export function evaluateLocationStats(
 	};
 
 	// Enemy Attack DPS: qp * (1 - eff(2520)) * (1 - min(0.95, aQ(locLevel) + eff(2623)))
-	const dmgRed2520 = engine.evaluateGlobal(BONUS_IDS.COMBAT_DROP_CHANCE, "archmage");
+	const dmgRed2520 = engine.evaluateGlobal(BONUS_IDS.ENEMY_DAMAGE_REDUCTION, "archmage");
 	const dmgRed2623 = engine.evaluateGlobal(BONUS_IDS.DIPLOMACY_GLOBAL_DPS_RED, "archmage");
 	const enemyDmgRed = Math.min(0.95, Math.max(0, dmgRed2520.effectiveValue));
 	const { locDpsRed: locDipDpsRed, total: totalDipDpsRed } = computeDiplomacyEnemyDpsReduction(
@@ -272,7 +272,7 @@ export function evaluateLocationStats(
 		const sources = dmgRed2520.factors.map((f) => f.label).join(", ");
 		dpsFactors.push({
 			id: "2520:enemyDamageReduction",
-			bonusId: BONUS_IDS.COMBAT_DROP_CHANCE,
+			bonusId: BONUS_IDS.ENEMY_DAMAGE_REDUCTION,
 			label: sources || "Enemy Damage Reduction",
 			sourceCategory: dmgRed2520.factors[0]?.sourceCategory ?? "sigil",
 			channel: "multiplicative",
@@ -312,7 +312,7 @@ export function evaluateLocationStats(
 	}
 	const rawSouls = combineBreakdown(
 		"Souls / Victory",
-		loc.baseSouls,
+		loc.rawBaseSouls,
 		soulParts,
 		makeTonicFactor(tonic, "combatSoulDrops", BONUS_IDS.SOUL_GAIN),
 		"flat",
@@ -325,9 +325,9 @@ export function evaluateLocationStats(
 
 	// Drop Chance (2011 * tonic) & Drop Quantity (2939 * ice 2911 * tonic)
 	const dropChanceParts: StatBreakdown[] = [
-		engine.evaluateGlobal(BONUS_IDS.COMBAT_LOOT_QUANTITY, "archmage"),
+		engine.evaluateGlobal(BONUS_IDS.COMBAT_DROP_RATE, "archmage"),
 	];
-	const dropChanceExtra = makeTonicFactor(tonic, "combatDropChance", BONUS_IDS.COMBAT_LOOT_QUANTITY);
+	const dropChanceExtra = makeTonicFactor(tonic, "combatDropChance", BONUS_IDS.COMBAT_DROP_RATE);
 
 	const dropQtyParts: StatBreakdown[] = [
 		engine.evaluateGlobal(BONUS_IDS.RICHER_SPOILS, "archmage"),
@@ -361,7 +361,7 @@ export function evaluateLocationStats(
 					...dropQtyExtra,
 					{
 						id: `2011:overflow:${entry.itemId}`,
-						bonusId: BONUS_IDS.COMBAT_LOOT_QUANTITY,
+						bonusId: BONUS_IDS.COMBAT_DROP_RATE,
 						label: "Drop Chance Overflow (>100%)",
 						sourceCategory: "overflow",
 						channel: "multiplicative" as const,

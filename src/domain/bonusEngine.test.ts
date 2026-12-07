@@ -384,11 +384,11 @@ describe("1:1 Bonus Source Replay (#18)", () => {
 		const engine = buildBonusEngine(catalog, save);
 
 		// 1. Global XP (2001) for Archmage:
-		// Multiplicative: Concept 3003 (1.05) * Mercantile 30 (1.10) * Cauldron Fire T5 Hearth+Crucible (3.0) * Sigil 1004 (1.30) * VIP4 (1.10)
+		// Multiplicative: Concept 3003 (1.05) * Mercantile 30 (1.10) * Cauldron Fire T5 Hearth+Crucible (3.0) * Sigil 1004 scaled (1 + 0.30*0.1 = 1.03) * VIP4 (1.10)
 		// Additive: Guild Shop #6 x2 (+0.10) -> (1 + 0.10) = 1.10
 		// Crystallis is Commander so its passive does NOT apply!
 		const xpArch = engine.evaluateGlobal(2001, "archmage");
-		const expectedXpMult = 1.05 * 1.1 * 3.0 * 1.3 * 1.1;
+		const expectedXpMult = 1.05 * 1.1 * 3.0 * 1.03 * 1.1;
 		expect(xpArch.multiplicativeProduct).toBeCloseTo(expectedXpMult, 5);
 		expect(xpArch.additiveSum).toBeCloseTo(0.1, 6);
 		expect(xpArch.effectiveValue).toBeCloseTo(expectedXpMult * 1.1, 5);
@@ -430,8 +430,11 @@ describe("1:1 Bonus Source Replay (#18)", () => {
 		// 8. Era Stability Wizard Spell Cast Speed (2421): 50 * 0.0015 = 0.075
 		expect(engine.evaluateGlobal(2421, "archmage").effectiveValue).toBeCloseTo(0.075, 6);
 
-		// 9. Preserve (2040): Concept 3008 (+0.03) + Sigil 1002 (+0.018) = 0.048, Cap Increase (2041) = 0.01
-		expect(engine.evaluateGlobal(2040, "archmage").effectiveValue).toBeCloseTo(0.048, 6);
+		// 9. Preserve (2040): Concept 3008 (+0.03) + Sigil 1002 scaled (+0.018 * 0.3 = +0.0054) = 0.0354, Cap Increase (2041) = 0.01
+		expect(engine.evaluateGlobal(2040, "archmage").effectiveValue).toBeCloseTo(
+			0.03 + 0.018 * 0.3,
+			6,
+		);
 		expect(engine.evaluateGlobal(2041, "archmage").effectiveValue).toBeCloseTo(0.01, 6);
 
 		// 10. Equipped Aspect (1454): 3.0518 on 2900
@@ -561,6 +564,8 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 					currentElement: "chromatic",
 					currentTier: 5, // x2.0 global rate
 				},
+				conceptUpgrades: { upgrades: { "3005": 8 } }, // +40% global rate
+				guildShop: { purchases: { "14": 2 } }, // +10% additive global rate
 				elixirs: { selectedElixirs: { "1": 871 } }, // Primordial Ember: x1.25 rate
 				inventory: {
 					items: [
@@ -671,18 +676,19 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		expect(ember100.manaCost!.effectiveValue).toBeCloseTo(3.5, 5);
 	});
 
-	it("applies Potent Elixirs (3011), Experience Medallion (1218), and fractional Spell Tome damage accurately", () => {
+	it("applies Potent Elixirs (3011), Experience Medallion (1218), Skilling Tome registration, and does not leak Spell Tome into global 2869/2022", () => {
 		const save = evaluateSaveState(
 			makeSave({
-				unlock: { unlockedSkills: [1, 17] },
-				actionUnlock: { unlockedActions: [1, 1414] },
+				unlock: { unlockedSkills: [1, 15, 17] },
+				actionUnlock: { unlockedActions: [1, 1200, 1414] },
 				conceptUpgrades: { upgrades: { "3011": 4 } }, // Potent Elixirs Lv 4 => x1.20 elixir strength
 				elixirs: { selectedElixirs: { "1": 850 } }, // Wisp Elixir: base x1.10 -> 1 + 0.10 * 1.20 = x1.12
 				inventory: { items: [[850, 10]] },
 				battle: {
 					loadout: {
 						skillingArtifactId: 1218, // Experience Medallion: +20% Wizard XP on 2863
-						spellTomeId: 700, // fractional wizardSpellDamageMultiplier = 0.03 => x1.03 on 2869
+						skillingTomeId: 721, // Ice Manual: Attunement Output x1.25 (2073 @ 15)
+						spellTomeId: 745, // Tempest Compendium: combat slot must NOT leak into global 2869 or 2022
 					},
 				},
 			}),
@@ -690,8 +696,11 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		);
 
 		const engine = buildBonusEngine(catalog, save);
-		// Spell Tome 700 fractional 0.03 -> x1.03 (not x0.03!)
-		expect(engine.evaluateGlobal(2869, "archmage").effectiveValue).toBeCloseTo(1.03, 5);
+		// Spell Tome does not register into global 2869 or 2022
+		expect(engine.evaluateGlobal(2869, "archmage").effectiveValue).toBeCloseTo(1, 5);
+		expect(engine.evaluateGlobal(2022, "archmage").effectiveValue).toBeCloseTo(0, 5);
+		// Skilling Tome 721 registers Attunement Output x1.25 on 2073 @ 15
+		expect(engine.evaluateSkill(15, 2073, "archmage").effectiveValue).toBeCloseTo(1.25, 5);
 
 		// Potent Elixirs scales Wisp Elixir from 1.10 to 1.12
 		const study = evaluateActionStats(catalog, save, 1);
@@ -705,5 +714,111 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		const artFactor = lecture.wizardXp!.factors.find((f) => f.id === "2863:artifact:1218");
 		expect(artFactor).toBeDefined();
 		expect(artFactor!.value).toBeCloseTo(0.2, 5);
+	});
+
+	it("groups, scales, and caps Sigil Passives (AJe + Zee), registers Wizard additionalBonusIds without Commander/Acolyte 2022 leak, and applies Attunement Elemental Synergy", () => {
+		const allSigilItems: [number, number][] = catalog.sigilPassives.map((s) => [s.itemId, 1]);
+		const save = evaluateSaveState(
+			makeSave({
+				unlock: { unlockedSkills: [1, 15] },
+				actionUnlock: { unlockedActions: [1220, 1200] },
+				shop: { attunementElementalSynergyPurchased: true },
+				map: {
+					currentLocationId: 202, // Icicle Forest (ice)
+					locationProgress: [{ locationId: 1, victories: 10, conquered: true }],
+				},
+				xp: {
+					actionExperience: [{ actionId: 1220, actionLevel: 59, experience: 0 }], // -27.5% AL mana reduction
+				},
+				inventory: { items: allSigilItems },
+				wizards: {
+					wizards: [
+						// Miravel (1001, manager) has bonusId 2252 + additionalBonusIds [2850, 2851, 2852]
+						[
+							1001,
+							{
+								wizardId: 1001,
+								isUnlocked: true,
+								level: 30,
+								xp: 0,
+								xpToNextLevel: 100,
+								currentRole: "manager",
+							},
+						],
+						// Voltaris (1002, commander) registers 2867 burstForce ONLY, NOT 2022 cast speed
+						[
+							1002,
+							{
+								wizardId: 1002,
+								isUnlocked: true,
+								level: 30,
+								xp: 0,
+								xpToNextLevel: 100,
+								currentRole: "commander",
+							},
+						],
+					],
+				},
+				worldEngine: { allocated: [61038] }, // Elemental Contrast (2932): x1.2 mismatched output
+			}),
+			catalog,
+		);
+
+		const engine = buildBonusEngine(catalog, save);
+
+		// All 38 sigils owned -> Global Rate (2060) scales by 0.1 (raw sum 1.77 -> x1.177), Spell Damage (2020) scales by 0.3 (1.2634), Enemy Dmg Red (2520) = min(0.05, 0.094*0.5 = 0.047)
+		expect(engine.evaluateGlobal(2060, "archmage").effectiveValue).toBeCloseTo(1.177, 5);
+		expect(engine.evaluateGlobal(2020, "archmage").effectiveValue).toBeCloseTo(1.2634, 4);
+		expect(engine.evaluateGlobal(2520, "archmage").effectiveValue).toBeCloseTo(0.047, 5);
+
+		// In Echo Workshop (60003, sigil x1.25), Spell Damage (2020: 0.2634 * 1.25 = 0.32925) and Enemy Dmg Red (2520: 0.047 * 1.25 = 0.05875) both hit their hard caps (0.30 and 0.05)!
+		const echoSave = evaluateSaveState(
+			makeSave({
+				activeGameMode: "standard_ng_plus_1",
+				inventory: { items: allSigilItems },
+				worldEngine: {
+					attempt: {
+						id: "echo1",
+						parentId: null,
+						sequence: 1,
+						worldId: 60003,
+						definitionRevision: 1,
+						startedAt: 1,
+						endedAt: null,
+						completion: 0,
+						status: "active",
+					},
+				},
+			}),
+			catalog,
+		);
+		const echoEngine = buildBonusEngine(catalog, echoSave);
+		expect(echoEngine.evaluateGlobal(2020, "archmage").effectiveValue).toBeCloseTo(1.3, 5);
+		expect(echoEngine.evaluateGlobal(2520, "archmage").effectiveValue).toBeCloseTo(0.05, 5);
+		// Default base values for Crit Damage (2024) and Starting Levels (2946, 2947)
+		expect(engine.getBonusMeta(2024).baseValue).toBe(1.5);
+		expect(engine.getBonusMeta(2946).baseValue).toBe(1);
+		expect(engine.getBonusMeta(2947).baseValue).toBe(1);
+
+		// Miravel registers across all 4 Epiphany bonus IDs identically
+		const mir2252 = engine.evaluateGlobal(2252, "archmage").effectiveValue;
+		expect(mir2252).toBeGreaterThan(0.05);
+		expect(engine.evaluateGlobal(2850, "archmage").effectiveValue).toBeCloseTo(mir2252, 6);
+		expect(engine.evaluateGlobal(2851, "archmage").effectiveValue).toBeCloseTo(mir2252, 6);
+		expect(engine.evaluateGlobal(2852, "archmage").effectiveValue).toBeCloseTo(mir2252, 6);
+
+		// Commander Voltaris does NOT register 2022 cast speed (only sigil passives are on 2022)
+		const cast2022 = engine.evaluateGlobal(2022, "archmage");
+		expect(cast2022.factors.some((f) => f.sourceCategory === "wizard")).toBe(false);
+
+		// Attunement Ice Frost Wisp (1220, base 14 mana, AL 59 = -27.5%) on Ice location 202 -> -25% synergy => 14 * 0.475 = 6.65 mana & x1.25 synergy rate
+		const frostWisp = evaluateActionStats(catalog, save, 1220);
+		expect(frostWisp.manaCost!.effectiveValue).toBeCloseTo(6.65, 5);
+		expect(frostWisp.rate.factors.find((f) => f.id === "2870:attunement:synergyRate")?.value).toBeCloseTo(1.25, 5);
+
+		// Mismatched Fire Ember Spark (1200) on Ice location 202 gets Elemental Contrast (x1.2 output) and no synergy
+		const emberSpark = evaluateActionStats(catalog, save, 1200);
+		expect(emberSpark.rate.factors.some((f) => f.id === "2870:attunement:synergyRate")).toBe(false);
+		expect(emberSpark.output.factors.some((f) => f.bonusId === 2932)).toBe(true);
 	});
 });

@@ -1,4 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
+import { getBonusEngine } from "../../domain/bonusEngine";
+import { BONUS_IDS } from "../../domain/ids";
 import type { ActionDef, ActionStats } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { compressionBadge, formatChancePct, formatInt } from "../../ui/format";
@@ -104,9 +106,21 @@ export interface ActionCardProps {
 }
 
 export function ActionCard(props: ActionCardProps) {
+	const session = useSession();
 	const [showAllReagents, setShowAllReagents] = createSignal(false);
 
-	const unlockGold = () => getUnlockGold(props.action);
+	const baseUnlockGold = () => getUnlockGold(props.action);
+	const unlockGold = () => {
+		const base = baseUnlockGold();
+		if (base <= 0) return 0;
+		const save = session.activeSave();
+		if (!save) return base;
+		const discount = getBonusEngine(session.catalog, save).evaluateGlobal(
+			BONUS_IDS.ACTION_UNLOCK_DISCOUNT,
+			"archmage",
+		).effectiveValue;
+		return Math.max(1, Math.floor(base / Math.max(1e-6, discount)));
+	};
 	const isLocked = () => !props.stats.unlocked;
 	const hasOutputs = () => props.action.itemOutputs.length > 0;
 	const hasInputs = () => props.action.itemInputs.length > 0;
@@ -186,8 +200,15 @@ export function ActionCard(props: ActionCardProps) {
 
 						<Show when={isLocked() && unlockGold() > 0}>
 							<span class="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300/90 tabular-nums">
-								<GoldAmount amount={unlockGold()} iconClass="h-3 w-3 shrink-0" /> ·
-								Req Lv {props.action.progressionLevel}
+								<GoldAmount amount={unlockGold()} iconClass="h-3 w-3 shrink-0" />
+								<Show when={unlockGold() !== baseUnlockGold()}>
+									<GoldAmount
+										amount={baseUnlockGold()}
+										class="text-slate-500 line-through"
+										iconClass="h-2.5 w-2.5 shrink-0"
+									/>
+								</Show>{" "}
+								· Req Lv {props.action.progressionLevel}
 							</span>
 						</Show>
 					</div>

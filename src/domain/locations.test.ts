@@ -244,9 +244,9 @@ describe("Locations & Drop Tables (#19)", () => {
 		// Diplomacy global skill level (> Lv 10) reduces Enemy Max HP across all locations
 		expect(crystal.enemyHp.effectiveValue).toBeLessThan(rawCrystal.baseEnemyHp ?? 0);
 		expect(crystal.enemyHp.factors[0]?.sourceCategory).toBe("diplomacy");
-		// Enemy DPS = base * (1 - 0.05 Sigil 2520) * (1 - (0.10 locDip + 0.10 Diplomacy Lv 10 milestone 2623))
+		// Enemy DPS = base * (1 - 0.047 scaled Zee Sigil 1060 on 2520) * (1 - (0.10 locDip + 0.10 Diplomacy Lv 10 milestone 2623))
 		expect(crystal.enemyDps.effectiveValue).toBeCloseTo(
-			(rawCrystal.baseEnemyDmg ?? 0) * 0.95 * 0.8,
+			(rawCrystal.baseEnemyDmg ?? 0) * (1 - 0.094 * 0.5) * 0.8,
 			2,
 		);
 		expect(crystal.firstTimeRewardClaimed).toBe(true);
@@ -266,13 +266,13 @@ describe("Locations & Drop Tables (#19)", () => {
 		expect(firstDrop.chance.factors.some((f) => f.sourceCategory === "tonic")).toBe(true);
 		expect(firstDrop.quantity.factors.some((f) => f.id === "2911:astral:61061")).toBe(true);
 
-		// 2. Lightning Dungeon (304 Thunder Hollow): Lightning Souls (x1.1) * Concept 3020 (x1.1) * Sigil 1060 (x1.07) * Tonic (x2.0)
-		// Ice Spoils (61061) must NOT apply to Lightning!
+		// 2. Lightning Dungeon (304 Thunder Hollow): Lightning Souls (x1.1) * Concept 3020 (x1.1) * Sigil 1060 scaled (1 + 0.07*0.15 = 1.0105) * Tonic (x2.0)
+		// Uses unfloored rawBaseSouls before final Math.floor to avoid Dungeon off-by-1 drift.
 		const thunder = session.evaluate((c, s) => evaluateLocationStats(c, s, 304));
 		expect(thunder.status).toBe("conquered");
 		const rawThunder = catalog.locationById.get(304)!;
 		expect(thunder.souls.effectiveValue).toBe(
-			Math.floor(rawThunder.baseSouls * 1.1 * 1.07 * 1.1 * 2.0),
+			Math.floor(rawThunder.rawBaseSouls * 1.1 * (1 + 0.07 * 0.15) * 1.1 * 2.0),
 		);
 		expect(thunder.souls.factors.some((f) => f.id === "2912:astral:61062")).toBe(true);
 		expect(thunder.drops[0].quantity.factors.some((f) => f.id === "2911:astral:61061")).toBe(

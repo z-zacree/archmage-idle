@@ -21,11 +21,15 @@ export function formatBreakdownValue(value: number, unit: StatBreakdown["unit"])
 	}
 }
 
-function formatFactorDelta(factor: BonusFactor, unit: StatBreakdown["unit"]): string {
+function formatFactorDelta(
+	factor: BonusFactor,
+	unit: StatBreakdown["unit"],
+	baseValue: number,
+): string {
 	if (factor.channel === "multiplicative") {
 		return `×${Number(factor.value.toFixed(3))}`;
 	}
-	if (unit === "flat" && factor.bonusId !== 2100 && Math.abs(factor.value) >= 1) {
+	if (unit === "flat" && baseValue === 0 && factor.bonusId !== 2100) {
 		const sign = factor.value >= 0 ? "+" : "";
 		return `${sign}${Number(factor.value.toFixed(2))}`;
 	}
@@ -196,7 +200,11 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 															: "text-amber-300",
 												].join(" ")}
 											>
-												{formatFactorDelta(factor, props.breakdown.unit)}
+												{formatFactorDelta(
+													factor,
+													props.breakdown.unit,
+													props.breakdown.baseValue,
+												)}
 											</span>
 										</div>
 									)}

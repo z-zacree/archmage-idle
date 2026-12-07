@@ -292,21 +292,27 @@ function registerWizards(engine: BonusEngine, catalog: Catalog, save: EvaluatedS
 				const maxMult = spell.maxBonusMultiplier ?? 1;
 				const delta =
 					spell.baseBonusValue * (1 + (maxMult - 1) * progress) * wizardStrength;
-				const meta = engine.getBonusMeta(spell.bonusId);
-				const isMult = meta.format === "multiplier";
-				engine.registerScoped(
-					{
-						id: `${spell.bonusId}:wizard:${def.id}:${spellId}`,
-						bonusId: spell.bonusId,
-						label: `Wizard: ${def.name} (Lv ${lv})`,
-						sourceCategory: "wizard",
-						channel: isMult ? "multiplicative" : "additive",
-						value: isMult ? 1 + delta : delta,
-						actorScope: "all",
-						skillId: spell.targetSkillId ?? undefined,
-					},
-					spell.targetSkillId,
-				);
+				const targetBonusIds = [
+					spell.bonusId,
+					...spell.additionalBonusIds.filter((id) => id !== spell.bonusId),
+				];
+				for (const targetBonusId of targetBonusIds) {
+					const meta = engine.getBonusMeta(targetBonusId);
+					const isMult = meta.format === "multiplier";
+					engine.registerScoped(
+						{
+							id: `${targetBonusId}:wizard:${def.id}:${spellId}`,
+							bonusId: targetBonusId,
+							label: `Wizard: ${def.name} (Lv ${lv})`,
+							sourceCategory: "wizard",
+							channel: isMult ? "multiplicative" : "additive",
+							value: isMult ? 1 + delta : delta,
+							actorScope: "all",
+							skillId: spell.targetSkillId ?? undefined,
+						},
+						spell.targetSkillId,
+					);
+				}
 			}
 			continue;
 		}
@@ -324,18 +330,6 @@ function registerWizards(engine: BonusEngine, catalog: Catalog, save: EvaluatedS
 			value: 1 + 3.25 * linearProgress * wizardStrength,
 			actorScope: "all",
 		});
-		const castSpeedSteps = lv >= 9 ? 1 + Math.floor((lv - 9) / 10) : 0;
-		if (castSpeedSteps > 0) {
-			engine.registerGlobal({
-				id: `${BONUS_IDS.WIZARD_CAST_RATE}:wizard:${def.id}`,
-				bonusId: BONUS_IDS.WIZARD_CAST_RATE,
-				label: `${def.name} Cast Speed (Lv ${lv})`,
-				sourceCategory: "wizard",
-				channel: "additive",
-				value: castSpeedSteps * 0.01 * wizardStrength,
-				actorScope: "all",
-			});
-		}
 	}
 }
 
@@ -377,7 +371,7 @@ function registerCauldron(engine: BonusEngine, catalog: Catalog, save: Evaluated
 	engine.registerGlobal({
 		id: `${cauldronState.buff.bonusId}:cauldron:${cauldronState.buff.element}`,
 		bonusId: cauldronState.buff.bonusId,
-		label: `Cauldron T${cauldronState.tier} ${elemName} (${cauldronState.chambers})`,
+		label: `Cauldron T${cauldronState.tier + 1} ${elemName} (${cauldronState.chambers})`,
 		sourceCategory: "cauldron",
 		channel: isMult ? "multiplicative" : "additive",
 		value: isMult ? 1 + cauldronState.delta : cauldronState.delta,
@@ -387,47 +381,93 @@ function registerCauldron(engine: BonusEngine, catalog: Catalog, save: Evaluated
 
 function registerSigilPassives(engine: BonusEngine, catalog: Catalog, save: EvaluatedSave): void {
 	const sigilStrength = engine.getSourceStrength("sigil");
+	const scalingTable = catalog.sigilPassiveScaling;
+
+	interface SigilGroupAcc {
+		group: "combat" | "skilling";
+		bonusId: number;
+		skillId: number | null;
+		channelHint: string | null;
+		scaledTotal: number;
+		sigilNames: string[];
+	}
+
+	const groups = new Map<string, SigilGroupAcc>();
+	const addContribution = (
+		group: "combat" | "skilling",
+		bonusId: number,
+		rawValue: number,
+		skillId: number | null,
+		channelHint: string | null,
+		itemName: string,
+	) => {
+		if (!bonusId || !rawValue) return;
+		const rule = scalingTable.byBonusId[String(bonusId)] ?? scalingTable.default;
+		const scaled = rawValue * rule.scale * sigilStrength;
+		const key = `${group}:${bonusId}:${skillId ?? -1}`;
+		const existing = groups.get(key);
+		if (existing) {
+			existing.scaledTotal += scaled;
+			existing.sigilNames.push(itemName);
+		} else {
+			groups.set(key, {
+				group,
+				bonusId,
+				skillId,
+				channelHint,
+				scaledTotal: scaled,
+				sigilNames: [itemName],
+			});
+		}
+	};
+
 	for (const sp of catalog.sigilPassives) {
 		if ((save.inventory.get(sp.itemId) ?? 0) <= 0) continue;
 		const itemName = catalog.itemById.get(sp.itemId)?.name ?? `Sigil ${sp.itemId}`;
+		addContribution(
+			"combat",
+			sp.combatBonusId,
+			sp.combatBonusValue,
+			null,
+			sp.combatChannel,
+			itemName,
+		);
+		addContribution(
+			"skilling",
+			sp.skillingBonusId,
+			sp.skillingBonusValue,
+			sp.targetSkillId,
+			sp.skillingChannel,
+			itemName,
+		);
+	}
 
-		if (sp.combatBonusId && sp.combatBonusValue) {
-			const meta = engine.getBonusMeta(sp.combatBonusId);
-			const isMult = sp.combatChannel
-				? sp.combatChannel === "multiplicative"
-				: meta.format === "multiplier";
-			const delta = sp.combatBonusValue * sigilStrength;
-			engine.registerGlobal({
-				id: `${sp.combatBonusId}:sigil:combat:${sp.itemId}`,
-				bonusId: sp.combatBonusId,
-				label: `Sigil: ${itemName}`,
+	for (const acc of groups.values()) {
+		const rule = scalingTable.byBonusId[String(acc.bonusId)] ?? scalingTable.default;
+		const appliedTotal = Math.min(acc.scaledTotal, rule.cap);
+		if (appliedTotal === 0) continue;
+		const capped = acc.scaledTotal > rule.cap;
+		const meta = engine.getBonusMeta(acc.bonusId);
+		const isMult = acc.channelHint
+			? acc.channelHint === "multiplicative"
+			: meta.format === "multiplier";
+		const label =
+			acc.sigilNames.length === 1
+				? `Sigil: ${acc.sigilNames[0]}${capped ? " (Capped)" : ""}`
+				: `Sigil Passives (${acc.sigilNames.length} Sigils${capped ? ", Capped" : ""})`;
+		engine.registerScoped(
+			{
+				id: `${acc.bonusId}:sigil:${acc.group}:${acc.skillId ?? -1}`,
+				bonusId: acc.bonusId,
+				label,
 				sourceCategory: "sigil",
 				channel: isMult ? "multiplicative" : "additive",
-				value: isMult ? 1 + delta : delta,
+				value: isMult ? 1 + appliedTotal : appliedTotal,
 				actorScope: "all",
-			});
-		}
-
-		if (sp.skillingBonusId && sp.skillingBonusValue) {
-			const meta = engine.getBonusMeta(sp.skillingBonusId);
-			const isMult = sp.skillingChannel
-				? sp.skillingChannel === "multiplicative"
-				: meta.format === "multiplier";
-			const delta = sp.skillingBonusValue * sigilStrength;
-			engine.registerScoped(
-				{
-					id: `${sp.skillingBonusId}:sigil:skill:${sp.itemId}`,
-					bonusId: sp.skillingBonusId,
-					label: `Sigil: ${itemName}`,
-					sourceCategory: "sigil",
-					channel: isMult ? "multiplicative" : "additive",
-					value: isMult ? 1 + delta : delta,
-					actorScope: "all",
-					skillId: sp.targetSkillId ?? undefined,
-				},
-				sp.targetSkillId,
-			);
-		}
+				skillId: acc.skillId ?? undefined,
+			},
+			acc.skillId,
+		);
 	}
 }
 
@@ -471,33 +511,28 @@ function registerLoadout(engine: BonusEngine, catalog: Catalog, save: EvaluatedS
 		}
 	}
 
-	if (loadout.spellTomeId != null) {
-		const tome = catalog.tomeByItemId.get(loadout.spellTomeId);
-		if (tome) {
+	if (loadout.skillingTomeId != null) {
+		const tome = catalog.tomeByItemId.get(loadout.skillingTomeId);
+		const sb = tome?.skillingBonus;
+		if (tome && sb && sb.bonusValue !== 0) {
 			const tomeStrength = engine.getSourceStrength("tome");
 			const itemName = catalog.itemById.get(tome.itemId)?.name ?? "Tome";
-			if (tome.wizardSpellDamageMultiplier > 0) {
-				engine.registerGlobal({
-					id: `${BONUS_IDS.WIZARD_SPELL_DMG}:tome:${tome.itemId}`,
-					bonusId: BONUS_IDS.WIZARD_SPELL_DMG,
-					label: `Tome: ${itemName}`,
+			const delta = sb.bonusValue * tomeStrength;
+			const meta = engine.getBonusMeta(sb.bonusId);
+			const isMult = meta.format === "multiplier";
+			engine.registerScoped(
+				{
+					id: `${sb.bonusId}:skillingTome:${tome.itemId}`,
+					bonusId: sb.bonusId,
+					label: `Skilling Tome: ${itemName}`,
 					sourceCategory: "tome",
-					channel: "multiplicative",
-					value: 1 + tome.wizardSpellDamageMultiplier * tomeStrength,
+					channel: isMult ? "multiplicative" : "additive",
+					value: isMult ? 1 + delta : delta,
 					actorScope: "all",
-				});
-			}
-			if (tome.wizardCastRateBonus > 0) {
-				engine.registerGlobal({
-					id: `${BONUS_IDS.WIZARD_CAST_RATE}:tome:${tome.itemId}`,
-					bonusId: BONUS_IDS.WIZARD_CAST_RATE,
-					label: `Tome: ${itemName}`,
-					sourceCategory: "tome",
-					channel: "additive",
-					value: tome.wizardCastRateBonus * tomeStrength,
-					actorScope: "all",
-				});
-			}
+					skillId: sb.skillId ?? undefined,
+				},
+				sb.skillId,
+			);
 		}
 	}
 }

@@ -258,8 +258,22 @@ export function evaluateSaveState(save: DecodedSave, catalog: Catalog): Evaluate
 		});
 	}
 
+	const slottedSpiritIds = new Set<number>();
+	for (const [, rawSpiritId] of readMapEntries(save.spirits?.selectedSpirits)) {
+		const sid = Number(rawSpiritId);
+		if (Number.isFinite(sid) && sid > 0) slottedSpiritIds.add(sid);
+	}
+	const summoningUnlocked = unlockedSkillsSet.has(SKILL_IDS.SUMMONING);
 	const unlockedSpirits = new Set<number>(
-		catalog.spirits.filter((sp) => unlockedActions.has(sp.backendActionId)).map((sp) => sp.id),
+		catalog.spirits
+			.filter(
+				(sp) =>
+					unlockedActions.has(sp.backendActionId) ||
+					(summoningUnlocked && sp.progressionLevel <= 1) ||
+					(actionLevels.get(sp.backendActionId) ?? 1) > 1 ||
+					slottedSpiritIds.has(sp.id),
+			)
+			.map((sp) => sp.id),
 	);
 
 	const conceptLevels = new Map<number, number>();

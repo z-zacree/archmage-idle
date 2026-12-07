@@ -168,7 +168,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 
 		// Active Elixir, Cauldron, and Field Research live summaries appear
 		await expect(page.getByTestId("active-elixir-badge")).toContainText("Elder Scholar");
-		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T5");
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T6");
 		await expect(page.getByTestId("field-research-summary")).toContainText("×6.00");
 
 		// Owned quantity shows on Item chip inside Study Basics card
@@ -181,7 +181,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		const xpPopover = page.getByTestId("stat-breakdown-popover");
 		await expect(xpPopover).toBeVisible();
 		await expect(xpPopover).toContainText("Base");
-		await expect(xpPopover).toContainText("Cauldron T5 Fire");
+		await expect(xpPopover).toContainText("Cauldron T6 Fire");
 		await expect(xpPopover).toContainText("Guild Shop");
 		await expect(xpPopover).toContainText("Studious Mind");
 		await expect(xpPopover).toContainText("Combined");

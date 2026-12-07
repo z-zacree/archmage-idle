@@ -95,8 +95,8 @@ export function getActiveSkillElixir(
 	if (getUsableInventoryQty(save, elixir.id) <= 0) return null;
 
 	const alchemyStrength = engine.getSourceStrength("alchemy");
-	const elixirPotency = engine.evaluateGlobal(BONUS_IDS.ELIXIR_POTENCY, "archmage").effectiveValue;
-	const totalElixirScale = alchemyStrength * elixirPotency;
+	const elixirYield = engine.evaluateGlobal(BONUS_IDS.ELIXIR_YIELD, "archmage").effectiveValue;
+	const totalElixirScale = alchemyStrength * elixirYield;
 	const isPreserve = elixir.bonusType === "preserve";
 	const effectiveValue = isPreserve
 		? elixir.bonusValue * totalElixirScale

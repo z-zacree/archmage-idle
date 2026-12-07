@@ -386,6 +386,21 @@ export function ItemEffectsPanel(props: { itemId: number }) {
 									labelClass="text-sky-300"
 								/>
 							</div>
+							<Show when={tome().skillingBonus}>
+								{(sb) => (
+									<div
+										data-testid="tome-skilling-bonus"
+										class="rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2"
+									>
+										<div class="text-[10px] font-semibold tracking-wider text-emerald-300 uppercase">
+											Skilling Tome Bonus
+										</div>
+										<div class="mt-0.5 text-xs font-medium text-emerald-100">
+											{sb().bonusDescription}
+										</div>
+									</div>
+								)}
+							</Show>
 						</div>
 					)}
 				</Show>

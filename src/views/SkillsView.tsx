@@ -16,6 +16,14 @@ import { SummoningStation } from "../components/skills/SummoningStation";
 import { EmptyState } from "../components/ui/EmptyState";
 import { evaluateActionStats, evaluateSkillBonusSummary } from "../domain/bonusEngine";
 import { SKILL_IDS } from "../domain/ids";
+import {
+	evaluateAppraisalData,
+	evaluateDiplomacyData,
+	evaluateMeditationData,
+	evaluateMercantileData,
+	evaluateScavengingData,
+	evaluateSummoningData,
+} from "../domain/skills";
 import type { SkillDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 
@@ -65,7 +73,9 @@ export function SkillsView() {
 	};
 
 	const visibleRailSkills = createMemo(() =>
-		hideLocked() ? catalog.skills.filter((s) => isSkillUnlocked(s)) : catalog.skills,
+		hideLocked()
+			? catalog.skills.filter((s) => s.id === selectedSkillId() || isSkillUnlocked(s))
+			: catalog.skills,
 	);
 
 	const skillState = createMemo(() => {
@@ -108,7 +118,49 @@ export function SkillsView() {
 		});
 	});
 
-	const lockedCount = createMemo(() => actionEntries().filter((e) => !e.stats.unlocked).length);
+	const lockedCount = createMemo(() => {
+		const id = selectedSkillId();
+		switch (id) {
+			case SKILL_IDS.MEDITATION: {
+				const d = session.evaluate(evaluateMeditationData);
+				return (
+					d.concepts.filter((c) => !c.stats.unlocked).length +
+					d.concepts.reduce(
+						(sum, c) => sum + c.upgrades.filter((u) => !u.unlocked).length,
+						0,
+					)
+				);
+			}
+			case SKILL_IDS.SUMMONING: {
+				const d = session.evaluate(evaluateSummoningData);
+				return d.totalSpiritsCount - d.unlockedSpiritsCount;
+			}
+			case SKILL_IDS.SCAVENGING: {
+				const d = session.evaluate(evaluateScavengingData);
+				return d.locations.filter((l) => !l.unlocked).length;
+			}
+			case SKILL_IDS.DIPLOMACY: {
+				const d = session.evaluate(evaluateDiplomacyData);
+				return d.locations.filter((l) => !l.unlocked).length;
+			}
+			case SKILL_IDS.APPRAISAL: {
+				const d = session.evaluate(evaluateAppraisalData);
+				return (
+					d.studyActions.filter((a) => !a.stats.unlocked).length +
+					d.artifacts.filter((a) => !a.unlocked).length
+				);
+			}
+			case SKILL_IDS.MERCANTILE: {
+				const d = session.evaluate(evaluateMercantileData);
+				return (
+					d.fundingActions.filter((a) => !a.stats.unlocked).length +
+					d.treeNodes.filter((n) => !n.unlocked).length
+				);
+			}
+			default:
+				return actionEntries().filter((e) => !e.stats.unlocked).length;
+		}
+	});
 
 	createEffect(
 		() => selectedSkillId(),

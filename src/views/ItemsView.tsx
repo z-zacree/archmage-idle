@@ -5,6 +5,7 @@ import { GoldAmount } from "../components/ui/GoldAmount";
 import { SearchInput } from "../components/ui/SearchInput";
 import {
 	countItemsByCategoryTab,
+	evaluateItemSellValue,
 	filterAndSortItems,
 	formatRawItemCategory,
 	getOwnedQuantity,
@@ -66,6 +67,8 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 	const ownedQty = () => getOwnedQuantity(props.item.id, session.activeSave());
 	const discovered = () => isItemDiscovered(props.item.id, session.activeSave());
 	const saveOne = () => session.activeSave()?.saveOneItems.has(props.item.id) ?? false;
+	const effectiveSellValue = () =>
+		evaluateItemSellValue(session.catalog, session.activeSave(), props.item).effectiveValue;
 
 	return (
 		<a
@@ -153,7 +156,7 @@ function ItemDirectoryEntry(props: { item: ItemDef; layout: "grid" | "list" }) {
 				]}
 			>
 				<GoldAmount
-					amount={props.item.sellValue}
+					amount={effectiveSellValue()}
 					class="font-mono text-xs font-medium text-amber-300"
 				/>
 
@@ -208,6 +211,17 @@ export function ItemsView() {
 	const [sentinelEl, setSentinelEl] = createSignal<HTMLDivElement | null>(null);
 
 	const categoryCounts = countItemsByCategoryTab(catalog.items);
+	const hasLegacyItems = catalog.items.some((item) => item.isLegacy);
+	const isSaveMode = createMemo(() => session.activeSave() !== null);
+
+	createEffect(
+		() => isSaveMode(),
+		(hasSave) => {
+			if (!hasSave && statusFilter() !== "all" && statusFilter() !== "legacy") {
+				setStatusFilter("all");
+			}
+		},
+	);
 
 	const filteredItems = createMemo(() =>
 		filterAndSortItems(
@@ -219,6 +233,7 @@ export function ItemsView() {
 				sort: sortMode(),
 			},
 			session.activeSave(),
+			catalog,
 		),
 	);
 
@@ -341,11 +356,21 @@ export function ItemsView() {
 							class="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none"
 						>
 							<option value="all">Status: All Items</option>
-							<option value="owned">Owned Only</option>
-							<option value="unowned">Unowned Only</option>
-							<option value="discovered">Discovered</option>
-							<option value="undiscovered">Undiscovered</option>
-							<option value="legacy">Legacy Items</option>
+							<option value="owned" disabled={!isSaveMode()}>
+								{isSaveMode() ? "Owned Only" : "Owned Only (Save required)"}
+							</option>
+							<option value="unowned" disabled={!isSaveMode()}>
+								{isSaveMode() ? "Unowned Only" : "Unowned Only (Save required)"}
+							</option>
+							<option value="discovered" disabled={!isSaveMode()}>
+								{isSaveMode() ? "Discovered" : "Discovered (Save required)"}
+							</option>
+							<option value="undiscovered" disabled={!isSaveMode()}>
+								{isSaveMode() ? "Undiscovered" : "Undiscovered (Save required)"}
+							</option>
+							<Show when={hasLegacyItems}>
+								<option value="legacy">Legacy Items</option>
+							</Show>
 						</select>
 					</div>
 

@@ -323,6 +323,7 @@ const LocationDefSchema = z.strictObject({
 	firstTimeReward: ItemRefSchema.nullable(),
 	conqueredReward: ItemRefSchema.nullable(),
 	baseSouls: finiteNumber,
+	rawBaseSouls: finiteNumber,
 	baseEnemyHp: finiteNumber.nullable(),
 	baseEnemyDmg: finiteNumber.nullable(),
 	mysteriousArtifactId: finiteNumber.nullable(),
@@ -330,6 +331,7 @@ const LocationDefSchema = z.strictObject({
 	artifactLevel: finiteNumber.nullable(),
 	uniqueArtifactPool: z.array(finiteNumber),
 	artifactDropChance: finiteNumber,
+	scavengingBaseXp: finiteNumber,
 	diplomacyTribute: z
 		.strictObject({
 			itemId: finiteNumber,
@@ -374,6 +376,16 @@ const SpiritDefSchema = z.strictObject({
 	maxBonus: finiteNumber,
 	bonusMode: z.string(),
 	targetSkillId: finiteNumber.nullable(),
+});
+
+const SigilPassiveScalingRuleSchema = z.strictObject({
+	scale: finiteNumber,
+	cap: finiteNumber,
+});
+
+const SigilPassiveScalingTableSchema = z.strictObject({
+	default: SigilPassiveScalingRuleSchema,
+	byBonusId: z.record(z.string(), SigilPassiveScalingRuleSchema),
 });
 
 const SigilPassiveDefSchema = z.strictObject({
@@ -475,6 +487,13 @@ const TonicDefSchema = z.strictObject({
 	),
 });
 
+const TomeSkillingBonusDefSchema = z.strictObject({
+	bonusId: finiteNumber,
+	skillId: finiteNumber.nullable(),
+	bonusValue: finiteNumber,
+	bonusDescription: z.string(),
+});
+
 const TomeDefSchema = z.strictObject({
 	itemId: finiteNumber,
 	elementType: z.string(),
@@ -482,6 +501,7 @@ const TomeDefSchema = z.strictObject({
 	arcanePulseMultiplier: finiteNumber,
 	wizardSpellDamageMultiplier: finiteNumber,
 	wizardCastRateBonus: finiteNumber,
+	skillingBonus: TomeSkillingBonusDefSchema.nullable(),
 });
 
 const VipRankDefSchema = z.strictObject({
@@ -530,6 +550,7 @@ export const CatalogDataSchema = z.strictObject({
 			baseCooldownMs: finiteNumber.nullable(),
 			baseDamage: finiteNumber.nullable(),
 			bonusId: finiteNumber.nullable(),
+			additionalBonusIds: z.array(finiteNumber),
 			targetSkillId: finiteNumber.nullable(),
 			baseBonusValue: finiteNumber.nullable(),
 			maxBonusMultiplier: finiteNumber.nullable(),
@@ -549,6 +570,7 @@ export const CatalogDataSchema = z.strictObject({
 	),
 	spirits: z.array(SpiritDefSchema),
 	sigilPassives: z.array(SigilPassiveDefSchema),
+	sigilPassiveScaling: SigilPassiveScalingTableSchema,
 	aspects: z.array(AspectDefSchema),
 	concepts: z.array(ConceptDefSchema),
 	mercantileTree: z.array(MercantileNodeDefSchema),

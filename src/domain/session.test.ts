@@ -108,7 +108,20 @@ describe("Companion Session Seam (#15)", () => {
 		expect(active.inventory.get(556)).toBe(250);
 		expect(active.saveOneItems.has(556)).toBe(true);
 		expect(active.saveOneItems.has(310)).toBe(false);
-		expect(active.unlockedSpirits.has(1)).toBe(true); // Spirit 1 backendActionId=701 in actionUnlock
+		expect(active.unlockedSpirits.has(1)).toBe(true); // Spirit 1 backendActionId=701 unlocked by default & in actionUnlock
+
+		// Spirit 1 (Glimmerfox, progressionLevel 1) is unlocked whenever Summoning is unlocked, even if omitted from actionUnlock
+		const defaultSpiritSave = session.importSave(
+			encodeSaveString(
+				sampleStandardSave({
+					timestamp: 1765000001000,
+					unlock: { unlockedSkills: [1, 8] },
+					actionUnlock: { unlockedActions: [1] },
+					xp: { actionExperience: [{ actionId: 701, actionLevel: 69, experience: 0 }] },
+				}),
+			),
+		);
+		expect(defaultSpiritSave.unlockedSpirits.has(1)).toBe(true);
 		expect(active.guildRank).toBe(1); // 5 completed quests -> Rank 1 (3..9)
 		expect(active.conceptLevels.get(3000)).toBe(2);
 		expect(active.eraLevels[1]).toBe(7);
