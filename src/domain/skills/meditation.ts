@@ -112,10 +112,15 @@ export function evaluateMeditationData(
 		};
 	});
 
+	const lockedCount =
+		concepts.filter((c) => !c.stats.unlocked).length +
+		concepts.reduce((sum, c) => sum + c.upgrades.filter((u) => !u.unlocked).length, 0);
+
 	return {
 		isCodexMode: save === null,
 		concepts,
 		totalUpgradeRanks,
 		maxUpgradeRanks,
+		lockedCount,
 	};
 }

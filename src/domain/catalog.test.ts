@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
+import { ITEM_IDS } from "./ids";
 
 describe("Catalog (bundled v3.0.10)", () => {
 	const catalog = getCatalog();
@@ -46,12 +47,27 @@ describe("Catalog (bundled v3.0.10)", () => {
 		}
 	});
 
-	it('indexes reverse "Used In" consumers', () => {
+	it('indexes reverse "Used In" consumers including primary non-Gold Diplomacy tributes', () => {
 		expect((catalog.usedInByItemId.get(556) ?? []).length).toBeGreaterThan(5);
 		const sigil = catalog.aspects[0].sigils[0].itemId;
 		expect((catalog.usedInByItemId.get(sigil) ?? []).some((c) => c.kind === "aspect")).toBe(
 			true,
 		);
+
+		// Every non-Gold primary Diplomacy tribute (e.g. Souls #3, Time Crystal #881) must be indexed
+		const nonGoldPrimaryTributes = catalog.locations.filter(
+			(l) => l.diplomacyTribute != null && l.diplomacyTribute.itemId !== ITEM_IDS.GOLD_SENTINEL,
+		);
+		expect(nonGoldPrimaryTributes.length).toBeGreaterThanOrEqual(17);
+		for (const loc of nonGoldPrimaryTributes) {
+			const itemId = loc.diplomacyTribute!.itemId;
+			const consumers = catalog.usedInByItemId.get(itemId) ?? [];
+			expect(
+				consumers.some(
+					(c) => c.kind === "diplomacy" && c.id === `diplomacy:${loc.id}:primary:${itemId}`,
+				),
+			).toBe(true);
+		}
 	});
 
 	it("orders all 13 skills strictly by progression chain with exact listedGold unlock costs", () => {

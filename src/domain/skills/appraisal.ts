@@ -120,6 +120,10 @@ export function evaluateAppraisalData(
 			};
 		});
 
+	const lockedCount =
+		studyActions.filter((a) => !a.stats.unlocked).length +
+		artifacts.filter((a) => !a.unlocked).length;
+
 	return {
 		isCodexMode: save === null,
 		skillUnlocked,
@@ -134,5 +138,6 @@ export function evaluateAppraisalData(
 		relicOfPreservationXpBonus,
 		studyActions,
 		artifacts,
+		lockedCount,
 	};
 }

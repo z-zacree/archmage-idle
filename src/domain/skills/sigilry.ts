@@ -182,10 +182,18 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 		return { shape, label, actionsBySubstrate };
 	});
 
+	let lockedCount = 0;
+	for (const shape of shapes) {
+		for (const act of Object.values(shape.actionsBySubstrate)) {
+			if (!act.stats.unlocked) lockedCount += 1;
+		}
+	}
+
 	return {
 		isCodexMode: save === null,
 		sigilrySkillLevel,
 		globalHarmonization,
 		shapes,
+		lockedCount,
 	};
 }

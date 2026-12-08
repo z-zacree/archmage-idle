@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
 import type { DecodedSave } from "./saveTypes";
 import { evaluateSaveState } from "./session";
+import { SPECIALIZED_SKILL_EVALUATORS } from "./skills";
+import { combineBreakdown } from "./stationBreakdown";
 import { makeSave as makeBaseSave } from "./testHelpers";
 import {
 	BonusContainer,
@@ -864,5 +866,71 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 		expect(computeEffectiveSkillUnlockGold(catalog, combinedSave, attunement)).toBe(200);
 		expect(computeEffectiveSkillUnlockGold(catalog, combinedSave, meditation)).toBe(2_400);
 		expect(computeEffectiveSkillUnlockGold(catalog, combinedSave, diplomacy)).toBe(144_000_000);
+	});
+
+	it("preserves percent unit in BonusEngine and keeps combineBreakdown algebra consistent across multiple additive buckets", () => {
+		const engine = buildBonusEngine(catalog, evaluateSaveState(makeSave(), catalog));
+
+		// Empty and populated percent-formatted bonuses must report unit: "percent" (not "flat")
+		expect(engine.evaluateGlobal(2040).unit).toBe("percent");
+		expect(engine.evaluateGlobal(2100).unit).toBe("percent");
+		expect(engine.evaluateGlobal(2420).unit).toBe("percent");
+		engine.registerGlobal({
+			id: "test:echo",
+			bonusId: 2420,
+			label: "Test Echo",
+			sourceCategory: "skill",
+			channel: "additive",
+			value: 0.15,
+			actorScope: "all",
+		});
+		const echoEval = engine.evaluateGlobal(2420);
+		expect(echoEval.unit).toBe("percent");
+		expect(echoEval.effectiveValue).toBeCloseTo(0.15, 6);
+
+		// Combining two independent +50% additive buckets multiplies them to x2.25 and maintains multProd * (1 + addSum) === combinedMultiplier
+		const partA = new BonusContainer(2001, "Global", 1, "multiplier");
+		partA.register({
+			id: "a",
+			bonusId: 2001,
+			label: "Part A",
+			sourceCategory: "skill",
+			channel: "additive",
+			value: 0.5,
+			actorScope: "all",
+		});
+		const partB = new BonusContainer(2071, "Skill", 1, "multiplier");
+		partB.register({
+			id: "b",
+			bonusId: 2071,
+			label: "Part B",
+			sourceCategory: "skill",
+			channel: "additive",
+			value: 0.5,
+			actorScope: "all",
+		});
+		const merged = combineBreakdown("Combined XP", 10, [partA.evaluate(), partB.evaluate()], [], "xp");
+		expect(merged.combinedMultiplier).toBeCloseTo(2.25, 6);
+		expect(merged.effectiveValue).toBeCloseTo(22.5, 6);
+		expect(merged.multiplicativeProduct * (1 + merged.additiveSum)).toBeCloseTo(
+			merged.combinedMultiplier,
+			6,
+		);
+		expect(merged.multiplicativeProduct).toBeCloseTo(2.25, 6);
+		expect(merged.additiveSum).toBe(0);
+	});
+
+	it("exposes consistent lockedCount on every specialized skill domain view model", () => {
+		const save = evaluateSaveState(
+			makeSave({ unlock: { unlockedSkills: [1, 6, 8, 9, 10, 12, 13, 14, 16] } }),
+			catalog,
+		);
+		const evaluators = Object.values(SPECIALIZED_SKILL_EVALUATORS);
+		expect(evaluators).toHaveLength(8);
+		for (const evaluator of evaluators) {
+			if (!evaluator) continue;
+			expect(evaluator(catalog, null).lockedCount).toBeGreaterThanOrEqual(0);
+			expect(evaluator(catalog, save).lockedCount).toBeGreaterThanOrEqual(0);
+		}
 	});
 });

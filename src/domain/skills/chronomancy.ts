@@ -209,6 +209,10 @@ export function evaluateChronomancyData(
 			};
 		});
 
+	const lockedCount =
+		warpActions.filter((a) => !a.stats.unlocked).length +
+		stabilizeActions.filter((a) => !a.stats.unlocked).length;
+
 	return {
 		isCodexMode: save === null,
 		eras,
@@ -220,5 +224,6 @@ export function evaluateChronomancyData(
 		potency: globalPotency,
 		warpActions,
 		stabilizeActions,
+		lockedCount,
 	};
 }

@@ -110,6 +110,8 @@ export function evaluateSummoningData(
 		};
 	});
 
+	const totalSpiritsCount = catalog.spirits.length;
+
 	return {
 		isCodexMode: save === null,
 		anchoringStats,
@@ -120,7 +122,8 @@ export function evaluateSummoningData(
 		goldDiscount,
 		itemDiscount,
 		unlockedSpiritsCount,
-		totalSpiritsCount: catalog.spirits.length,
+		totalSpiritsCount,
+		lockedCount: totalSpiritsCount - unlockedSpiritsCount,
 		slots,
 	};
 }

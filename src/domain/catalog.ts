@@ -1,5 +1,5 @@
 import raw from "../data/catalog-3.0.10.json";
-import { SKILL_IDS } from "./ids";
+import { ITEM_IDS, SKILL_IDS } from "./ids";
 import { parseCatalogData } from "./schemas/catalog";
 import type {
 	ActionDef,
@@ -220,16 +220,29 @@ function buildUsedInIndex(
 				});
 			}
 		}
-		const extra = loc.diplomacyTribute?.additionalItem;
-		if (extra) {
-			addUsedIn(extra.itemId, {
-				kind: "diplomacy",
-				id: `diplomacy:${loc.id}:${extra.itemId}`,
-				label: loc.name,
-				subtitle: `Diplomacy tribute ×${extra.amount}`,
-				amount: extra.amount,
-				route: `/skills?skill=${SKILL_IDS.DIPLOMACY}`,
-			});
+		const tribute = loc.diplomacyTribute;
+		if (tribute) {
+			if (tribute.itemId !== ITEM_IDS.GOLD_SENTINEL) {
+				addUsedIn(tribute.itemId, {
+					kind: "diplomacy",
+					id: `diplomacy:${loc.id}:primary:${tribute.itemId}`,
+					label: loc.name,
+					subtitle: `Diplomacy tribute ×${tribute.amount}`,
+					amount: tribute.amount,
+					route: `/skills?skill=${SKILL_IDS.DIPLOMACY}`,
+				});
+			}
+			const extra = tribute.additionalItem;
+			if (extra) {
+				addUsedIn(extra.itemId, {
+					kind: "diplomacy",
+					id: `diplomacy:${loc.id}:${extra.itemId}`,
+					label: loc.name,
+					subtitle: `Diplomacy tribute ×${extra.amount}`,
+					amount: extra.amount,
+					route: `/skills?skill=${SKILL_IDS.DIPLOMACY}`,
+				});
+			}
 		}
 	}
 

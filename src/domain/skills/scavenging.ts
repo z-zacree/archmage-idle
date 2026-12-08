@@ -191,6 +191,8 @@ export function evaluateScavengingData(
 		};
 	});
 
+	const lockedCount = locations.filter((l) => !l.unlocked).length;
+
 	return {
 		isCodexMode: save === null,
 		skillUnlocked,
@@ -199,5 +201,6 @@ export function evaluateScavengingData(
 		lensOfFortuneEquipped,
 		lensOfFortuneExtraChance,
 		locations,
+		lockedCount,
 	};
 }

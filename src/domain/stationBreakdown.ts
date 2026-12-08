@@ -32,12 +32,16 @@ export function combineBreakdown(
 	const factors: BonusFactor[] = [];
 	let multProd = 1;
 	let addSum = 0;
+	let additiveBuckets = 0;
 	let combined = 1;
 
 	for (const part of parts) {
 		for (const f of part.factors) factors.push(f);
 		multProd *= part.multiplicativeProduct;
-		addSum += part.additiveSum;
+		if (part.additiveSum !== 0) {
+			addSum += part.additiveSum;
+			additiveBuckets += 1;
+		}
 		combined *= part.combinedMultiplier;
 	}
 
@@ -53,7 +57,16 @@ export function combineBreakdown(
 	}
 	if (extraAddSum !== 0) {
 		addSum += extraAddSum;
+		additiveBuckets += 1;
 		combined *= 1 + extraAddSum;
+	}
+
+	// Preserve multProd * (1 + addSum) === combinedMultiplier. When multiple
+	// independent additive buckets are multiplied together, fold the net factor
+	// into multiplicativeProduct so downstream UI displays the true multiplier.
+	if (additiveBuckets > 1 || Math.abs(multProd * (1 + addSum) - combined) > 1e-9) {
+		multProd = combined;
+		addSum = 0;
 	}
 
 	return {

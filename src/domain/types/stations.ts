@@ -35,6 +35,7 @@ export interface MeditationData {
 	concepts: MeditationConceptGroup[];
 	totalUpgradeRanks: number;
 	maxUpgradeRanks: number;
+	lockedCount: number;
 }
 
 export interface SpiritView {
@@ -83,6 +84,7 @@ export interface SummoningData {
 	itemDiscount: StatBreakdown;
 	unlockedSpiritsCount: number;
 	totalSpiritsCount: number;
+	lockedCount: number;
 	slots: SpiritSlotView[];
 }
 
@@ -125,6 +127,7 @@ export interface SigilryData {
 	sigilrySkillLevel: number;
 	globalHarmonization: StatBreakdown;
 	shapes: SigilryShapeGroup[];
+	lockedCount: number;
 }
 
 export interface ChronomancyEraView {
@@ -162,6 +165,7 @@ export interface ChronomancyData {
 	potency: StatBreakdown;
 	warpActions: ChronomancyWarpView[];
 	stabilizeActions: ChronomancyStabilizeView[];
+	lockedCount: number;
 }
 
 export interface AppraisalStudyActionView {
@@ -196,6 +200,7 @@ export interface AppraisalData {
 	relicOfPreservationXpBonus: number;
 	studyActions: AppraisalStudyActionView[];
 	artifacts: AppraisalArtifactEntryView[];
+	lockedCount: number;
 }
 
 export interface MercantileFundingActionView {
@@ -247,6 +252,7 @@ export interface MercantileData {
 	fundingActions: MercantileFundingActionView[];
 	treeNodes: MercantileTreeNodeView[];
 	rowLevelGates: readonly number[];
+	lockedCount: number;
 }
 
 export interface ScavengingAdjacentSearchView {
@@ -290,6 +296,7 @@ export interface ScavengingData {
 	lensOfFortuneEquipped: boolean;
 	lensOfFortuneExtraChance: number;
 	locations: ScavengingLocationView[];
+	lockedCount: number;
 }
 
 export interface DiplomacyPrimaryTributeView {
@@ -325,4 +332,5 @@ export interface DiplomacyData {
 	spilloverTiers: { distance: number; percent: number; active: boolean; source: string }[];
 	globalEnemyHpReduction: number;
 	locations: DiplomacyLocationView[];
+	lockedCount: number;
 }

@@ -83,17 +83,30 @@ export function createBaseBreakdown(
 	};
 }
 
+export function resolveBreakdownUnit(format: string, baseValue: number): StatBreakdown["unit"] {
+	if (format === "percent") return "percent";
+	if (format === "multiplier") return "multiplier";
+	return baseValue === 1 && format !== "flat" ? "multiplier" : "flat";
+}
+
 export class BonusContainer {
 	readonly bonusId: number;
 	readonly label: string;
 	readonly baseValue: number;
+	readonly unit: StatBreakdown["unit"];
 	private readonly factors = new Map<string, BonusFactor>();
 	private readonly cachedEval = new Map<Exclude<ActorScope, "all">, StatBreakdown>();
 
-	constructor(bonusId: number, label: string, baseValue: number) {
+	constructor(
+		bonusId: number,
+		label: string,
+		baseValue: number,
+		unit: StatBreakdown["unit"] = baseValue === 1 ? "multiplier" : "flat",
+	) {
 		this.bonusId = bonusId;
 		this.label = label;
 		this.baseValue = baseValue;
+		this.unit = unit;
 	}
 
 	register(factor: BonusFactor): void {
@@ -149,7 +162,7 @@ export class BonusContainer {
 			additiveSum: addSum,
 			combinedMultiplier,
 			factors: activeFactors,
-			unit: this.baseValue === 1 ? "multiplier" : "flat",
+			unit: this.unit,
 		};
 		if (extraFactors.length === 0) {
 			this.cachedEval.set(actor, result);
@@ -218,7 +231,12 @@ export class BonusEngine {
 		let c = this.globalContainers.get(norm);
 		if (!c) {
 			const meta = this.getBonusMeta(norm);
-			c = new BonusContainer(norm, meta.name, meta.baseValue);
+			c = new BonusContainer(
+				norm,
+				meta.name,
+				meta.baseValue,
+				resolveBreakdownUnit(meta.format, meta.baseValue),
+			);
 			this.globalContainers.set(norm, c);
 		}
 		return c;
@@ -231,7 +249,12 @@ export class BonusEngine {
 		if (!c) {
 			const meta = this.getBonusMeta(norm);
 			const skillName = this.catalog.skillById.get(skillId)?.name ?? `Skill ${skillId}`;
-			c = new BonusContainer(norm, `${skillName} ${meta.name}`, meta.baseValue);
+			c = new BonusContainer(
+				norm,
+				`${skillName} ${meta.name}`,
+				meta.baseValue,
+				resolveBreakdownUnit(meta.format, meta.baseValue),
+			);
 			this.skillContainers.set(key, c);
 		}
 		return c;
@@ -272,14 +295,19 @@ export class BonusEngine {
 				empty = createBaseBreakdown(
 					meta.name,
 					meta.baseValue,
-					meta.baseValue === 1 ? "multiplier" : "flat",
+					resolveBreakdownUnit(meta.format, meta.baseValue),
 				);
 				this.emptyGlobalCache.set(norm, empty);
 			}
 			return empty;
 		}
 		const meta = this.getBonusMeta(norm);
-		return new BonusContainer(norm, meta.name, meta.baseValue).evaluate(actor, extraFactors);
+		return new BonusContainer(
+			norm,
+			meta.name,
+			meta.baseValue,
+			resolveBreakdownUnit(meta.format, meta.baseValue),
+		).evaluate(actor, extraFactors);
 	}
 
 	evaluateSkill(
@@ -300,7 +328,7 @@ export class BonusEngine {
 				empty = createBaseBreakdown(
 					`${skillName} ${meta.name}`,
 					meta.baseValue,
-					meta.baseValue === 1 ? "multiplier" : "flat",
+					resolveBreakdownUnit(meta.format, meta.baseValue),
 				);
 				this.emptySkillCache.set(key, empty);
 			}
@@ -308,10 +336,12 @@ export class BonusEngine {
 		}
 		const meta = this.getBonusMeta(norm);
 		const skillName = this.catalog.skillById.get(skillId)?.name ?? `Skill ${skillId}`;
-		return new BonusContainer(norm, `${skillName} ${meta.name}`, meta.baseValue).evaluate(
-			actor,
-			extraFactors,
-		);
+		return new BonusContainer(
+			norm,
+			`${skillName} ${meta.name}`,
+			meta.baseValue,
+			resolveBreakdownUnit(meta.format, meta.baseValue),
+		).evaluate(actor, extraFactors);
 	}
 }
 

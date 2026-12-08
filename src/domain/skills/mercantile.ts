@@ -206,6 +206,10 @@ export function evaluateMercantileData(
 		};
 	});
 
+	const lockedCount =
+		fundingActions.filter((a) => !a.stats.unlocked).length +
+		treeNodes.filter((n) => !n.unlocked && n.rank === 0).length;
+
 	return {
 		isCodexMode: save === null,
 		skillUnlocked,
@@ -219,5 +223,6 @@ export function evaluateMercantileData(
 		fundingActions,
 		treeNodes,
 		rowLevelGates: MERCANTILE_ROW_LEVEL_GATES,
+		lockedCount,
 	};
 }

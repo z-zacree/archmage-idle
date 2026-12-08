@@ -185,6 +185,8 @@ export function evaluateDiplomacyData(
 		};
 	});
 
+	const lockedCount = locations.filter((l) => !l.unlocked).length;
+
 	return {
 		isCodexMode: save === null,
 		skillUnlocked,
@@ -193,5 +195,6 @@ export function evaluateDiplomacyData(
 		spilloverTiers,
 		globalEnemyHpReduction,
 		locations,
+		lockedCount,
 	};
 }
