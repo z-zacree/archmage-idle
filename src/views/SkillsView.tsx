@@ -147,6 +147,15 @@ export function SkillsView() {
 	});
 
 	createEffect(
+		() => ({ skillId: selectedSkillId(), category: selectedCategory() }),
+		(current, previous) => {
+			if (previous && current.skillId !== previous.skillId && current.category !== "all") {
+				setSelectedCategory("all");
+			}
+		},
+	);
+
+	createEffect(
 		() => deepLinkedActionId(),
 		(actionId) => {
 			if (actionId == null || typeof document === "undefined") return;
@@ -193,19 +202,19 @@ export function SkillsView() {
 										data-testid="category-filter-pills"
 										class="flex flex-wrap items-center gap-1.5"
 									>
-										<For each={categories()} keyed={(cat) => cat}>
+										<For each={categories()}>
 											{(cat) => (
 												<Tabs.Trigger
-													value={cat()}
-													data-testid={`category-pill-${cat()}`}
+													value={cat}
+													data-testid={`category-pill-${cat}`}
 													class={[
 														"cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
-														selectedCategory() === cat()
+														selectedCategory() === cat
 															? "border-amber-400/50 bg-amber-400/15 text-amber-200"
 															: "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-slate-100",
 													]}
 												>
-													{SKILL_CATEGORY_LABELS[cat()] ?? cat()}
+													{SKILL_CATEGORY_LABELS[cat] ?? cat}
 												</Tabs.Trigger>
 											)}
 										</For>
