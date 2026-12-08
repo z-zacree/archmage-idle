@@ -9,6 +9,7 @@ import {
 	encodeSaveString,
 	MAX_SNAPSHOTS,
 	SaveDecodeError,
+	SnapshotLimitError,
 } from "./session";
 import { createMemoryStorage } from "./testHelpers";
 
@@ -239,7 +240,7 @@ describe("Companion Session Seam (#15)", () => {
 		expect(loaded.completion.animusPercent).toBeCloseTo((9 / 117) * 100, 1);
 	});
 
-	it("persists across reload, deduplicates by timestamp, caps at 20 snapshots, and supports Rename, Restore, Delete, Clear, and Diff", () => {
+	it("persists across reload, deduplicates by timestamp, blocks new imports at 20 snapshots, and supports Rename, Restore, Delete, Clear, and Diff", () => {
 		const storage = createMemoryStorage();
 		const session = createCompanionSession(storage, catalog);
 
@@ -257,8 +258,8 @@ describe("Companion Session Seam (#15)", () => {
 		expect(session.getSnapshots()).toHaveLength(1);
 		expect(session.getSnapshots()[0].id).toBe(firstId);
 
-		// Import 22 newer timestamps -> capped at MAX_SNAPSHOTS (20), newest first
-		for (let i = 1; i <= 22; i++) {
+		// Fill remaining slots up to MAX_SNAPSHOTS (20), newest first
+		for (let i = 1; i < MAX_SNAPSHOTS; i++) {
 			session.importSave(
 				encodeSaveString(
 					sampleStandardSave({
@@ -270,11 +271,41 @@ describe("Companion Session Seam (#15)", () => {
 			);
 		}
 		expect(session.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
-		expect(session.getSnapshots()[0].timestamp).toBe(23000);
+		expect(session.getSnapshots()[0].timestamp).toBe(20000);
+		const activeBeforeLimit = session.getActiveSnapshotId();
+
+		// At 20/20, importing a new save (either newer or older) throws SnapshotLimitError without dangling activeSnapshotId
+		const tooManyNewer = encodeSaveString(
+			sampleStandardSave({
+				timestamp: 25000,
+				player: { gold: 99999, guildMarks: 50 },
+			}),
+		);
+		const tooManyOlder = encodeSaveString(
+			sampleStandardSave({
+				timestamp: 500,
+				player: { gold: 500, guildMarks: 0 },
+			}),
+		);
+		expect(() => session.importSave(tooManyNewer)).toThrowError(SnapshotLimitError);
+		expect(() => session.importSave(tooManyOlder)).toThrowError(SnapshotLimitError);
+		expect(session.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
+		expect(session.getActiveSnapshotId()).toBe(activeBeforeLimit);
+
+		// Re-importing an existing timestamp at 20/20 still updates in place
+		session.importSave(
+			encodeSaveString(
+				sampleStandardSave({
+					timestamp: 20000,
+					player: { gold: 10500, guildMarks: 19 },
+				}),
+			),
+		);
+		expect(session.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
 
 		// New session over same storage restores active save and snapshots automatically
 		const reloaded = createCompanionSession(storage, catalog);
-		expect(reloaded.getActiveSave()?.gold).toBe(12000);
+		expect(reloaded.getActiveSave()?.gold).toBe(10500);
 		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
 
 		// Rename & Restore older snapshot
@@ -297,9 +328,14 @@ describe("Companion Session Seam (#15)", () => {
 		expect(reloaded.getActiveSave()).toBeNull();
 		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
 
-		// Delete snapshot removes it cleanly
-		reloaded.deleteSnapshot(olderSnap.id);
+		// Deleting the last (oldest) snapshot frees a slot so a new save can be imported
+		const oldestSnap = reloaded.getSnapshots()[reloaded.getSnapshots().length - 1];
+		reloaded.deleteSnapshot(oldestSnap.id);
 		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS - 1);
+
+		reloaded.importSave(tooManyNewer);
+		expect(reloaded.getSnapshots()).toHaveLength(MAX_SNAPSHOTS);
+		expect(reloaded.getActiveSave()?.gold).toBe(99999);
 	});
 
 	it("exposes evaluate(evaluateActionStats) through CompanionSession in both Codex mode and Save-loaded mode (#18)", () => {

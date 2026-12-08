@@ -14,6 +14,12 @@ export function SaveImportDialog() {
 	const [editingId, setEditingId] = createSignal<string | null>(null);
 	const [editingName, setEditingName] = createSignal("");
 
+	const isAtSnapshotLimit = () => session.snapshots().length >= MAX_SNAPSHOTS;
+	const lastSnapshot = () => {
+		const list = session.snapshots();
+		return list.length > 0 ? list[list.length - 1] : null;
+	};
+
 	const handleOpenChange = (open: boolean) => {
 		session.setImportDialogOpen(open);
 		if (!open) {
@@ -23,6 +29,12 @@ export function SaveImportDialog() {
 	};
 
 	const submitSaveText = (text: string) => {
+		if (isAtSnapshotLimit()) {
+			setErrorMsg(
+				`Snapshot limit reached (${MAX_SNAPSHOTS}/${MAX_SNAPSHOTS}). Delete an existing save before importing a new one.`,
+			);
+			return;
+		}
 		setErrorMsg(null);
 		const res = session.importSaveText(text, customName() || undefined);
 		if (res.ok) {
@@ -36,8 +48,25 @@ export function SaveImportDialog() {
 
 	const handleFile = async (file: File | undefined) => {
 		if (!file) return;
-		const text = await file.text();
-		submitSaveText(text);
+		if (isAtSnapshotLimit()) {
+			setErrorMsg(
+				`Snapshot limit reached (${MAX_SNAPSHOTS}/${MAX_SNAPSHOTS}). Delete an existing save before importing a new one.`,
+			);
+			return;
+		}
+		try {
+			const text = await file.text();
+			submitSaveText(text);
+		} catch {
+			setErrorMsg("Failed to read the selected save file.");
+		}
+	};
+
+	const deleteLastSnapshot = () => {
+		const oldest = lastSnapshot();
+		if (!oldest) return;
+		session.deleteSnapshot(oldest.id);
+		setErrorMsg(null);
 	};
 
 	return (
@@ -70,7 +99,7 @@ export function SaveImportDialog() {
 							<label
 								onDragOver={(e) => {
 									e.preventDefault();
-									setDragging(true);
+									if (!isAtSnapshotLimit()) setDragging(true);
 								}}
 								onDragLeave={() => setDragging(false)}
 								onDrop={(e) => {
@@ -79,10 +108,12 @@ export function SaveImportDialog() {
 									void handleFile(e.dataTransfer?.files?.[0]);
 								}}
 								class={[
-									"flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-4 text-center transition",
-									dragging()
-										? "border-amber-400 bg-amber-400/10 text-amber-200"
-										: "border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:bg-slate-900",
+									"flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-4 text-center transition",
+									isAtSnapshotLimit()
+										? "cursor-not-allowed border-slate-800 bg-slate-900/40 text-slate-500 opacity-60"
+										: dragging()
+											? "cursor-pointer border-amber-400 bg-amber-400/10 text-amber-200"
+											: "cursor-pointer border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:bg-slate-900",
 								]}
 							>
 								<Icon name="upload" class="h-5 w-5 text-amber-300" />
@@ -95,6 +126,7 @@ export function SaveImportDialog() {
 									type="file"
 									accept=".txt,.json,text/plain,application/json"
 									data-testid="save-file-input"
+									disabled={isAtSnapshotLimit()}
 									class="sr-only"
 									onChange={(e) => {
 										void handleFile(e.currentTarget.files?.[0]);
@@ -130,27 +162,46 @@ export function SaveImportDialog() {
 									onInput={(e) => setPasteText(e.currentTarget.value)}
 									class="w-full rounded-lg border border-slate-700 bg-slate-950/90 p-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-amber-400/60 focus:outline-none"
 								/>
-								<Show when={errorMsg()}>
-									{(msg) => (
-										<div
-											data-testid="save-import-error"
-											role="alert"
-											class="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
-										>
+								<Show when={isAtSnapshotLimit() || errorMsg()}>
+									<div
+										data-testid="save-import-error"
+										role="alert"
+										class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+									>
+										<div class="flex min-w-0 flex-1 items-start gap-2">
 											<Icon
 												name="warning"
 												class="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
 											/>
-											<span>{msg()}</span>
+											<span>
+												{isAtSnapshotLimit()
+													? `You have reached the ${MAX_SNAPSHOTS}-snapshot limit. Delete one of your existing saves before importing a new one.`
+													: errorMsg()}
+											</span>
 										</div>
-									)}
+										<Show when={isAtSnapshotLimit() && lastSnapshot()}>
+											{(oldest) => (
+												<button
+													type="button"
+													data-testid="delete-last-snapshot-btn"
+													title={`Delete "${oldest().name}"`}
+													onClick={deleteLastSnapshot}
+													class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-rose-400/50 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/35"
+												>
+													<Icon name="trash" class="h-3 w-3" />
+													<span>Delete Last Save</span>
+												</button>
+											)}
+										</Show>
+									</div>
 								</Show>
 								<div class="flex justify-end">
 									<button
 										type="button"
 										data-testid="save-import-submit"
+										disabled={isAtSnapshotLimit()}
 										onClick={() => submitSaveText(pasteText())}
-										class="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25"
+										class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/15 px-3.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-45"
 									>
 										<Icon name="check" class="h-3.5 w-3.5" />
 										<span>Decode &amp; Load Save</span>

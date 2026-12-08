@@ -34,6 +34,17 @@ export {
 export const MAX_SNAPSHOTS = 20;
 const STORAGE_KEY = "archmage-idle-companion:v1:session";
 
+export class SnapshotLimitError extends Error {
+	readonly code = "SNAPSHOT_LIMIT_REACHED" as const;
+
+	constructor(
+		message = `Snapshot limit reached (${MAX_SNAPSHOTS}/${MAX_SNAPSHOTS}). Delete an existing save before importing a new one.`,
+	) {
+		super(message);
+		this.name = "SnapshotLimitError";
+	}
+}
+
 export interface StorageAdapter {
 	getItem(key: string): string | null;
 	setItem(key: string, value: string): void;
@@ -171,10 +182,13 @@ export function createCompanionSession(
 					summary,
 					name: customName?.trim() ? customName.trim() : existing.name,
 				};
-				nextList = [snap, ...state.snapshots.filter((_, idx) => idx !== existingIdx)]
-					.sort((a, b) => b.timestamp - a.timestamp)
-					.slice(0, MAX_SNAPSHOTS);
+				nextList = [snap, ...state.snapshots.filter((_, idx) => idx !== existingIdx)].sort(
+					(a, b) => b.timestamp - a.timestamp,
+				);
 			} else {
+				if (state.snapshots.length >= MAX_SNAPSHOTS) {
+					throw new SnapshotLimitError();
+				}
 				snap = {
 					id: `snap_${decoded.timestamp}_${Math.random().toString(36).slice(2, 7)}`,
 					name:
@@ -185,9 +199,7 @@ export function createCompanionSession(
 					rawText: trimmed,
 					summary,
 				};
-				nextList = [snap, ...state.snapshots]
-					.sort((a, b) => b.timestamp - a.timestamp)
-					.slice(0, MAX_SNAPSHOTS);
+				nextList = [snap, ...state.snapshots].sort((a, b) => b.timestamp - a.timestamp);
 			}
 
 			commit({ activeSnapshotId: snap.id, snapshots: nextList }, evaluated);

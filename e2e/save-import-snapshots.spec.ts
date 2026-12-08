@@ -135,4 +135,70 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await page.getByTestId('clear-active-save-btn').click();
     await expect(page.getByTestId('codex-mode-badge')).toContainText(/Codex/i);
   });
+
+  test('blocks new imports at 20 snapshots and lets the user delete the last save from the warning box', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 920, height: 900 });
+
+    const seededSnapshots = Array.from({ length: 20 }, (_, i) => {
+      const ts = 1765020000000 - i * 1000;
+      const rawText = makeAt1Save({
+        version: 17,
+        gameVersion: '3.0.10',
+        timestamp: ts,
+        activeGameMode: 'standard',
+        player: { gold: 1000 + (20 - i) * 100, guildMarks: 10 },
+      });
+      return {
+        id: `snap_${ts}`,
+        name: `Seeded Save #${20 - i}`,
+        timestamp: ts,
+        importedAt: ts,
+        rawText,
+        summary: {
+          completionPercent: 1.5,
+          sumSkillLevels: 13,
+          conqueredLocations: 1,
+          gold: 1000 + (20 - i) * 100,
+          ownedDistinctItems: 0,
+          totalItemUnits: 0,
+          activeGameMode: 'standard',
+          gameVersion: '3.0.10',
+        },
+      };
+    });
+
+    await page.addInitScript((state) => {
+      window.localStorage.setItem('archmage-idle-companion:v1:session', JSON.stringify(state));
+    }, { activeSnapshotId: seededSnapshots[0].id, snapshots: seededSnapshots });
+
+    await page.goto('/');
+    await page.getByTestId('open-import-dialog').first().click();
+
+    // At 20/20 snapshots: warning box is visible with Delete Last Save button and submit is disabled
+    const warningBox = page.getByTestId('save-import-error');
+    await expect(warningBox).toBeVisible();
+    await expect(warningBox).toContainText(/20-snapshot limit/i);
+    await expect(page.getByTestId('save-import-submit')).toBeDisabled();
+    await expect(page.getByTestId('snapshot-row')).toHaveCount(20);
+
+    // Clicking Delete Last Save removes the oldest snapshot and re-enables importing
+    await page.getByTestId('delete-last-snapshot-btn').click();
+    await expect(page.getByTestId('snapshot-row')).toHaveCount(19);
+    await expect(warningBox).toBeHidden();
+    await expect(page.getByTestId('save-import-submit')).toBeEnabled();
+
+    // Importing a 20th save now succeeds cleanly
+    const freshSave = makeAt1Save({
+      version: 17,
+      gameVersion: '3.0.10',
+      timestamp: 1765099000000,
+      activeGameMode: 'standard',
+      player: { gold: 77777, guildMarks: 25 },
+    });
+    await page.getByTestId('save-paste-input').fill(freshSave);
+    await page.getByTestId('save-import-submit').click();
+    await expect(page.getByTestId('overview-gold')).toContainText('77,777');
+  });
 });

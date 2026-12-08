@@ -1,7 +1,12 @@
 import { createContext, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { type Catalog, getCatalog } from "../domain/catalog";
-import { createCompanionSession, SaveDecodeError, type StorageAdapter } from "../domain/session";
+import {
+	createCompanionSession,
+	SaveDecodeError,
+	SnapshotLimitError,
+	type StorageAdapter,
+} from "../domain/session";
 import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
 
 export interface SessionContextValue {
@@ -16,7 +21,7 @@ export interface SessionContextValue {
 	importSaveText: (
 		rawText: string,
 		customName?: string,
-	) => { ok: true } | { ok: false; error: string };
+	) => { ok: true } | { ok: false; error: string; code?: "SNAPSHOT_LIMIT_REACHED" };
 	restoreSnapshot: (snapshotId: string) => void;
 	renameSnapshot: (snapshotId: string, name: string) => void;
 	deleteSnapshot: (snapshotId: string) => void;
@@ -85,6 +90,9 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 				setDismissedMismatchKey(null);
 				return { ok: true };
 			} catch (err) {
+				if (err instanceof SnapshotLimitError) {
+					return { ok: false, error: err.message, code: err.code };
+				}
 				const message =
 					err instanceof SaveDecodeError
 						? err.message
