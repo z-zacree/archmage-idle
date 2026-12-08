@@ -214,6 +214,7 @@ export function OverviewView() {
 										{(pillar) => (
 											<CustomTooltip
 												disabled={pillar().tooltipLabel === "WIP"}
+												triggerClass="rounded focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none"
 												content={
 													<>
 														{pillar().tooltipLabel}:{" "}
@@ -447,16 +448,32 @@ export function OverviewView() {
 								return (st.skillPoints / Math.max(1, st.maxSkillPoints)) * 100;
 							};
 
+							const unlockedState = () => {
+								const st = skillState();
+								return st?.unlocked ? st : null;
+							};
+
 							return (
-								<a
+								<CustomTooltip
 									href={`/skills?skill=${skill.id}`}
-									data-testid={`overview-skill-${skill.id}`}
-									class={[
-										"rounded-lg border px-3 py-2.5 text-xs transition hover:border-slate-600 hover:bg-slate-800/60",
+									testId={`overview-skill-${skill.id}`}
+									disabled={!unlockedState()}
+									triggerClass={[
+										"block rounded-lg border px-3 py-2.5 text-xs transition hover:border-slate-600 hover:bg-slate-800/60 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
 										skillState() && !skillState()!.unlocked
 											? "border-slate-800/60 bg-slate-950/60 opacity-65"
 											: "border-slate-800/80 bg-slate-900/50",
 									]}
+									content={
+										<Show when={unlockedState()}>
+											{(st) => (
+												<>
+													{st().skillPoints}/{st().maxSkillPoints} SP (
+													{spRatio().toFixed(2)}%)
+												</>
+											)}
+										</Show>
+									}
 								>
 									<div class="flex items-center justify-between gap-2">
 										<div class="flex min-w-0 items-center gap-2">
@@ -484,22 +501,14 @@ export function OverviewView() {
 											)}
 										</Show>
 									</div>
-									<Show when={skillState()?.unlocked ? skillState() : null}>
+									<Show when={unlockedState()}>
 										{(st) => (
-											<CustomTooltip
-												triggerClass="mt-2 flex w-full items-center gap-2"
-												content={
-													<>
-														{st().skillPoints}/{st().maxSkillPoints} SP
-														({spRatio().toFixed(2)}%)
-													</>
-												}
-											>
+											<div class="mt-2 flex w-full items-center gap-2">
 												<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
 													<div
 														class="h-full rounded-full"
 														style={{
-															width: `${spRatio()}%`,
+															width: `${Math.min(100, spRatio())}%`,
 															"background-color": skill.color,
 														}}
 													/>
@@ -509,10 +518,10 @@ export function OverviewView() {
 													<span class="flex-1">{st().skillPoints} </span>
 													<span>SP</span>
 												</div>
-											</CustomTooltip>
+											</div>
 										)}
 									</Show>
-								</a>
+								</CustomTooltip>
 							);
 						}}
 					</For>

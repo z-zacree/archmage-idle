@@ -110,25 +110,12 @@
 	animation: cursor-tooltip-in 120ms ease-out;
 }
 
-.cursor-tooltip[data-closed] {
-	animation: cursor-tooltip-out 80ms ease-in forwards;
-}
-
 @keyframes cursor-tooltip-in {
 	from {
 		opacity: 0;
 	}
 	to {
 		opacity: 1;
-	}
-}
-
-@keyframes cursor-tooltip-out {
-	from {
-		opacity: 1;
-	}
-	to {
-		opacity: 0;
 	}
 }
 

@@ -18,7 +18,9 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 
 		// Hide Locked toggle is OFF by default -> both locked skills (e.g. Mercantile 14 with unlock cost) & locked actions visible
 		const hideLockedBtn = page.getByTestId("hide-locked-toggle");
-		await expect(hideLockedBtn).toHaveAttribute("aria-checked", "false");
+		const hideLockedSwitch = hideLockedBtn.getByRole("switch");
+		await expect(hideLockedBtn).not.toHaveAttribute("aria-checked", /.+/);
+		await expect(hideLockedSwitch).not.toBeChecked();
 		await expect(page.getByTestId("skill-rail-14")).toBeVisible();
 		await expect(page.getByTestId("skill-rail-14")).toHaveAttribute("data-locked", "true");
 		await expect(page.getByTestId("skill-rail-14")).toContainText("50M");
@@ -30,7 +32,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 
 		// Toggle Hide Locked ON -> locked skills AND locked actions are hidden cleanly
 		await hideLockedBtn.click();
-		await expect(hideLockedBtn).toHaveAttribute("aria-checked", "true");
+		await expect(hideLockedSwitch).toBeChecked();
 		await expect(page.getByTestId("skill-rail-14")).toBeHidden();
 		await expect(page.getByTestId("action-card-1")).toBeVisible();
 		await expect(page.getByTestId("action-card-12")).toBeHidden();
