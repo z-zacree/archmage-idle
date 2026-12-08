@@ -13,6 +13,16 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 		await expect(page.getByTestId("locations-result-count")).toHaveText(
 			"Showing 64 of 64 Locations",
 		);
+		// Initial batch lazy-loads 12 location cards with sentinel visible
+		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(12);
+		await expect(page.getByTestId("locations-load-more-sentinel")).toBeVisible();
+
+		// Scrolling / loading pages brings in all 64 locations and 15 dungeons across all 4 regions
+		for (let i = 0; i < 6; i++) {
+			const loadMoreBtn = page.getByTestId("locations-load-more-btn");
+			if (!(await loadMoreBtn.isVisible())) break;
+			await loadMoreBtn.click();
+		}
 		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(64);
 		await expect(page.locator('[data-testid^="dungeon-badge-"]')).toHaveCount(15);
 
@@ -30,12 +40,16 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 
 		// Region tab filtering + Dungeons only toggle compose cleanly
 		const dungeonsToggle = page.getByTestId("locations-dungeons-toggle");
-		await expect(dungeonsToggle).toHaveAttribute("aria-checked", "false");
+		const dungeonsSwitch = dungeonsToggle.getByRole("switch");
+		await expect(dungeonsToggle).not.toHaveAttribute("aria-checked", /.+/);
+		await expect(dungeonsSwitch).not.toBeChecked();
 		await dungeonsToggle.click();
-		await expect(dungeonsToggle).toHaveAttribute("aria-checked", "true");
+		await expect(dungeonsSwitch).toBeChecked();
 		await expect(page.getByTestId("locations-result-count")).toHaveText(
 			"Showing 15 of 64 Locations",
 		);
+		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(12);
+		await page.getByTestId("locations-load-more-btn").click();
 		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(15);
 
 		await page.getByTestId("locations-region-fire").click();

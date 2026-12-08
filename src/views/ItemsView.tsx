@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Icon, type IconName } from "../components/Icons";
 import { GoldAmount } from "../components/ui/GoldAmount";
+import { LoadMoreSentinel } from "../components/ui/LoadMoreSentinel";
 import { SearchInput } from "../components/ui/SearchInput";
 import {
 	countItemsByCategoryTab,
@@ -19,6 +20,7 @@ import type { EvaluatedSave, ItemDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 import { capitalize } from "../ui/format";
 import { getRarityTheme } from "../ui/themes";
+import { createInfiniteScroll } from "../ui/useInfiniteScroll";
 
 const CATEGORY_TAB_IDS = new Set<string>(ITEM_CATEGORY_TABS.map((t) => t.id));
 function isCategoryTab(v: string): v is ItemCategoryTab {
@@ -209,8 +211,6 @@ export function ItemsView() {
 	const [search, setSearch] = createSignal("");
 	const [statusFilter, setStatusFilter] = createSignal<ItemStatusFilter>("all");
 	const [sortMode, setSortMode] = createSignal<ItemSortMode>("default");
-	const [visibleCount, setVisibleCount] = createSignal(ITEMS_PAGE_SIZE);
-	const [sentinelEl, setSentinelEl] = createSignal<HTMLDivElement | null>(null);
 
 	const categoryCounts = countItemsByCategoryTab(catalog.items);
 	const hasLegacyItems = catalog.items.some((item) => item.isLegacy);
@@ -242,36 +242,12 @@ export function ItemsView() {
 		),
 	);
 
-	const visibleItems = createMemo(() => filteredItems().slice(0, visibleCount()));
-	const hasMore = createMemo(() => visibleCount() < filteredItems().length);
-
-	const loadMore = () => {
-		setVisibleCount((n) => Math.min(n + ITEMS_PAGE_SIZE, filteredItems().length));
-	};
-
-	createEffect(
-		() => [category(), search(), statusFilter(), sortMode()] as const,
-		() => {
-			setVisibleCount(ITEMS_PAGE_SIZE);
-		},
-		{ defer: true },
-	);
-
-	createEffect(
-		() => (hasMore() ? sentinelEl() : null),
-		(el) => {
-			if (!el || typeof IntersectionObserver === "undefined") return;
-			const root = el.closest('[data-testid="app-scroll-container"]');
-			const observer = new IntersectionObserver(
-				(entries) => {
-					if (entries.some((e) => e.isIntersecting)) loadMore();
-				},
-				{ root, rootMargin: "320px 0px" },
-			);
-			observer.observe(el);
-			return () => observer.disconnect();
-		},
-	);
+	const itemScroll = createInfiniteScroll({
+		items: filteredItems,
+		resetKey: () => `${category()}:${search()}:${statusFilter()}:${sortMode()}`,
+		pageSize: ITEMS_PAGE_SIZE,
+	});
+	const visibleItems = itemScroll.visibleItems;
 
 	const hasActiveFilters = createMemo(
 		() =>
@@ -502,25 +478,15 @@ export function ItemsView() {
 				</Show>
 			</section>
 
-			<Show when={hasMore()}>
-				<div
-					ref={setSentinelEl}
-					data-testid="items-load-more-sentinel"
-					class="flex items-center justify-center gap-3 py-4 text-xs text-slate-400"
-				>
-					<span class="font-mono tabular-nums">
-						Loaded {visibleItems().length} of {filteredItems().length}
-					</span>
-					<button
-						type="button"
-						data-testid="items-load-more-btn"
-						onClick={loadMore}
-						class="rounded-md border border-slate-700/90 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
-					>
-						Load more
-					</button>
-				</div>
-			</Show>
+			<LoadMoreSentinel
+				hasMore={itemScroll.hasMore()}
+				loadedCount={visibleItems().length}
+				totalCount={filteredItems().length}
+				onLoadMore={itemScroll.loadMore}
+				sentinelRef={itemScroll.setSentinelEl}
+				testId="items-load-more-sentinel"
+				buttonTestId="items-load-more-btn"
+			/>
 		</div>
 	);
 }

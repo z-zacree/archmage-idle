@@ -3,6 +3,7 @@ import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { LocationCard } from "../components/locations/LocationCard";
 import { EmptyState } from "../components/ui/EmptyState";
+import { LoadMoreSentinel } from "../components/ui/LoadMoreSentinel";
 import { SearchInput } from "../components/ui/SearchInput";
 import { ToggleSwitch } from "../components/ui/ToggleSwitch";
 import {
@@ -16,6 +17,7 @@ import {
 import type { LocationDef, LocationRegion, LocationRegionFilter, LocationStatusFilter } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 import { getElementTheme } from "../ui/themes";
+import { createInfiniteScroll } from "../ui/useInfiniteScroll";
 
 const LOCATION_STATUS_FILTERS: readonly LocationStatusFilter[] = [
 	"all",
@@ -33,7 +35,7 @@ function isLocationRegionFilter(v: string): v is LocationRegionFilter {
 	return LOCATION_REGION_SET.has(v);
 }
 
-const INITIAL_LOCATION_BATCH = 12;
+const LOCATIONS_PAGE_SIZE = 12;
 
 export function LocationsView() {
 	const session = useSession();
@@ -44,26 +46,6 @@ export function LocationsView() {
 	const [dungeonsOnly, setDungeonsOnly] = createSignal(searchParams.dungeons === "1");
 	const [statusFilter, setStatusFilter] = createSignal<LocationStatusFilter>("all");
 	const [search, setSearch] = createSignal("");
-	const [expandedAll, setExpandedAll] = createSignal(false);
-
-	createEffect(
-		() => expandedAll(),
-		(expanded) => {
-			if (expanded) return;
-			if (typeof requestAnimationFrame === "undefined") {
-				setExpandedAll(true);
-				return;
-			}
-			let raf2 = 0;
-			const raf1 = requestAnimationFrame(() => {
-				raf2 = requestAnimationFrame(() => setExpandedAll(true));
-			});
-			return () => {
-				cancelAnimationFrame(raf1);
-				cancelAnimationFrame(raf2);
-			};
-		},
-	);
 
 	createEffect(
 		() => searchParams.dungeons,
@@ -94,22 +76,31 @@ export function LocationsView() {
 	);
 
 	const regionGroups = createMemo(() => groupLocationsByRegion(filteredLocations()));
+	const fullRegionMap = createMemo(() => {
+		const map = new Map<LocationRegion, LocationDef[]>();
+		for (const group of regionGroups()) {
+			map.set(group.region, group.locations);
+		}
+		return map;
+	});
+	const orderedLocations = createMemo(() =>
+		regionGroups().flatMap((group) =>
+			group.locations.map((location) => ({ region: group.region, location })),
+		),
+	);
+	const locationScroll = createInfiniteScroll({
+		items: orderedLocations,
+		resetKey: () =>
+			`${region()}:${dungeonsOnly() ? 1 : 0}:${statusFilter()}:${search().trim().toLowerCase()}`,
+		pageSize: LOCATIONS_PAGE_SIZE,
+		showAll: () => highlightedLocId() !== null,
+	});
 	const locationsByRegion = createMemo(() => {
 		const map = new Map<LocationRegion, LocationDef[]>();
-		const renderAll =
-			expandedAll() ||
-			highlightedLocId() !== null ||
-			filteredLocations().length <= INITIAL_LOCATION_BATCH;
-		let remaining = renderAll ? Number.POSITIVE_INFINITY : INITIAL_LOCATION_BATCH;
-		for (const group of regionGroups()) {
-			if (remaining <= 0) break;
-			if (group.locations.length <= remaining) {
-				map.set(group.region, group.locations);
-				remaining -= group.locations.length;
-			} else {
-				map.set(group.region, group.locations.slice(0, remaining));
-				remaining = 0;
-			}
+		for (const entry of locationScroll.visibleItems()) {
+			const arr = map.get(entry.region) ?? [];
+			arr.push(entry.location);
+			map.set(entry.region, arr);
 		}
 		return map;
 	});
@@ -320,9 +311,10 @@ export function LocationsView() {
 					<For each={LOCATION_REGIONS}>
 						{(reg) => {
 							const locs = createMemo(() => locationsByRegion().get(reg.id) ?? []);
+							const fullLocs = createMemo(() => fullRegionMap().get(reg.id) ?? []);
 							const theme = getElementTheme(reg.id);
 							const dungeonCount = createMemo(
-								() => locs().filter((l) => l.isDungeon).length,
+								() => fullLocs().filter((l) => l.isDungeon).length,
 							);
 							return (
 								<Show when={locs().length > 0}>
@@ -353,11 +345,14 @@ export function LocationsView() {
 												</h2>
 											</div>
 											<span class="font-mono text-[11px] text-slate-300 tabular-nums">
-												{locs().length}{" "}
-												{locs().length === 1 ? "Location" : "Locations"}
+												{fullLocs().length}{" "}
+												{fullLocs().length === 1
+													? "Location"
+													: "Locations"}
 												<Show when={dungeonCount() > 0}>
 													{" "}
-													· {dungeonCount()} Dungeons
+													· {dungeonCount()}{" "}
+													{dungeonCount() === 1 ? "Dungeon" : "Dungeons"}
 												</Show>
 											</span>
 										</div>
@@ -378,6 +373,15 @@ export function LocationsView() {
 							);
 						}}
 					</For>
+					<LoadMoreSentinel
+						hasMore={locationScroll.hasMore()}
+						loadedCount={locationScroll.visibleItems().length}
+						totalCount={orderedLocations().length}
+						onLoadMore={locationScroll.loadMore}
+						sentinelRef={locationScroll.setSentinelEl}
+						testId="locations-load-more-sentinel"
+						buttonTestId="locations-load-more-btn"
+					/>
 				</div>
 			</Show>
 		</div>
