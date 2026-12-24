@@ -1,4 +1,4 @@
-import raw from "../data/catalog-3.0.10.json";
+import raw from "../data/catalog-3.2.6.json";
 import { ITEM_IDS, SKILL_IDS } from "./ids";
 import { parseCatalogData } from "./schemas/catalog";
 import type {

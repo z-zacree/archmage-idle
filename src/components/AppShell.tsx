@@ -199,13 +199,13 @@ export function AppShell(props: { children?: JSX.Element }) {
 						<div class="flex items-center gap-2">
 							<Icon name="warning" class="h-4 w-4 shrink-0 text-amber-300" />
 							<span>
-								Loaded Standard save from game version{" "}
+								Version mismatch: loaded Standard save from game version{" "}
 								<strong class="font-mono font-semibold">
 									{session.activeSave()?.version}
 								</strong>{" "}
 								against bundled Catalog{" "}
 								<strong class="font-mono font-semibold">v{catalog.version}</strong>.
-								Values are shown on a best-effort basis.
+								Calculations might not be accurate.
 							</span>
 						</div>
 						<button

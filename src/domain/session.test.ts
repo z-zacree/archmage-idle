@@ -8,6 +8,7 @@ import {
 	decodeSaveString,
 	encodeSaveString,
 	MAX_SNAPSHOTS,
+	parseMajorVersion,
 	SaveDecodeError,
 	SnapshotLimitError,
 } from "./session";
@@ -16,8 +17,8 @@ import { createMemoryStorage } from "./testHelpers";
 function sampleStandardSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
 	return {
 		version: 17,
-		appVersion: "3.0.10",
-		gameVersion: "3.0.10",
+		appVersion: "3.2.6",
+		gameVersion: "3.2.6",
 		timestamp: 1765000000000,
 		activeGameMode: "standard",
 		player: {
@@ -140,12 +141,12 @@ describe("Companion Session Seam (#15)", () => {
 
 		const encoded = encodeSaveString(
 			sampleStandardSave({
-				appVersion: "3.0.10-★Ω",
+				appVersion: "3.2.6-★Ω",
 				player: { gold: 54000, guildMarks: 85 },
 			}),
 		);
 		expect(encoded.startsWith("AT1:")).toBe(true);
-		expect(decodeSaveString(encoded).appVersion).toBe("3.0.10-★Ω");
+		expect(decodeSaveString(encoded).appVersion).toBe("3.2.6-★Ω");
 
 		const active = session.importSave(encoded);
 		expect(active.gold).toBe(54000);
@@ -170,7 +171,7 @@ describe("Companion Session Seam (#15)", () => {
 		const cloudPayload = encodeSaveString({
 			c: 1,
 			k: ["version", "gameVersion", "timestamp", "activeGameMode", "player", "gold"],
-			d: { _0: 17, _1: "3.0.10", _2: 1765000999000, _3: "standard", _4: { _5: 77777 } },
+			d: { _0: 17, _1: "3.2.6", _2: 1765000999000, _3: "standard", _4: { _5: 77777 } },
 		});
 		const cloudLoaded = session.importSave(cloudPayload);
 		expect(cloudLoaded.gold).toBe(77777);
@@ -202,9 +203,28 @@ describe("Companion Session Seam (#15)", () => {
 		expect(session.getActiveSave()?.gold).toBe(54000);
 	});
 
-	it("flags versionMismatch on non-3.0.10 Standard saves and computes NG+ Animus Completion Log weights", () => {
+	it("accepts same-major saves with versionMismatch warning and rejects major version differences", () => {
+		expect(parseMajorVersion("3.2.6")).toBe(3);
+		expect(parseMajorVersion("v3.0.10-beta")).toBe(3);
+		expect(parseMajorVersion("2.4.3")).toBe(2);
+		expect(parseMajorVersion("4.0.0")).toBe(4);
+		expect(parseMajorVersion("unknown")).toBeNull();
+
 		const storage = createMemoryStorage();
 		const session = createCompanionSession(storage, catalog);
+
+		// Same major version (3.0.10 and 3.1.2 vs 3.2.6) -> accepted with versionMismatch=true
+		const olderSameMajor = session.importSave(
+			encodeSaveString(
+				sampleStandardSave({
+					gameVersion: "3.0.10",
+					timestamp: 1765000001000,
+					player: { gold: 11111, guildMarks: 10 },
+				}),
+			),
+		);
+		expect(olderSameMajor.versionMismatch).toBe(true);
+		expect(olderSameMajor.version).toBe("3.0.10");
 
 		const ngSave = sampleStandardSave({
 			gameVersion: "3.1.2",
@@ -238,6 +258,27 @@ describe("Companion Session Seam (#15)", () => {
 		expect(loaded.activeWorldId).toBe(60001);
 		expect(loaded.completion.isNgPlus).toBe(true);
 		expect(loaded.completion.animusPercent).toBeCloseTo((9 / 117) * 100, 1);
+
+		// Different major versions (2.4.3 and 4.0.0 vs 3.2.6) -> rejected without wiping active save
+		for (const badVersion of ["2.4.3", "4.0.0"]) {
+			const badSave = encodeSaveString(
+				sampleStandardSave({
+					gameVersion: badVersion,
+					timestamp: 1765000099000,
+					player: { gold: 999999, guildMarks: 0 },
+				}),
+			);
+			let thrown: unknown;
+			try {
+				session.importSave(badSave);
+			} catch (e) {
+				thrown = e;
+			}
+			expect(thrown).toBeInstanceOf(SaveDecodeError);
+			expect((thrown as SaveDecodeError).code).toBe("INCOMPATIBLE_MAJOR_VERSION");
+			expect((thrown as SaveDecodeError).message).toMatch(/major version/i);
+		}
+		expect(session.getActiveSave()?.version).toBe("3.1.2");
 	});
 
 	it("persists across reload, deduplicates by timestamp, blocks new imports at 20 snapshots, and supports Rename, Restore, Delete, Clear, and Diff", () => {

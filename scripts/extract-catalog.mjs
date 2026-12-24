@@ -52,25 +52,29 @@ function readAsar(asarPath) {
 
 /** Evaluate the engine part of the game bundle in a sandbox and return its registries. */
 function loadEngine(code) {
-  const cut = code.indexOf('function vL(){var n=["2017555QSwMke"');
-  if (cut < 0) {
+  const marker = 'setAllTickSectionsMuted:';
+  const markerIdx = code.indexOf(marker);
+  const cut = markerIdx >= 0 ? code.indexOf('}});', markerIdx) + 4 : -1;
+  if (markerIdx < 0 || cut < 4) {
     throw new Error(
       'Engine boundary marker not found: the game bundle layout changed. Update loadEngine() in extract-catalog.mjs.',
     );
   }
   let head = code.slice(0, cut);
-  const imp = head.match(/import\{([^}]+)\}from"\.\/index-[^"]+";/);
-  if (!imp) throw new Error('index-*.js import not found');
-  const mocks = imp[1]
-    .split(',')
-    .map((p) => (p.split(' as ')[1] || p).trim())
-    .map((alias) =>
-      alias === 'c'
-        ? `const c = (s, p) => !p ? s : String(s).replace(/\\{(\\w+)\\}/g, (_, k) => p[k] !== undefined ? p[k] : '{' + k + '}');`
-        : `const ${alias} = new Proxy(function(){}, { get: (t, p) => p === 'isNativePlatform' ? () => false : p === 'getPlatform' ? () => 'web' : () => ({}), apply: () => ({}) });`,
-    )
-    .join('\n');
-  head = head.replace(imp[0], mocks);
+  const imports = [...head.matchAll(/import\{([^}]+)\}from"[^"]+";/g)];
+  if (imports.length === 0) throw new Error('Engine bundle imports not found');
+  for (const imp of imports) {
+    const mocks = imp[1]
+      .split(',')
+      .map((p) => (p.split(' as ')[1] || p).trim())
+      .map((alias) =>
+        alias === 'c'
+          ? `const c = (s, p) => !p ? s : String(s).replace(/\\{(\\w+)\\}/g, (_, k) => p[k] !== undefined ? p[k] : '{' + k + '}');`
+          : `const ${alias} = new Proxy(function(){}, { get: (t, p) => p === 'isNativePlatform' ? () => false : p === 'getPlatform' ? () => 'web' : () => ({}), apply: () => ({}) });`,
+      )
+      .join('\n');
+    head = head.replace(imp[0], mocks);
+  }
 
   const noop = () => {};
   const store = { getItem: () => null, setItem: noop, removeItem: noop };
@@ -79,12 +83,12 @@ function loadEngine(code) {
     Math, Date, Map, Set, WeakMap, WeakSet, Array, Object, Number, String, Boolean, Symbol,
     Proxy, Reflect, RegExp, Error, TypeError, RangeError, JSON, Uint8Array, Int32Array,
     Float64Array, ArrayBuffer, Promise, parseInt, parseFloat, isNaN, isFinite,
-    encodeURIComponent, decodeURIComponent,
+    encodeURIComponent, decodeURIComponent, structuredClone,
     atob: (s) => Buffer.from(s, 'base64').toString('binary'),
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
     crypto: { randomUUID: () => '00000000-0000-0000-0000-000000000000' },
     window: {
-      location: { href: 'http://localhost', search: '' },
+      location: { href: 'http://localhost', search: '', hostname: 'example.com' },
       addEventListener: noop, removeEventListener: noop, localStorage: store,
       matchMedia: () => ({ matches: false, addEventListener: noop }),
     },
@@ -99,10 +103,56 @@ function loadEngine(code) {
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
 
-  const names = ['j', 'Ls', 'LUe', 'AC', 'mo', 'F$', 'd7', 'G$', 'Qu', '_V', 'A9e', 'Gu',
-    'KA', 'mee', 'WX', 'xv', 'oUe', 'fUe', 'gre', 'Zee', 'AJe', 'yJe', 'G9e', 'h9e', 'Y$', 'IXe', 'bV', 'mXe', 'xo', 'qc', 'dJe', 'vte', 'xwe',
-    '$7e', 'Dte', 'Tp', 'Yg', 'XC', 'Yu', 'wI', 'WZe', 'UVe', 'cS', 'qp'];
-  const exportBlock = names.map((n) => `__E__[${JSON.stringify(n)}] = ${n};`).join('\n');
+  // Semantic aliases mapped to v3.2.6 GameRoot bundle identifiers
+  const symbols = {
+    j: 'D',
+    skills: 'ei',
+    palettes: 'FPe',
+    actions: 'qE',
+    items: 'ho',
+    locations: 'FZ',
+    milestones: 'M9',
+    actionLevelBonuses: 'WZ',
+    scavArtifacts: 'Lu',
+    itemTransforms: 'oV',
+    commoditySwaps: 'UBe',
+    skillUnlockCurve: 'Au',
+    concepts: 'h8',
+    mercantileTree: 'b$',
+    mercantileValueFn: 'VBe',
+    astralLayout: 'S7',
+    astralDefs: 'gPe',
+    alteredWorlds: 'yPe',
+    sigilPassives: 'Z$',
+    sigilScalingMap: '$Ye',
+    sigilScalingDef: 'ZYe',
+    diplomacyTributeFn: 'i6e',
+    scavXpFn: 'TBe',
+    sigilryConfig: 'JZ',
+    aspectCounts: 'Xqe',
+    wizards: 'aV',
+    wizardSpells: 'Wqe',
+    spiritSlots: 'or',
+    spirits: 'Pc',
+    tomes: 'GYe',
+    elixirs: 'See',
+    potions: 'E9e',
+    tonics: 'I9e',
+    guildShop: 'kee',
+    shopMaterials: 'Tp',
+    skillUnlocks: 'Pg',
+    cauldronBuffs: 'g3',
+    bonusDefs: 'wu',
+    vipRanks: 'JI',
+    runeTierMap: '_Qe',
+    warpSpec: 'dFe',
+    enemyHpFn: 'w8',
+    enemyDmgFn: 'qp',
+    saveSchema: 'Tq',
+  };
+  const exportBlock = Object.entries(symbols)
+    .map(([alias, sym]) => `__E__[${JSON.stringify(alias)}] = ${sym};`)
+    .join('\n');
   vm.runInNewContext(head + '\n' + exportBlock, sandbox, { timeout: 20000 });
   return sandbox.__E__;
 }
@@ -123,11 +173,11 @@ function build(version, E) {
   };
   const CHROMATIC_BY_TIER = [615, 616, 617, 618, 619, 623];
 
-  const unlockBySkill = new Map(E.Yg.map((u) => [u.skillId, u]));
-  const skills = Object.values(E.Ls).sort((a, b) => a.id - b.id).map((s) => {
+  const unlockBySkill = new Map(E.skillUnlocks.map((u) => [u.skillId, u]));
+  const skills = Object.values(E.skills).sort((a, b) => a.id - b.id).map((s) => {
     const u = unlockBySkill.get(s.id);
     return {
-      id: s.id, name: s.name, color: s.color, palette: E.LUe[s.id] ?? null,
+      id: s.id, name: s.name, color: s.color, palette: E.palettes[s.id] ?? null,
       description: s.description, actionVerb: s.actionVerb,
       startingTier: s.startingTier, completionTier: s.completionTier,
       unlock: u ? {
@@ -137,26 +187,26 @@ function build(version, E) {
         rawListedGold: safe(() => {
           if (j.shop.usesClassicListedGoldSkillUnlock(u)) return u.cost;
           const ratio = Math.min(1, Math.max(0, u.tier / 100));
-          return u.cost * E.Gu(ratio, j.par) * Math.max(1e-9, j.par.parShopDiscount(u.tier));
+          return u.cost * E.skillUnlockCurve(ratio, j.par) * Math.max(1e-9, j.par.parShopDiscount(u.tier));
         }, u.cost),
       } : null,
-      milestones: (E.d7.get(s.id)?.bonuses ?? []).map((b) => ({
+      milestones: (E.milestones.get(s.id)?.bonuses ?? []).map((b) => ({
         level: b.level, bonusId: b.bonusId, value: b.value,
         targetSkillId: b.targetSkillId ?? null, channel: b.channel ?? null,
         ngPlusAdditiveBonusPerTier: b.ngPlusAdditiveBonusPerTier ?? null,
       })),
-      actionLevelBonuses: (E.G$.get(s.id)?.bonuses ?? []).map((b) => ({
+      actionLevelBonuses: (E.actionLevelBonuses.get(s.id)?.bonuses ?? []).map((b) => ({
         bonusId: b.bonusId, value: b.value, interval: b.interval,
         channel: b.channel ?? 'additive', description: b.description ?? null,
       })),
     };
   });
 
-  const actions = Object.values(E.AC).sort((a, b) => a.id - b.id).map((a) => {
-    const sig = E.Y$[a.id] ?? null;
+  const actions = Object.values(E.actions).sort((a, b) => a.id - b.id).map((a) => {
+    const sig = E.sigilryConfig[a.id] ?? null;
     let chromaticRuneId = null;
     if (a.skillId === 3 && a.category !== 'tomes' && a.itemOutputs?.length) {
-      const tier = E.WZe.get(a.itemOutputs[0].itemId);
+      const tier = E.runeTierMap.get(a.itemOutputs[0].itemId);
       if (tier !== undefined) chromaticRuneId = CHROMATIC_BY_TIER[tier] ?? null;
     }
     return {
@@ -183,17 +233,17 @@ function build(version, E) {
       sigilryDifficulty: sig ? safe(() => j.sigilry.getActionScribingDifficulty(a.id)) : null,
       sigilryOutcomes: sig ? safe(() => j.sigilry.getActionOutcomeChances(a.id)) : null,
       chromaticRuneId,
-      commoditySwaps: E.A9e[a.id] ?? null,
+      commoditySwaps: E.commoditySwaps[a.id] ?? null,
       studyCandidates: a.skillId === 13 && a.category === 'study' ? safe(() => j.appraisal.getStudyCandidateItemIds(a.id)) : null,
-      warpSpec: E.UVe[a.id] ?? null,
+      warpSpec: E.warpSpec[a.id] ?? null,
     };
   });
 
-  const locations = Object.values(E.F$).sort((a, b) => a.difficulty - b.difficulty || a.id - b.id).map((loc) => {
-    const art = E.Qu.get(loc.id) ?? null;
+  const locations = Object.values(E.locations).sort((a, b) => a.difficulty - b.difficulty || a.id - b.id).map((loc) => {
+    const art = E.scavArtifacts.get(loc.id) ?? null;
     const baseSouls = safe(() => j.par.parSoulsPerEncounter(loc.difficulty, loc.id), 1);
     const rawBaseSouls = Number((baseSouls * (loc.isDungeon ? 1.5 : 1)).toFixed(6));
-    const rawTribute = safe(() => E.G9e(loc.id), null);
+    const rawTribute = safe(() => E.diplomacyTributeFn(loc.id), null);
     const diplomacyTribute = rawTribute
       ? {
           itemId: rawTribute.itemId,
@@ -219,19 +269,19 @@ function build(version, E) {
       conqueredReward: safe(() => j.map.getConqueredReward(loc.id)),
       baseSouls: Math.max(1, Math.floor(rawBaseSouls)),
       rawBaseSouls,
-      baseEnemyHp: safe(() => Math.floor(E.cS(loc.difficulty, loc.id) * (loc.isDungeon ? 1.5 : 1))),
-      baseEnemyDmg: safe(() => Math.round(E.qp(loc.difficulty, loc.id) * 10) / 10),
+      baseEnemyHp: safe(() => Math.floor(E.enemyHpFn(loc.difficulty, loc.id) * (loc.isDungeon ? 1.5 : 1))),
+      baseEnemyDmg: safe(() => Math.round(E.enemyDmgFn(loc.difficulty, loc.id) * 10) / 10),
       mysteriousArtifactId: art?.uidItemId ?? null, curioId: art?.identifiedGenericItemId ?? null,
       artifactLevel: art?.artifactLevel ?? null, uniqueArtifactPool: art?.uniquePool ?? [],
       artifactDropChance: safe(() => j.scavenging.getArtifactDropChanceForLocation(loc.id), 0),
-      scavengingBaseXp: safe(() => E.h9e(loc), 10),
+      scavengingBaseXp: safe(() => E.scavXpFn(loc), 10),
       diplomacyTribute,
     };
   });
 
   const aspects = ['circle', 'triangle', 'square', 'pentagon', 'hexagon'].map((shape, idx) => {
     const cfg = j.aspects.getTierConfigByShape(shape);
-    const n = E.IXe[cfg.tierIndex];
+    const n = E.aspectCounts[cfg.tierIndex];
     return {
       tier: cfg.tierIndex, shape, aspectItemId: cfg.aspectItemId,
       multiplier: Number((1.25 ** (idx + 1)).toFixed(4)),
@@ -244,20 +294,20 @@ function build(version, E) {
     };
   });
 
-  const spiritSlots = E.xo.map((s) => ({ id: s.id, name: s.name, description: s.description, color: s.color, unlockGoldCost: s.unlockGoldCost, spiritIds: s.spiritIds }));
-  const spirits = E.qc.map((s) => ({
+  const spiritSlots = E.spiritSlots.map((s) => ({ id: s.id, name: s.name, description: s.description, color: s.color, unlockGoldCost: s.unlockGoldCost, spiritIds: s.spiritIds }));
+  const spirits = E.spirits.map((s) => ({
     id: s.id, slotId: s.slotId, name: s.name, description: s.description,
     progressionLevel: s.progressionLevel, backendActionId: s.backendActionId, goldCost: s.goldCost,
     itemCosts: (s.itemCosts ?? []).map((c) => ({ itemId: c.itemId, amount: c.amount ?? c.baseAmount ?? 1 })),
     effectLabel: s.effectLabel, bonusId: s.bonusId, maxBonus: s.maxBonus, bonusMode: s.bonusMode,
     targetSkillId: s.bonusSkillId ?? s.targetSkillId ?? null,
   }));
-  const wizards = Object.values(E.bV).sort((a, b) => a.id - b.id).map((w) => ({
+  const wizards = Object.values(E.wizards).sort((a, b) => a.id - b.id).map((w) => ({
     id: w.id, name: w.name, title: w.title, description: w.description, type: w.type,
     element: w.element ?? 'neutral', unlockSource: w.unlockSource, unlockRequirement: w.unlockRequirement ?? null,
     growthExponent: w.growthExponent ?? 1, spellIds: w.spellIds ?? [],
   }));
-  const wizardSpells = Object.values(E.mXe).sort((a, b) => a.id - b.id).map((s) => ({
+  const wizardSpells = Object.values(E.wizardSpells).sort((a, b) => a.id - b.id).map((s) => ({
     id: s.id, name: s.name, description: s.description, type: s.type, element: s.element ?? null,
     baseCooldownMs: s.baseCooldownMs ?? null, baseDamage: s.baseDamage ?? null,
     bonusId: s.bonusEffect?.bonusId ?? s.bonusId ?? null,
@@ -270,7 +320,7 @@ function build(version, E) {
     channel: s.bonusEffect?.channel ?? s.channel ?? null,
     scaling: s.scaling ?? null,
   }));
-  const sigilPassives = Object.entries(E.Zee).map(([id, p]) => ({
+  const sigilPassives = Object.entries(E.sigilPassives).map(([id, p]) => ({
     itemId: Number(id), combatBonusId: p.combatBonusId, combatBonusValue: p.combatBonusValue,
     combatBonusDescription: p.combatBonusDescription, combatChannel: p.combatChannel ?? null,
     skillingBonusId: p.skillingBonusId, skillingBonusValue: p.skillingBonusValue,
@@ -278,16 +328,16 @@ function build(version, E) {
     targetSkillId: p.skillingSkillId ?? p.targetSkillId ?? null,
   }));
   const sigilPassiveScaling = {
-    default: { scale: E.yJe.scale, cap: E.yJe.cap },
+    default: { scale: E.sigilScalingDef.scale, cap: E.sigilScalingDef.cap },
     byBonusId: Object.fromEntries(
-      [...E.AJe.entries()].map(([bonusId, cfg]) => [
+      [...E.sigilScalingMap.entries()].map(([bonusId, cfg]) => [
         String(bonusId),
         { scale: cfg.scale, cap: cfg.cap },
       ]),
     ),
   };
   const CONCEPT_AL_GATES = [1, 15, 35, 55, 75, 100];
-  const concepts = E.KA.map((c) => ({
+  const concepts = E.concepts.map((c) => ({
     id: c.id, name: c.name, description: c.description, actionId: c.actionId ?? c.id,
     upgrades: (c.upgrades ?? []).map((u, idx) => ({
       id: u.id, name: u.name, description: u.description, maxLevel: u.maxPurchases ?? u.maxLevel ?? 8,
@@ -300,11 +350,11 @@ function build(version, E) {
       baseEpiphanyCost: u.epiphanyCostItemId ? safe(() => j.conceptUpgrades.getEpiphanyCost(u.id), 1) : 0,
     })),
   }));
-  const mercantileTree = Object.values(E.mee).sort((a, b) => a.id - b.id).map((n) => {
+  const mercantileTree = Object.values(E.mercantileTree).sort((a, b) => a.id - b.id).map((n) => {
     const bonusValues =
       n.bonusValueByLevel ??
       (n.bonusId != null
-        ? Array.from({ length: n.maxLevel }, (_, idx) => safe(() => E.WX(n, idx + 1), null)).filter(
+        ? Array.from({ length: n.maxLevel }, (_, idx) => safe(() => E.mercantileValueFn(n, idx + 1), null)).filter(
             (v) => v != null,
           )
         : null);
@@ -317,21 +367,21 @@ function build(version, E) {
       targetSkillId: n.skillId ?? n.targetSkillId ?? null,
     };
   });
-  const astralWeb = E.xv.map((n) => {
-    const d = E.oUe[n.id] ?? {};
+  const astralWeb = E.astralLayout.map((n) => {
+    const d = E.astralDefs[n.id] ?? {};
     return {
       id: n.id, q: n.q, r: n.r, ring: n.ring, index: n.index, category: n.category,
       name: d.name ?? n.name, description: d.description ?? n.description, effect: d.effect ?? null,
     };
   });
-  const alteredWorlds = [...E.fUe.entries()].map(([id, w]) => ({ id: Number(id), key: w.key, pairs: w.pairs, strengths: w.strengths }));
-  const elixirs = Object.values(E.vte).map((e) => ({
+  const alteredWorlds = [...E.alteredWorlds.entries()].map(([id, w]) => ({ id: Number(id), key: w.key, pairs: w.pairs, strengths: w.strengths }));
+  const elixirs = Object.values(E.elixirs).map((e) => ({
     id: e.id, name: e.name, description: e.description, applicableSkillIds: e.applicableSkillIds ?? [],
     bonusType: e.bonusType, bonusValue: e.bonusValue,
   }));
-  const potions = Object.entries(E.xwe).map(([id, p]) => ({ id: Number(id), damageMultiplier: p.damageMultiplier, wizardCastSpeedBonus: p.wizardCastSpeedBonus ?? 0 }));
-  const tonics = Object.entries(E.$7e).map(([id, t]) => ({ id: Number(id), name: t.name, effects: t.effects ?? [] }));
-  const tomes = Object.values(E.dJe).map((t) => ({
+  const potions = Object.entries(E.potions).map(([id, p]) => ({ id: Number(id), damageMultiplier: p.damageMultiplier, wizardCastSpeedBonus: p.wizardCastSpeedBonus ?? 0 }));
+  const tonics = Object.entries(E.tonics).map(([id, t]) => ({ id: Number(id), name: t.name, effects: t.effects ?? [] }));
+  const tomes = Object.values(E.tomes).map((t) => ({
     itemId: t.itemId,
     elementType: t.elementType,
     progressionRank: t.progressionRank,
@@ -347,7 +397,7 @@ function build(version, E) {
         }
       : null,
   }));
-  const vipRanks = E.wI.map((v) => ({
+  const vipRanks = E.vipRanks.map((v) => ({
     id: v.id,
     tier: v.tier,
     name: v.name,
@@ -359,12 +409,12 @@ function build(version, E) {
   j.guildShop.registerBonus = (id, bonusId, value, isAdditive, skillId) => {
     guildShopRegs.set(id, { bonusId, bonusValue: value, isAdditive: !!isAdditive, targetSkillId: skillId ?? null });
   };
-  for (const g of E.Dte) {
+  for (const g of E.guildShop) {
     safe(() => j.guildShop.applyPurchaseEffect(g.id), null);
   }
   j.guildShop.registerBonus = origGuildReg;
 
-  const guildShop = E.Dte.map((g) => {
+  const guildShop = E.guildShop.map((g) => {
     const reg = guildShopRegs.get(g.id);
     return {
       id: g.id, name: g.name, description: g.description, cost: g.cost, maxPurchases: g.maxPurchases,
@@ -372,13 +422,13 @@ function build(version, E) {
       targetSkillId: reg?.targetSkillId ?? g.targetSkillId ?? null, storageSlots: g.storageSlots ?? null,
     };
   });
-  const shopMaterials = E.Tp.map((s) => ({ itemId: s.itemId, name: s.name, description: s.description, baseCost: s.baseCost }));
-  const itemTransforms = Object.values(E._V).map((t) => ({
+  const shopMaterials = E.shopMaterials.map((s) => ({ itemId: s.itemId, name: s.name, description: s.description, baseCost: s.baseCost }));
+  const itemTransforms = Object.values(E.itemTransforms).map((t) => ({
     inputItemId: t.inputItemId, outputItemId: t.outputItemId, outputAmount: t.outputAmount ?? 1,
     costGold: t.cost?.gold ?? 0, costItems: t.cost?.items ?? [],
   }));
-  const cauldronBuffs = Object.entries(E.XC).map(([element, b]) => ({ element, bonusId: b.bonusId, name: b.name, channel: b.channel, bonusScale: b.bonusScale }));
-  const bonusDefs = Object.fromEntries(Object.entries(E.Yu).map(([id, b]) => [id, {
+  const cauldronBuffs = Object.entries(E.cauldronBuffs).map(([element, b]) => ({ element, bonusId: b.bonusId, name: b.name, channel: b.channel, bonusScale: b.bonusScale }));
+  const bonusDefs = Object.fromEntries(Object.entries(E.bonusDefs).map(([id, b]) => [id, {
     id: Number(id), name: b.name, format: b.format ?? null, isRate: !!b.isRate, isGlobal: !!b.isGlobal,
     displayAsCostMultiplier: !!b.displayAsCostMultiplier,
   }]));
@@ -456,7 +506,7 @@ function build(version, E) {
   for (const s of shopMaterials) add(s.itemId, { kind: 'gold_shop', goldCost: s.baseCost, chance: 1, amount: 1, label: 'Gold Shop' });
   for (const t of itemTransforms) add(t.outputItemId, { kind: 'item_transform', inputItemId: t.inputItemId, costGold: t.costGold, costItems: t.costItems, amount: t.outputAmount, chance: 1 });
 
-  const items = Object.values(E.mo).sort((a, b) => a.id - b.id).map((it) => {
+  const items = Object.values(E.items).sort((a, b) => a.id - b.id).map((it) => {
     const acquisitionSources = sources.get(it.id) ?? [];
     return {
       id: it.id, name: it.name, rarity: it.rarity ?? 'common', category: it.category ?? 'material',
@@ -466,7 +516,7 @@ function build(version, E) {
   });
 
   return {
-    version, saveSchema: 17, extractedAt: new Date().toISOString(),
+    version, saveSchema: E.saveSchema ?? 17, extractedAt: new Date().toISOString(),
     skills, actions, items, locations, wizards, wizardSpells, spiritSlots, spirits,
     sigilPassives, sigilPassiveScaling, aspects, concepts, mercantileTree, astralWeb, alteredWorlds,
     elixirs, potions, tonics, tomes, vipRanks, cauldronBuffs, guildShop, shopMaterials, itemTransforms, bonusDefs,

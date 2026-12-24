@@ -12,7 +12,7 @@ test.describe('Codex Shell & Overview (#14)', () => {
     await expect(page.getByRole('heading', { name: /Arcane Observatory/i })).toBeVisible();
     await expect(page.getByTestId('codex-mode-badge')).toContainText(/Codex/i);
 
-    // Catalog summary tiles reflect extracted v3.0.10 roster
+    // Catalog summary tiles reflect extracted v3.2.6 roster
     await expect(page.getByTestId('summary-skills')).toContainText('13');
     await expect(page.getByTestId('summary-items')).toContainText('405');
     await expect(page.getByTestId('summary-locations')).toContainText('64');

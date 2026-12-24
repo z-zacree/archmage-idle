@@ -68,7 +68,7 @@ test.describe("Specialized Skills #20: Meditation, Summoning, Sigilry & Chronoma
 
 		const specializedSave = makeAt1Save({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765035000000,
 			activeGameMode: "standard",
 			unlock: { unlockedSkills: [1, 6, 8, 9, 10] },

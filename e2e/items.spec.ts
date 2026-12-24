@@ -227,7 +227,7 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
 
     const standardSave = makeAt1Save({
       version: 17,
-      gameVersion: '3.0.10',
+      gameVersion: '3.2.6',
       timestamp: 1765010000000,
       activeGameMode: 'standard',
       player: { gold: 25000, guildMarks: 15 },
@@ -316,7 +316,7 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
 
     const updatedSave = makeAt1Save({
       version: 17,
-      gameVersion: '3.0.10',
+      gameVersion: '3.2.6',
       timestamp: 1765010060000,
       activeGameMode: 'standard',
       inventory: {

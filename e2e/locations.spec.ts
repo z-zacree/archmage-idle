@@ -106,7 +106,7 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 
 		const combatSave = makeAt1Save({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765025000000,
 			activeGameMode: "standard",
 			player: { gold: 100000, guildMarks: 30 },

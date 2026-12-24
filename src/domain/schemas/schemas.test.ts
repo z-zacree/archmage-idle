@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
-import rawCatalog from "../../data/catalog-3.0.10.json";
+import rawCatalog from "../../data/catalog-3.2.6.json";
 import { decodeSaveString, encodeSaveString, SaveDecodeError } from "../saveCodec";
 import type { DecodedSave } from "../saveTypes";
 import type { CatalogData, SaveSnapshot, SaveSnapshotSummary } from "../types";
@@ -26,9 +26,9 @@ void [_assertCatalogExact, _assertDecodedSaveExact, _assertSnapshotExact, _asser
 
 describe("Runtime Schema Validation", () => {
 	describe("CatalogDataSchema", () => {
-		it("strictly validates the bundled v3.0.10 catalog JSON", () => {
+		it("strictly validates the bundled v3.2.6 catalog JSON", () => {
 			const parsed = parseCatalogData(rawCatalog);
-			expect(parsed.version).toBe("3.0.10");
+			expect(parsed.version).toBe("3.2.6");
 			expect(parsed.items).toHaveLength(405);
 			expect(parsed.locations).toHaveLength(64);
 		});
@@ -56,7 +56,7 @@ describe("Runtime Schema Validation", () => {
 		it("accepts all valid SavedCollection shapes and preserves unknown future keys", () => {
 			const payload = {
 				version: 17,
-				gameVersion: "3.0.10",
+				gameVersion: "3.2.6",
 				timestamp: 1765000000000,
 				activeGameMode: "standard",
 				futurePatchFlag: { enabled: true },
@@ -89,10 +89,10 @@ describe("Runtime Schema Validation", () => {
 			expect(decoded.futurePatchFlag).toEqual({ enabled: true });
 		});
 
-		it("accepts authentic v3.0.10 cauldron skillElementPriority arrays, numeric sellPreset, and nullable manager states", () => {
+		it("accepts authentic v3.2.6 cauldron skillElementPriority arrays, numeric sellPreset, and nullable manager states", () => {
 			const payload = {
 				version: 17,
-				gameVersion: "3.0.10",
+				gameVersion: "3.2.6",
 				timestamp: 1765000000000,
 				activeGameMode: "standard",
 				inventory: {
@@ -193,7 +193,7 @@ describe("Runtime Schema Validation", () => {
 				ownedDistinctItems: 42,
 				totalItemUnits: 1000,
 				activeGameMode: "standard",
-				gameVersion: "3.0.10",
+				gameVersion: "3.2.6",
 			},
 		};
 
