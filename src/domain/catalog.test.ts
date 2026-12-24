@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
 import { ITEM_IDS } from "./ids";
 
-describe("Catalog (bundled v3.0.10)", () => {
+describe("Catalog (bundled v3.2.6)", () => {
 	const catalog = getCatalog();
 
-	it("contains the full v3.0.10 content roster", () => {
-		expect(catalog.version).toBe("3.0.10");
+	it("contains the full v3.2.6 content roster", () => {
+		expect(catalog.version).toBe("3.2.6");
 		expect(catalog.skills).toHaveLength(13);
 		expect(catalog.items).toHaveLength(405);
 		expect(catalog.locations).toHaveLength(64);

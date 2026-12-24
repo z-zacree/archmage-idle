@@ -97,7 +97,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 
 		const richSave = makeAt1Save({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765010000000,
 			activeGameMode: "standard",
 			player: { gold: 250000, guildMarks: 120 },

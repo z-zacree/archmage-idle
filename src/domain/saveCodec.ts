@@ -10,7 +10,8 @@ export type SaveDecodeErrorCode =
 	| "INVALID_BASE64"
 	| "INVALID_JSON"
 	| "INVALID_SCHEMA"
-	| "UNSUPPORTED_TURBO_MODE";
+	| "UNSUPPORTED_TURBO_MODE"
+	| "INCOMPATIBLE_MAJOR_VERSION";
 
 export class SaveDecodeError extends Error {
 	readonly code: SaveDecodeErrorCode;

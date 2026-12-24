@@ -116,7 +116,7 @@ describe("itemsDirectory domain logic (#16)", () => {
 		// Save mode: item 1000 owned (qty 4), item 1450 discovered previously (totalFound 1, current qty 0)
 		const encoded = encodeSaveString({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765009000000,
 			activeGameMode: "standard",
 			inventory: {
@@ -151,7 +151,7 @@ describe("itemsDirectory domain logic (#16)", () => {
 	it("sorts items by default (id asc), name (alphabetical), owned (qty desc then id), and sellValue (desc then id)", () => {
 		const encoded = encodeSaveString({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765009100000,
 			activeGameMode: "standard",
 			inventory: {
@@ -254,7 +254,7 @@ describe("itemsDirectory domain logic (#16)", () => {
 
 		const encoded = encodeSaveString({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765009200000,
 			activeGameMode: "standard",
 			conceptUpgrades: { upgrades: { "3036": 4 } }, // x1.20 Sale Price (2050)

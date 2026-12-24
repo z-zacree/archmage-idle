@@ -17,8 +17,8 @@ export function createMemoryStorage(): StorageAdapter {
 export function makeSave(overrides: Partial<DecodedSave> = {}): DecodedSave {
 	return {
 		version: 17,
-		appVersion: "3.0.10",
-		gameVersion: "3.0.10",
+		appVersion: "3.2.6",
+		gameVersion: "3.2.6",
 		timestamp: 1765000000000,
 		activeGameMode: "standard",
 		player: { gold: 100000, guildMarks: 50 },

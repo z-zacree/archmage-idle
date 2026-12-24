@@ -73,7 +73,7 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 
 		const stationSave = makeAt1Save({
 			version: 17,
-			gameVersion: "3.0.10",
+			gameVersion: "3.2.6",
 			timestamp: 1765045000000,
 			activeGameMode: "standard",
 			unlock: { unlockedSkills: [1, 12, 13, 14, 16] },

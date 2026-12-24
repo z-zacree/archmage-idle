@@ -10,7 +10,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
 
     const baselineSave = makeAt1Save({
       version: 17,
-      gameVersion: '3.0.10',
+      gameVersion: '3.2.6',
       timestamp: 1765001000000,
       activeGameMode: 'standard',
       player: { gold: 12500, guildMarks: 30 },
@@ -58,7 +58,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
 
     const turboSave = makeAt1Save({
       version: 17,
-      gameVersion: '3.0.10',
+      gameVersion: '3.2.6',
       timestamp: 1765002000000,
       activeGameMode: 'turbo',
       player: { gold: 999999 },
@@ -66,6 +66,18 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await page.getByTestId('save-paste-input').fill(turboSave);
     await page.getByTestId('save-import-submit').click();
     await expect(page.getByTestId('save-import-error')).toContainText(/Turbo mode/i);
+
+    // Major version mismatch (v2.x or v4.x against v3.2.6) is rejected without wiping active save
+    const majorMismatchSave = makeAt1Save({
+      version: 17,
+      gameVersion: '4.0.0',
+      timestamp: 1765003000000,
+      activeGameMode: 'standard',
+      player: { gold: 888888 },
+    });
+    await page.getByTestId('save-paste-input').fill(majorMismatchSave);
+    await page.getByTestId('save-import-submit').click();
+    await expect(page.getByTestId('save-import-error')).toContainText(/major version/i);
     await page.getByTestId('close-import-dialog').click();
     await expect(page.getByTestId('overview-gold')).toContainText('12,500');
 
@@ -109,10 +121,11 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
       buffer: Buffer.from(newerSave, 'utf8'),
     });
 
-    // Version mismatch banner appears and is dismissible
+    // Version mismatch banner appears, warns about accuracy, and is dismissible
     const banner = page.getByTestId('version-mismatch-banner');
     await expect(banner).toContainText('3.1.0');
-    await expect(banner).toContainText('3.0.10');
+    await expect(banner).toContainText('3.2.6');
+    await expect(banner).toContainText(/might not be accurate/i);
     await page.getByTestId('dismiss-version-banner').click();
     await expect(banner).toBeHidden();
 
@@ -145,7 +158,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
       const ts = 1765020000000 - i * 1000;
       const rawText = makeAt1Save({
         version: 17,
-        gameVersion: '3.0.10',
+        gameVersion: '3.2.6',
         timestamp: ts,
         activeGameMode: 'standard',
         player: { gold: 1000 + (20 - i) * 100, guildMarks: 10 },
@@ -164,7 +177,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
           ownedDistinctItems: 0,
           totalItemUnits: 0,
           activeGameMode: 'standard',
-          gameVersion: '3.0.10',
+          gameVersion: '3.2.6',
         },
       };
     });
@@ -192,7 +205,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     // Importing a 20th save now succeeds cleanly
     const freshSave = makeAt1Save({
       version: 17,
-      gameVersion: '3.0.10',
+      gameVersion: '3.2.6',
       timestamp: 1765099000000,
       activeGameMode: 'standard',
       player: { gold: 77777, guildMarks: 25 },

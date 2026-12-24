@@ -1,6 +1,6 @@
 import type { Catalog } from "./catalog";
 import { DEFAULT_WORLD_ID, SKILL_IDS } from "./ids";
-import { readMapEntries } from "./saveCodec";
+import { readMapEntries, SaveDecodeError } from "./saveCodec";
 import type { DecodedSave } from "./saveTypes";
 import { clamp } from "./stationBreakdown";
 import type { CompletionBreakdown, EvaluatedSave, ReconstructedSkillState } from "./types";
@@ -119,12 +119,28 @@ function normalizeLocationLevelKey(
 	return rawKey;
 }
 
+/** Extracts the numeric major version from a semver-like string (e.g. "3.2.6" -> 3). */
+export function parseMajorVersion(version: string): number | null {
+	const match = version.trim().match(/^v?(\d+)(?:\.\d+){0,2}(?:[-+].*)?$/i);
+	if (!match) return null;
+	const major = Number.parseInt(match[1], 10);
+	return Number.isSafeInteger(major) ? major : null;
+}
+
 export function evaluateSaveState(save: DecodedSave, catalog: Catalog): EvaluatedSave {
 	const activeGameMode = save.activeGameMode ?? "standard";
 	const ngMatch = activeGameMode.match(/ng_plus_(\d+)/i);
 	const ngPlusTier = ngMatch ? parseInt(ngMatch[1], 10) || 0 : 0;
 	const activeWorldId = Number(save.worldEngine?.attempt?.worldId ?? DEFAULT_WORLD_ID);
 	const version = String(save.gameVersion ?? save.appVersion ?? "unknown");
+	const saveMajor = parseMajorVersion(version);
+	const catalogMajor = parseMajorVersion(catalog.version);
+	if (saveMajor !== null && catalogMajor !== null && saveMajor !== catalogMajor) {
+		throw new SaveDecodeError(
+			"INCOMPATIBLE_MAJOR_VERSION",
+			`Save file is from game version v${version}, which has a major version difference from bundled Catalog v${catalog.version} (only v${catalogMajor}.x saves are supported).`,
+		);
+	}
 	const versionMismatch = version !== catalog.version;
 
 	const gold = Number(save.player?.gold ?? 0);

@@ -13,6 +13,7 @@ import {
 	computeSkillLevelFromPoints,
 	evaluateSaveState,
 	GUILD_RANK_QUEST_THRESHOLDS,
+	parseMajorVersion,
 } from "./saveEvaluator";
 import { type PersistedSessionData, parsePersistedSession } from "./schemas/session";
 import type { EvaluatedSave, SaveSnapshot, SaveSnapshotSummary, SnapshotDiff } from "./types";
@@ -26,6 +27,7 @@ export {
 	encodeSaveString,
 	evaluateSaveState,
 	GUILD_RANK_QUEST_THRESHOLDS,
+	parseMajorVersion,
 	readMapEntries,
 	SaveDecodeError,
 	type SaveDecodeErrorCode,
