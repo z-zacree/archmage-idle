@@ -1,8 +1,9 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { catalogOverview } from "virtual:catalog-overview";
 import { Icon } from "../components/Icons";
 import { CustomTooltip } from "../components/ui/CustomTooltip";
 import { DEFAULT_WORLD_ID } from "../domain/ids";
-import { computeSnapshotDiff } from "../domain/session";
+import { computeSnapshotDiff } from "../domain/sessionStorage";
 import { useSession } from "../state/sessionContext";
 
 function formatSigned(val: number, decimals = 0): string {
@@ -15,8 +16,6 @@ function formatSigned(val: number, decimals = 0): string {
 
 export function OverviewView() {
 	const session = useSession();
-	const catalog = session.catalog;
-	const dungeonCount = catalog.locations.filter((l) => l.isDungeon).length;
 	const [selectedBaselineId, setSelectedBaselineId] = createSignal<string>("");
 
 	const otherSnapshots = createMemo(() => {
@@ -46,7 +45,7 @@ export function OverviewView() {
 	const alteredWorldLabel = createMemo(() => {
 		const save = session.activeSave();
 		if (!save || save.activeWorldId === DEFAULT_WORLD_ID) return "Standard World";
-		const found = catalog.worldById.get(save.activeWorldId);
+		const found = session.catalog.worldById.get(save.activeWorldId);
 		return found ? found.key : `World ${save.activeWorldId}`;
 	});
 
@@ -63,7 +62,7 @@ export function OverviewView() {
 				pct: completion.skillsPercent,
 				tooltipLabel: "Skill Levels",
 				tooltipCount: completion.sumSkillLevels,
-				tooltipTotal: catalog.skills.length * 100,
+				tooltipTotal: catalogOverview.skills.length * 100,
 				color: "#818cf8",
 			},
 			{
@@ -72,7 +71,7 @@ export function OverviewView() {
 				pct: completion.mapPercent,
 				tooltipLabel: "Conquered Locations",
 				tooltipCount: completion.conqueredLocations,
-				tooltipTotal: catalog.locations.length,
+				tooltipTotal: catalogOverview.locationCount,
 				color: "#34d399",
 			},
 			{
@@ -128,7 +127,7 @@ export function OverviewView() {
 						</h1>
 						<p class="text-xs leading-relaxed text-slate-300 sm:text-sm">
 							Inspect every unlocked and locked Skill, Action, Item, Location, and
-							drop table in Archmage Idle v{catalog.version} — or import your{" "}
+							drop table in Archmage Idle v{catalogOverview.version} — or import your{" "}
 							<code class="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-amber-200">
 								Save Data
 							</code>{" "}
@@ -167,7 +166,7 @@ export function OverviewView() {
 								<div class="text-[11px] text-slate-400">Conquered Locations</div>
 								<div class="mt-1 font-mono text-base font-semibold text-emerald-300 tabular-nums sm:text-lg">
 									{save().completion.conqueredLocations}/
-									{catalog.locations.length}
+									{catalogOverview.locationCount}
 								</div>
 							</div>
 							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
@@ -371,12 +370,11 @@ export function OverviewView() {
 						<Icon name="skills" class="h-4 w-4 text-indigo-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{catalog.skills.length}
+						{catalogOverview.skills.length}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-indigo-300">
-						{catalog.actions.filter((a) => !a.hiddenFromActionLists).length} Actions
-						&amp; {catalog.skills.reduce((sum, s) => sum + s.milestones.length, 0)}{" "}
-						Milestones →
+						{catalogOverview.visibleActionCount} Actions &amp;{" "}
+						{catalogOverview.totalMilestones} Milestones →
 					</div>
 				</a>
 
@@ -390,7 +388,7 @@ export function OverviewView() {
 						<Icon name="items" class="h-4 w-4 text-amber-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{catalog.items.length}
+						{catalogOverview.itemCount}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-amber-200">
 						Complete Acquisition Sources →
@@ -407,7 +405,7 @@ export function OverviewView() {
 						<Icon name="locations" class="h-4 w-4 text-sky-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{catalog.locations.length}
+						{catalogOverview.locationCount}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-sky-300">
 						4 Elemental Regions &amp; Drops →
@@ -424,7 +422,7 @@ export function OverviewView() {
 						<Icon name="skull" class="h-4 w-4 text-rose-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{dungeonCount}
+						{catalogOverview.dungeonCount}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-rose-300">
 						Aspect Boss Materials →
@@ -437,14 +435,14 @@ export function OverviewView() {
 			<section class="rounded-xl border border-slate-800/90 bg-[#0c1220]/90 p-4">
 				<div class="mb-3 flex items-center justify-between">
 					<h2 class="text-xs font-semibold tracking-wider text-slate-300 uppercase">
-						{catalog.skills.length} Core Magical Disciplines
+						{catalogOverview.skills.length} Core Magical Disciplines
 					</h2>
 					<a href="/skills" class="text-xs text-amber-300 hover:underline">
 						Explore Skills Codex →
 					</a>
 				</div>
 				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-					<For each={catalog.skills}>
+					<For each={catalogOverview.skills}>
 						{(skill) => {
 							const skillState = () =>
 								session.activeSave()?.skills.get(skill.id) ?? null;

@@ -1,10 +1,15 @@
-import { createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useLocation } from "@solidjs/router";
-import { getCatalog } from "../domain/catalog";
+import { catalogOverview } from "virtual:catalog-overview";
+import { loadCatalogRuntime } from "../domain/catalogLoader";
 import { useSession } from "../state/sessionContext";
 import { Icon, type IconName } from "./Icons";
-import { SaveImportDialog } from "./SaveImportDialog";
+
+const loadSaveImportDialog = () =>
+	Promise.all([import("./SaveImportDialog"), loadCatalogRuntime()]).then(([m]) => m);
+
+const SaveImportDialog = lazy(loadSaveImportDialog, { export: "SaveImportDialog" });
 
 interface NavEntry {
 	id: string;
@@ -27,10 +32,26 @@ const NAV_ITEMS: NavEntry[] = [
 	},
 ];
 
-export function AppShell(props: { children?: JSX.Element }) {
-	const catalog = getCatalog();
+export function AppShell(props: {
+	children?: JSX.Element;
+	onPrefetchRoute?: (href: string) => void;
+}) {
 	const location = useLocation();
 	const session = useSession();
+	const [dialogMounted, setDialogMounted] = createSignal(false);
+
+	createEffect(
+		() => session.importDialogOpen(),
+		(open) => {
+			if (open) {
+				setDialogMounted(true);
+			}
+		},
+	);
+
+	const prefetchDialog = () => {
+		void loadSaveImportDialog();
+	};
 
 	const isNavActive = (entry: NavEntry) => {
 		const p = location.pathname;
@@ -61,7 +82,7 @@ export function AppShell(props: { children?: JSX.Element }) {
 								Arcane Obs.
 							</span>
 							<span class="hidden font-mono text-[10px] text-slate-500 tabular-nums lg:inline">
-								v{catalog.version}
+								v{catalogOverview.version}
 							</span>
 						</a>
 
@@ -76,6 +97,8 @@ export function AppShell(props: { children?: JSX.Element }) {
 										href={entry.href}
 										data-testid={`nav-${entry.id}`}
 										aria-current={isNavActive(entry) ? "page" : undefined}
+										onPointerEnter={() => props.onPrefetchRoute?.(entry.href)}
+										onFocus={() => props.onPrefetchRoute?.(entry.href)}
 										class={[
 											"inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition",
 											isNavActive(entry)
@@ -129,7 +152,12 @@ export function AppShell(props: { children?: JSX.Element }) {
 						<button
 							type="button"
 							data-testid="open-import-dialog"
-							onClick={() => session.setImportDialogOpen(true)}
+							onPointerEnter={prefetchDialog}
+							onFocus={prefetchDialog}
+							onClick={() => {
+								setDialogMounted(true);
+								session.setImportDialogOpen(true);
+							}}
 							class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-amber-400/35 bg-amber-400/12 px-2.5 py-1 text-xs font-medium text-amber-200 transition hover:bg-amber-400/22"
 						>
 							<Icon name="upload" class="h-3.5 w-3.5" />
@@ -148,7 +176,12 @@ export function AppShell(props: { children?: JSX.Element }) {
 						<button
 							type="button"
 							data-testid="mobile-save-btn"
-							onClick={() => session.setImportDialogOpen(true)}
+							onPointerEnter={prefetchDialog}
+							onFocus={prefetchDialog}
+							onClick={() => {
+								setDialogMounted(true);
+								session.setImportDialogOpen(true);
+							}}
 							class={[
 								"inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition",
 								session.activeSave()
@@ -201,7 +234,9 @@ export function AppShell(props: { children?: JSX.Element }) {
 									{session.activeSave()?.version}
 								</strong>{" "}
 								against bundled Catalog{" "}
-								<strong class="font-mono font-semibold">v{catalog.version}</strong>.
+								<strong class="font-mono font-semibold">
+									v{catalogOverview.version}
+								</strong>.
 								Calculations might not be accurate.
 							</span>
 						</div>
@@ -250,7 +285,11 @@ export function AppShell(props: { children?: JSX.Element }) {
 				</div>
 			</nav>
 
-			<SaveImportDialog />
+			<Show when={dialogMounted()}>
+				<Loading fallback={null}>
+					<SaveImportDialog />
+				</Loading>
+			</Show>
 		</div>
 	);
 }

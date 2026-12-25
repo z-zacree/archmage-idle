@@ -1,5 +1,5 @@
 import type { DecodedSave } from "./saveTypes";
-import { CloudCompressedSaveSchema, DecodedSaveSchema } from "./schemas/save";
+import { isCloudCompressedSave, validateDecodedSave } from "./saveValidator";
 
 export const AT1_PREFIX = "AT1:";
 export const AT1_XOR_KEY = "ArchmageTycoon2026xK9";
@@ -124,9 +124,8 @@ export function decodeSaveString(rawInput: string): DecodedSave {
 	}
 
 	let candidate: Record<string, unknown> = parsed;
-	const compressed = CloudCompressedSaveSchema.safeParse(parsed);
-	if (compressed.success) {
-		const expanded = expandCloudKeys(compressed.data.d, compressed.data.k);
+	if (isCloudCompressedSave(parsed)) {
+		const expanded = expandCloudKeys(parsed.d, parsed.k);
 		if (!isPlainRecord(expanded)) {
 			throw new SaveDecodeError(
 				"INVALID_SCHEMA",
@@ -153,13 +152,12 @@ export function decodeSaveString(rawInput: string): DecodedSave {
 		);
 	}
 
-	const validated = DecodedSaveSchema.safeParse(normalized);
-	if (!validated.success) {
-		const firstIssue = validated.error.issues[0];
-		const pathLabel = firstIssue?.path.length ? `${firstIssue.path.join(".")}: ` : "";
+	const validated = validateDecodedSave(normalized);
+	if (!validated.ok) {
+		const pathLabel = validated.path ? `${validated.path}: ` : "";
 		throw new SaveDecodeError(
 			"INVALID_SCHEMA",
-			`Save file does not match the expected Archmage Idle schema (${pathLabel}${firstIssue?.message ?? "invalid structure"}).`,
+			`Save file does not match the expected Archmage Idle schema (${pathLabel}${validated.message}).`,
 		);
 	}
 

@@ -1,16 +1,13 @@
 import { createContext, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { type Catalog, getCatalog } from "../domain/catalog";
-import {
-	createCompanionSession,
-	SaveDecodeError,
-	SnapshotLimitError,
-	type StorageAdapter,
-} from "../domain/session";
+import type { Catalog } from "../domain/catalog";
+import { type CompanionSession, getLoadedRuntime } from "../domain/catalogLoader";
+import type { StorageAdapter } from "../domain/session";
+import { parsePersistedSession, STORAGE_KEY } from "../domain/sessionStorage";
 import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
 
 export interface SessionContextValue {
-	catalog: Catalog;
+	readonly catalog: Catalog;
 	activeSave: () => EvaluatedSave | null;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
@@ -53,26 +50,64 @@ function getBrowserStorage(): StorageAdapter {
 const CODEX_EVAL_KEY: object = {};
 
 export function SessionProvider(props: { children?: JSX.Element }) {
-	const catalog = getCatalog();
-	const session = createCompanionSession(getBrowserStorage(), catalog);
+	const storage = getBrowserStorage();
 	const evalCacheBySave = new WeakMap<object, WeakMap<(...args: never[]) => unknown, unknown>>();
 
-	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(session.getActiveSave());
-	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(
-		session.getActiveSnapshotId(),
-	);
-	const [snapshots, setSnapshots] = createSignal<SaveSnapshot[]>(session.getSnapshots());
+	let backingSession: CompanionSession | null = null;
+	const ensureSession = (): CompanionSession => {
+		if (backingSession) return backingSession;
+		const runtime = getLoadedRuntime();
+		if (!runtime) {
+			throw new Error("Catalog runtime must be loaded before creating CompanionSession");
+		}
+		backingSession = runtime.createCompanionSession(storage, runtime.catalog);
+		return backingSession;
+	};
+
+	const initialRuntime = getLoadedRuntime();
+	let initialActiveSave: EvaluatedSave | null = null;
+	let initialActiveId: string | null = null;
+	let initialSnapshots: SaveSnapshot[] = [];
+
+	if (initialRuntime) {
+		const session = ensureSession();
+		initialActiveSave = session.getActiveSave();
+		initialActiveId = session.getActiveSnapshotId();
+		initialSnapshots = session.getSnapshots();
+	} else {
+		try {
+			const persisted = parsePersistedSession(storage.getItem(STORAGE_KEY));
+			initialSnapshots = persisted.snapshots;
+		} catch {
+			initialSnapshots = [];
+		}
+	}
+
+	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(initialActiveSave);
+	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(initialActiveId);
+	const [snapshots, setSnapshots] = createSignal<SaveSnapshot[]>(initialSnapshots);
 	const [importDialogOpen, setImportDialogOpen] = createSignal(false);
 	const [dismissedMismatchKey, setDismissedMismatchKey] = createSignal<string | null>(null);
 
 	const syncFromSession = () => {
+		const session = ensureSession();
 		setActiveSave(session.getActiveSave());
 		setActiveSnapshotId(session.getActiveSnapshotId());
 		setSnapshots([...session.getSnapshots()]);
 	};
 
+	const getCatalogOrThrow = (): Catalog => {
+		const runtime = getLoadedRuntime();
+		if (!runtime) {
+			throw new Error("Catalog accessed before loadCatalogRuntime() completed");
+		}
+		return runtime.catalog;
+	};
+
 	const value: SessionContextValue = {
-		catalog,
+		get catalog(): Catalog {
+			return getCatalogOrThrow();
+		},
 		activeSave,
 		activeSnapshotId,
 		snapshots,
@@ -84,17 +119,21 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			if (cur) setDismissedMismatchKey(`${cur.raw.timestamp}:${cur.version}`);
 		},
 		importSaveText: (rawText: string, customName?: string) => {
+			const runtime = getLoadedRuntime();
+			if (!runtime) {
+				return { ok: false, error: "Catalog is still loading. Please try again." };
+			}
 			try {
-				session.importSave(rawText, customName);
+				ensureSession().importSave(rawText, customName);
 				syncFromSession();
 				setDismissedMismatchKey(null);
 				return { ok: true };
 			} catch (err) {
-				if (err instanceof SnapshotLimitError) {
+				if (err instanceof runtime.SnapshotLimitError) {
 					return { ok: false, error: err.message, code: err.code };
 				}
 				const message =
-					err instanceof SaveDecodeError
+					err instanceof runtime.SaveDecodeError
 						? err.message
 						: err instanceof Error
 							? err.message
@@ -103,20 +142,20 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			}
 		},
 		restoreSnapshot: (snapshotId: string) => {
-			session.restoreSnapshot(snapshotId);
+			ensureSession().restoreSnapshot(snapshotId);
 			syncFromSession();
 			setDismissedMismatchKey(null);
 		},
 		renameSnapshot: (snapshotId: string, name: string) => {
-			session.renameSnapshot(snapshotId, name);
+			ensureSession().renameSnapshot(snapshotId, name);
 			syncFromSession();
 		},
 		deleteSnapshot: (snapshotId: string) => {
-			session.deleteSnapshot(snapshotId);
+			ensureSession().deleteSnapshot(snapshotId);
 			syncFromSession();
 		},
 		clearActiveSave: () => {
-			session.clearActiveSave();
+			ensureSession().clearActiveSave();
 			syncFromSession();
 		},
 		ownedQty: (itemId: number) => {
@@ -135,7 +174,7 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			if (byFn.has(key)) {
 				return byFn.get(key) as T;
 			}
-			const result = fn(catalog, save);
+			const result = fn(getCatalogOrThrow(), save);
 			byFn.set(key, result);
 			return result;
 		},
