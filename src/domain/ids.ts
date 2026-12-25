@@ -1,5 +1,18 @@
 export const DEFAULT_WORLD_ID = 60000;
 
+export const ALTERED_WORLD_NAMES: Readonly<Record<number, string>> = {
+	60001: "War Market",
+	60002: "Wizard's Dominion",
+	60003: "Echo Workshop",
+	60004: "Serene Concord",
+	60005: "Relic Exchange",
+};
+
+export function getAlteredWorldName(worldId: number, fallbackKey?: string): string {
+	if (worldId === DEFAULT_WORLD_ID) return "Standard World";
+	return ALTERED_WORLD_NAMES[worldId] ?? fallbackKey ?? `World ${worldId}`;
+}
+
 export const SKILL_IDS = {
 	RESEARCH: 1,
 	RUNECRAFT: 3,

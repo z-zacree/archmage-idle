@@ -2,7 +2,7 @@ import { createMemo, For, lazy, Loading, Show } from "solid-js";
 import { catalogOverview } from "virtual:catalog-overview";
 import { Icon } from "../components/Icons";
 import { CustomTooltip } from "../components/ui/CustomTooltip";
-import { DEFAULT_WORLD_ID } from "../domain/ids";
+import { getAlteredWorldName } from "../domain/ids";
 import { useSession } from "../state/sessionContext";
 
 const SnapshotHistoryChart = lazy(() => import("../components/SnapshotHistoryChart"), {
@@ -14,9 +14,9 @@ export function OverviewView() {
 
 	const alteredWorldLabel = createMemo(() => {
 		const save = session.activeSave();
-		if (!save || save.activeWorldId === DEFAULT_WORLD_ID) return "Standard World";
+		if (!save) return "Standard World";
 		const found = session.catalog.worldById.get(save.activeWorldId);
-		return found ? found.key : `World ${save.activeWorldId}`;
+		return getAlteredWorldName(save.activeWorldId, found?.key);
 	});
 
 	const completionPillars = createMemo(() => {
@@ -148,7 +148,10 @@ export function OverviewView() {
 							</div>
 							<div class="col-span-2 min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3 lg:col-span-1">
 								<div class="text-[11px] text-slate-400">World / Mode</div>
-								<div class="mt-1 truncate font-mono text-sm font-semibold text-purple-300 tabular-nums">
+								<div
+									data-testid="overview-world-mode"
+									class="mt-1 truncate font-mono text-sm font-semibold text-purple-300 tabular-nums"
+								>
 									{save().ngPlusTier > 0 ? `NG+${save().ngPlusTier} · ` : ""}
 									{alteredWorldLabel()}
 								</div>
