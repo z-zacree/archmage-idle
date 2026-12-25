@@ -173,6 +173,7 @@ export interface LocationDef {
 	adjacentIds: number[];
 	abilityIds: number[];
 	dropTable: { itemId: number; chance: number; amount: number }[];
+	scavengingDropTable: { itemId: number; chance: number; amount: number }[];
 	firstTimeReward: ItemRef | null;
 	conqueredReward: ItemRef | null;
 	baseSouls: number;

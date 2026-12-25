@@ -321,6 +321,13 @@ const LocationDefSchema = z.strictObject({
 			amount: finiteNumber,
 		}),
 	),
+	scavengingDropTable: z.array(
+		z.strictObject({
+			itemId: finiteNumber,
+			chance: finiteNumber,
+			amount: finiteNumber,
+		}),
+	),
 	firstTimeReward: ItemRefSchema.nullable(),
 	conqueredReward: ItemRefSchema.nullable(),
 	baseSouls: finiteNumber,

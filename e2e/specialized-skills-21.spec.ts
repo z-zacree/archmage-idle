@@ -37,7 +37,7 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 		await expect(page.getByTestId("mercantile-node-1")).toBeVisible();
 		await expect(page.getByTestId("mercantile-node-32")).toBeVisible();
 
-		// 3. Scavenging (12): Desktop 64-Location left rail (no mobile dropdown), Dungeon artifact-only notice, & non-Dungeon drop navigation to /items/:id
+		// 3. Scavenging (12): Desktop 64-Location left rail (no mobile dropdown), Dungeon material drops + boss-material note, & drop navigation to /items/:id
 		await page.getByTestId("skill-rail-12").click();
 		await expect(page.getByTestId("scavenging-station")).toBeVisible();
 		await expect(page.getByTestId("scav-loc-dropdown-trigger")).toHaveCount(0);
@@ -45,6 +45,7 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 		const scavSearch = page.getByRole("searchbox", { name: "Search Scavenging Locations" });
 		await scavSearch.fill("Molten Cavern");
 		await page.getByTestId("scav-loc-104").click();
+		await expect(page.getByTestId("scav-drop-link-310")).toBeVisible();
 		await expect(page.getByTestId("scav-dungeon-drops-note")).toBeVisible();
 
 		await scavSearch.fill("Ember Fields");
@@ -105,16 +106,17 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 			mercantile: { purchasedNodes: { "1": 2, "4": 4, "6": 4 } },
 			worldEngine: { allocated: [61020, 61022, 61046, 61059] },
 			battle: { loadout: { skillingArtifactId: 1215 } },
-			inventory: { items: [[1351, 500], [600, 250], [20001, 11]] },
+			inventory: { items: [[1351, 500], [600, 250], [20001, 13]] },
 		});
 
 		await page.getByTestId("open-import-dialog").first().click();
 		await page.getByTestId("save-paste-input").fill(stationSave);
 		await page.getByTestId("save-import-submit").click();
 
-		// 1. Scavenging: Adjacent XP Synergy +30%, Lens of Fortune, Stockpile Penalty badge, Artifact popover, Hide Locked & empty search state
+		// 1. Scavenging: Adjacent XP Synergy +32%, Material Output pill, Lens of Fortune, Stockpile Penalty badge, Artifact popover, Hide Locked & empty search state
 		await expect(page.getByTestId("scavenging-detail")).toContainText("Stockpile Allowance: 11");
-		await expect(page.getByTestId("scavenging-detail")).toContainText("Adjacent XP Synergy: +30%");
+		await expect(page.getByTestId("scavenging-detail")).toContainText("Adjacent XP Synergy: +32%");
+		await expect(page.getByTestId("scav-detail-material-output")).toBeVisible();
 		await expect(page.getByTestId("scavenging-detail")).toContainText("Lens of Fortune");
 		await expect(page.getByTestId("scav-artifact-stockpile-status")).toContainText(
 			"Penalty Active",
@@ -122,6 +124,9 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 		await page.getByTestId("scav-detail-artifact-chance").click();
 		await expect(page.getByTestId("stat-breakdown-popover")).toContainText(
 			"Scavenging Lv 100 Bonus",
+		);
+		await expect(page.getByTestId("stat-breakdown-popover")).toContainText(
+			"Stockpile Penalty",
 		);
 		await page.keyboard.press("Escape");
 
@@ -204,6 +209,7 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 			await expect(scavTrigger).toHaveAttribute("aria-expanded", "false");
 			await expect(scavTrigger).toContainText("Molten Cavern");
 			await expect(page.getByTestId("scavenging-detail")).toContainText("Molten Cavern");
+			await expect(page.getByTestId("scav-drop-link-310")).toBeVisible();
 			await expect(page.getByTestId("scav-dungeon-drops-note")).toBeVisible();
 			await expectNoHorizontalOverflow(page);
 
@@ -291,7 +297,7 @@ test.describe("Specialized Skills #21: Appraisal, Mercantile, Scavenging & Diplo
 			guildShop: { purchases: { "22": 2 } },
 			shop: { diplomacyRangeLevel: 1, diplomacySpilloverLevel: 2 },
 			battle: { loadout: { skillingArtifactId: 1215 } },
-			inventory: { items: [[600, 250], [20001, 11]] },
+			inventory: { items: [[600, 250], [20001, 13]] },
 		});
 
 		await page.getByTestId("mobile-save-btn").click();

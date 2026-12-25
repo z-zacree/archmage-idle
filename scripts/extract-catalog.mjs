@@ -128,6 +128,8 @@ function loadEngine(code) {
     sigilScalingDef: 'ZYe',
     diplomacyTributeFn: 'i6e',
     scavXpFn: 'TBe',
+    scavDropTableFn: 'YH',
+    scavBaseQtyFn: 'XH',
     sigilryConfig: 'JZ',
     aspectCounts: 'Xqe',
     wizards: 'aV',
@@ -265,6 +267,11 @@ function build(version, E) {
       enemyHealthMultiplier: loc.enemyHealthMultiplier ?? 1,
       adjacentIds: safe(() => j.map.getAdjacentLocations(loc.id), loc.adjacentIds ?? []), abilityIds: loc.abilityIds ?? [],
       dropTable: (loc.dropTable ?? []).map((d) => ({ itemId: d.itemId, chance: d.chance, amount: d.amount ?? 1 })),
+      scavengingDropTable: safe(() => E.scavDropTableFn(loc, j.par), []).map((d) => ({
+        itemId: d.itemId,
+        chance: d.chance,
+        amount: E.scavBaseQtyFn(d),
+      })),
       firstTimeReward: loc.firstTimeReward ?? null,
       conqueredReward: safe(() => j.map.getConqueredReward(loc.id)),
       baseSouls: Math.max(1, Math.floor(rawBaseSouls)),
@@ -451,6 +458,8 @@ function build(version, E) {
   assertNonEmpty('spirits.targetSkillId', spirits, (s) => s.targetSkillId != null);
   assertNonEmpty('sigilPassives.targetSkillId', sigilPassives, (p) => p.targetSkillId != null);
   assertNonEmpty('tomes.skillingBonus', tomes, (t) => t.skillingBonus != null);
+  assertNonEmpty('locations.scavengingDropTable (standard)', locations.filter((l) => !l.isDungeon), (l) => l.scavengingDropTable.length > 0);
+  assertNonEmpty('locations.scavengingDropTable (dungeons)', locations.filter((l) => l.isDungeon), (l) => l.scavengingDropTable.length > 0);
   if (Object.keys(sigilPassiveScaling.byBonusId).length === 0) {
     throw new Error('Catalog extraction assertion failed: 0 entries for sigilPassiveScaling.byBonusId');
   }
@@ -492,7 +501,9 @@ function build(version, E) {
   for (const loc of locations) {
     for (const d of loc.dropTable) {
       add(d.itemId, { kind: 'combat_drop', locationId: loc.id, difficulty: loc.difficulty, chance: d.chance, amount: d.amount });
-      if (!loc.isDungeon) add(d.itemId, { kind: 'scavenging', locationId: loc.id, difficulty: loc.difficulty, chance: d.chance, amount: d.amount });
+    }
+    for (const d of loc.scavengingDropTable) {
+      add(d.itemId, { kind: 'scavenging', locationId: loc.id, difficulty: loc.difficulty, chance: d.chance, amount: d.amount });
     }
     if (loc.firstTimeReward?.itemId) add(loc.firstTimeReward.itemId, { kind: 'first_victory', locationId: loc.id, difficulty: loc.difficulty, chance: 1, amount: loc.firstTimeReward.amount });
     if (loc.conqueredReward?.itemId) add(loc.conqueredReward.itemId, { kind: 'conquest_reward', locationId: loc.id, difficulty: loc.difficulty, chance: 1, amount: loc.conqueredReward.amount });

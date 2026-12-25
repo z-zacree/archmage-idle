@@ -7,6 +7,7 @@ import {
 	formatDuration,
 	formatInt,
 	formatMultiplier,
+	formatOdds,
 } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
@@ -104,7 +105,7 @@ export function ScavengingStation(props: ScavengingStationProps) {
 									testId="scav-detail-xp"
 								/>
 								<StatBreakdownPopover
-									shortLabel="Output"
+									shortLabel="Artifact Output"
 									displayValue={formatMultiplier(
 										entry().outputBreakdown.effectiveValue,
 									)}
@@ -113,10 +114,22 @@ export function ScavengingStation(props: ScavengingStationProps) {
 									testId="scav-detail-output"
 								/>
 								<StatBreakdownPopover
-									shortLabel="Artifact Chance"
-									displayValue={formatChancePct(
-										entry().artifactChance.effectiveValue,
+									shortLabel="Material Output"
+									displayValue={formatMultiplier(
+										entry().materialOutputBreakdown.effectiveValue,
 									)}
+									breakdown={entry().materialOutputBreakdown}
+									isCodexMode={data().isCodexMode}
+									testId="scav-detail-material-output"
+								/>
+								<StatBreakdownPopover
+									shortLabel="Artifact Chance"
+									displayValue={
+										entry().artifactChance.effectiveValue > 0 &&
+										entry().artifactChance.effectiveValue < 0.01
+											? `${formatChancePct(entry().artifactChance.effectiveValue)} (${formatOdds(entry().artifactChance.effectiveValue)})`
+											: formatChancePct(entry().artifactChance.effectiveValue)
+									}
 									breakdown={entry().artifactChance}
 									isCodexMode={data().isCodexMode}
 									testId="scav-detail-artifact-chance"
@@ -171,6 +184,21 @@ export function ScavengingStation(props: ScavengingStationProps) {
 														{formatChancePct(
 															entry().artifactChance.effectiveValue,
 														)}
+														<Show
+															when={
+																entry().artifactChance
+																	.effectiveValue > 0 &&
+																entry().artifactChance
+																	.effectiveValue < 0.01
+															}
+														>
+															<span class="ml-1.5 text-[11px] text-amber-200/80">
+																({formatOdds(
+																	entry().artifactChance
+																		.effectiveValue,
+																)})
+															</span>
+														</Show>
 													</span>
 												</div>
 												<Show when={entry().ownedArtifactQty !== null}>
@@ -207,13 +235,8 @@ export function ScavengingStation(props: ScavengingStationProps) {
 								<Show
 									when={entry().materialDrops.length > 0}
 									fallback={
-										<p
-											data-testid="scav-dungeon-drops-note"
-											class="mt-2 text-xs text-slate-500"
-										>
-											{entry().location.isDungeon
-												? "Dungeons yield Mysterious Artifacts and Scavenging XP only; boss materials drop in Combat."
-												: "No material drops at this Location."}
+										<p class="mt-2 text-xs text-slate-500">
+											No material drops at this Location.
 										</p>
 									}
 								>
@@ -230,6 +253,14 @@ export function ScavengingStation(props: ScavengingStationProps) {
 											)}
 										</For>
 									</div>
+								</Show>
+								<Show when={entry().location.isDungeon}>
+									<p
+										data-testid="scav-dungeon-drops-note"
+										class="mt-2.5 text-[11px] text-slate-400"
+									>
+										Dungeon boss Aspect materials drop in Combat only.
+									</p>
 								</Show>
 							</div>
 						</div>
@@ -277,9 +308,38 @@ export function ScavengingStation(props: ScavengingStationProps) {
 														)}
 													</Show>
 												</div>
-												<span class="shrink-0 font-mono text-amber-300 tabular-nums">
-													{formatChancePct(adj.artifactDropChance)}
-												</span>
+												<div class="shrink-0 text-right font-mono tabular-nums">
+													<div class="text-amber-300">
+														{formatChancePct(adj.artifactDropChance)}
+														<Show
+															when={
+																adj.artifactDropChance > 0 &&
+																adj.artifactDropChance < 0.01
+															}
+														>
+															<span class="ml-1 text-[11px] text-amber-200/80">
+																({formatOdds(
+																	adj.artifactDropChance,
+																)})
+															</span>
+														</Show>
+													</div>
+													<Show when={adj.ownedArtifactQty > 0}>
+														<div
+															class={[
+																"text-[10px]",
+																adj.overStockpileCap
+																	? "text-amber-300/90"
+																	: "text-slate-400",
+															]}
+														>
+															Owned: {adj.ownedArtifactQty}
+															{adj.overStockpileCap
+																? " · Penalty"
+																: ""}
+														</div>
+													</Show>
+												</div>
 											</div>
 										)}
 									</For>

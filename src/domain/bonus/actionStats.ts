@@ -32,13 +32,22 @@ function projectActionLevelBonuses(
 	for (const alb of skill?.actionLevelBonuses ?? []) {
 		const steps = Math.floor(actionLevel / alb.interval);
 		if (steps <= 0) continue;
-		const isMult = alb.channel === "multiplicative";
-		const value = isMult ? Math.pow(alb.value, steps) : steps * alb.value;
+		// Scavenging Location Level output (+1% / 5 Lv) applies multiplicatively in ScavengingManager
+		const isScavLocOutput =
+			action.skillId === SKILL_IDS.SCAVENGING && alb.bonusId === BONUS_IDS.SKILL_OUTPUT;
+		const isMult = isScavLocOutput || alb.channel === "multiplicative";
+		const value = isScavLocOutput
+			? 1 + steps * alb.value
+			: alb.channel === "multiplicative"
+				? Math.pow(alb.value, steps)
+				: steps * alb.value;
 		const list = projected.get(alb.bonusId) ?? [];
 		list.push({
 			id: `${alb.bonusId}:al:${action.id}:${alb.interval}`,
 			bonusId: alb.bonusId,
-			label: `Action Lv ${actionLevel} Bonus`,
+			label: isScavLocOutput
+				? `Location Lv ${actionLevel} Output`
+				: `Action Lv ${actionLevel} Bonus`,
 			sourceCategory: "actionLevel",
 			channel: isMult ? "multiplicative" : "additive",
 			value,
@@ -56,6 +65,7 @@ function evaluateRateAndCompression(
 	engine: BonusEngine,
 	action: ActionDef,
 	actor: NonAllActor,
+	actionLevel: number,
 	projected: Map<number, BonusFactor[]>,
 	elixir: ActiveElixir,
 ) {
@@ -89,6 +99,20 @@ function evaluateRateAndCompression(
 		currentLoc.element !== "neutral" &&
 		currentLoc.element !== action.category;
 
+	if (action.skillId === SKILL_IDS.SCAVENGING) {
+		const locRateMult = 1 + Math.min(0.25, Math.max(0, actionLevel - 1) * 0.005);
+		if (locRateMult > 1) {
+			extraRateFactors.push({
+				id: `${BONUS_IDS.SKILL_RATE}:scavLocRate:${actionLevel}`,
+				bonusId: BONUS_IDS.SKILL_RATE,
+				label: `Location Lv ${actionLevel} Rate`,
+				sourceCategory: "actionLevel",
+				channel: "multiplicative",
+				value: locRateMult,
+				actorScope: "all",
+			});
+		}
+	}
 	if (isElementMatch) {
 		const synRate = 1 + 0.25 + elemSynergyBonus;
 		extraRateFactors.push({
@@ -651,6 +675,7 @@ function computeActionStats(
 		engine,
 		action,
 		actor,
+		actionLevel,
 		projected,
 		elixir,
 	);
