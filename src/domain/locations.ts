@@ -3,11 +3,12 @@ import {
 	computeDiplomacyEnemyDpsReduction,
 	computeDiplomacyEnemyHpReduction,
 	createBaseBreakdown,
+	getArtifactStrength,
 	getBonusEngine,
 	getUsableInventoryQty,
 } from "./bonusEngine";
 import type { Catalog } from "./catalog";
-import { BONUS_IDS, SKILL_IDS } from "./ids";
+import { BONUS_IDS, ITEM_IDS, SKILL_IDS } from "./ids";
 import { combineBreakdown } from "./stationBreakdown";
 import type {
 	BonusFactor,
@@ -33,6 +34,179 @@ export const LOCATION_REGION_TABS: readonly { id: LocationRegionFilter; label: s
 	{ id: "all", label: "All Regions" },
 	...LOCATION_REGIONS,
 ];
+
+/** Exact combat loot normalization constants from GameRoot (Tie, $7e, qQe, lV, Md.lootRetryChance). */
+export const COMBAT_DROP_NORM_MIN = 0.1;
+export const COMBAT_DROP_NORM_MAX = 0.5;
+export const COMBAT_DROP_NORM_FACTOR = 0.8;
+export const DRAGON_SCALE_DROP_QTY_MULT = 0.75;
+export const TRANSCENDENT_EYE_BASE_RETRY_CHANCE = 0.1;
+
+export function normalizeOverflowDropChance(baseChance: number, ngPlusRank: number): number {
+	if (baseChance < COMBAT_DROP_NORM_MIN && ngPlusRank < 6) return baseChance;
+	return Math.max(
+		COMBAT_DROP_NORM_MIN,
+		Math.min(baseChance * COMBAT_DROP_NORM_FACTOR, COMBAT_DROP_NORM_MAX),
+	);
+}
+
+function formatPctNote(val: number): string {
+	return `${Number((val * 100).toFixed(1))}%`;
+}
+
+function computeLocationDropStats(
+	entry: { itemId: number; chance: number; amount: number },
+	dropChanceParts: StatBreakdown[],
+	dropChanceExtra: BonusFactor[],
+	dropQtyParts: StatBreakdown[],
+	dropQtyExtra: BonusFactor[],
+	ngPlusRank: number,
+	retryChance: number,
+): LocationDropStats {
+	const rawChanceBd = combineBreakdown(
+		"Drop Chance",
+		entry.chance,
+		dropChanceParts,
+		dropChanceExtra,
+		"percent",
+	);
+	const rawChance = Math.max(0, rawChanceBd.effectiveValue);
+
+	const dragonScaleFactor: BonusFactor[] =
+		entry.itemId === ITEM_IDS.DRAGON_SCALE
+			? [
+					{
+						id: `2939:dragonScale:${entry.itemId}`,
+						bonusId: BONUS_IDS.RICHER_SPOILS,
+						label: "Dragon Scale Drop Penalty",
+						sourceCategory: "skill",
+						channel: "multiplicative",
+						value: DRAGON_SCALE_DROP_QTY_MULT,
+						actorScope: "all",
+					},
+				]
+			: [];
+
+	const preOverflowQtyBd = combineBreakdown(
+		"Drop Quantity",
+		entry.amount,
+		dropQtyParts,
+		[...dropQtyExtra, ...dragonScaleFactor],
+		"flat",
+	);
+	const effectiveQtyMult = Math.max(0, preOverflowQtyBd.combinedMultiplier);
+
+	const isOverflow = rawChance > COMBAT_DROP_NORM_MAX;
+	const preRetryChance = isOverflow
+		? normalizeOverflowDropChance(entry.chance, ngPlusRank)
+		: rawChance;
+	const preRetryExpectedPerVictory = Math.max(0, rawChance * entry.amount * effectiveQtyMult);
+	const preRetryExpectedOnSuccess = isOverflow
+		? preRetryChance > 0
+			? preRetryExpectedPerVictory / preRetryChance
+			: 0
+		: Math.max(0, entry.amount * effectiveQtyMult);
+	const overflowQtyMult = isOverflow && preRetryChance > 0 ? rawChance / preRetryChance : 1;
+
+	let finalChance = preRetryChance;
+	let finalExpectedOnSuccess = preRetryExpectedOnSuccess;
+	let retryFactor: BonusFactor | null = null;
+
+	if (retryChance > 0) {
+		let zeroOnSuccessProb: number;
+		if (isOverflow) {
+			zeroOnSuccessProb = Math.max(0, 1 - preRetryExpectedOnSuccess);
+		} else {
+			const floorMult = Math.floor(effectiveQtyMult);
+			const fracMult = effectiveQtyMult - floorMult;
+			zeroOnSuccessProb =
+				(1 - fracMult) * (Math.floor(entry.amount * floorMult) <= 0 ? 1 : 0) +
+				fracMult * (Math.floor(entry.amount * (floorMult + 1)) <= 0 ? 1 : 0);
+		}
+		const missProb = 1 - preRetryChance * (1 - zeroOnSuccessProb);
+		const retryMult = 1 + retryChance * missProb;
+		finalChance = (1 - missProb) * retryMult;
+		const finalExpectedPerVictory = preRetryExpectedPerVictory * retryMult;
+		finalExpectedOnSuccess = finalChance > 0 ? finalExpectedPerVictory / finalChance : 0;
+
+		if (retryMult !== 1) {
+			retryFactor = {
+				id: `2011:artifact:${ITEM_IDS.TRANSCENDENT_EYE}:${entry.itemId}`,
+				bonusId: BONUS_IDS.COMBAT_DROP_RATE,
+				label: "Transcendent Eye (Loot Retry)",
+				sourceCategory: "artifact",
+				channel: "multiplicative",
+				value: retryMult,
+				actorScope: "archmage",
+			};
+		}
+	}
+
+	const chanceNotes: string[] = [];
+	if (isOverflow) {
+		chanceNotes.push(
+			`Normalized above 50% (${formatPctNote(rawChance)} → ${formatPctNote(preRetryChance)}) — ×${Number(overflowQtyMult.toFixed(2))} rolls into Drop Quantity to preserve expected loot.`,
+		);
+	}
+	if (retryChance > 0) {
+		chanceNotes.push(
+			`Includes Transcendent Eye (${formatPctNote(retryChance)} retry on miss${isOverflow ? ` → ${formatPctNote(finalChance)}` : ""}).`,
+		);
+	}
+
+	const chanceWithRetry = retryFactor
+		? combineBreakdown(
+				"Drop Chance",
+				entry.chance,
+				dropChanceParts,
+				[...dropChanceExtra, retryFactor],
+				"percent",
+			)
+		: rawChanceBd;
+
+	const chance: StatBreakdown = {
+		...chanceWithRetry,
+		effectiveValue: finalChance,
+		note: chanceNotes.length > 0 ? chanceNotes.join(" ") : undefined,
+	};
+
+	const qtyExtras: BonusFactor[] = [
+		...dropQtyExtra,
+		...dragonScaleFactor,
+		...(isOverflow
+			? [
+					{
+						id: `2011:overflow:${entry.itemId}`,
+						bonusId: BONUS_IDS.COMBAT_DROP_RATE,
+						label: "Drop Chance Normalization (>50%)",
+						sourceCategory: "overflow",
+						channel: "multiplicative" as const,
+						value: overflowQtyMult,
+						actorScope: "all" as const,
+					},
+				]
+			: []),
+	];
+	const rawQuantity = combineBreakdown("Drop Quantity", entry.amount, dropQtyParts, qtyExtras, "flat");
+	const qtyNote =
+		isOverflow && Math.abs(finalExpectedOnSuccess - Math.round(finalExpectedOnSuccess)) > 1e-6
+			? `Stochastically rolls ${Math.floor(finalExpectedOnSuccess)}–${Math.ceil(finalExpectedOnSuccess)} per drop (in-game badge shows ×${Math.max(1, Math.floor(finalExpectedOnSuccess))}).`
+			: undefined;
+	const quantity: StatBreakdown = {
+		...rawQuantity,
+		effectiveValue: finalExpectedOnSuccess,
+		note: qtyNote,
+	};
+
+	return {
+		itemId: entry.itemId,
+		baseChance: entry.chance,
+		baseAmount: entry.amount,
+		chance,
+		quantity,
+		isOverflow,
+	};
+}
 
 function toRegion(element: string): LocationRegion {
 	if (element === "fire" || element === "ice" || element === "lightning") return element;
@@ -249,57 +423,9 @@ function computeLocationStats(
 		);
 		const dropQtyExtra = makeTonicFactor(tonic, "combatDropQuantity", BONUS_IDS.RICHER_SPOILS);
 
-		const drops: LocationDropStats[] = loc.dropTable.map((entry) => {
-			if (dropChanceExtra.length === 0 && dropQtyExtra.length === 0) {
-				return {
-					itemId: entry.itemId,
-					baseChance: entry.chance,
-					baseAmount: entry.amount,
-					chance: createBaseBreakdown("Drop Chance", entry.chance, "percent"),
-					quantity: createBaseBreakdown("Drop Quantity", entry.amount, "flat"),
-					isOverflow: false,
-				};
-			}
-			const rawChanceBd = combineBreakdown(
-				"Drop Chance",
-				entry.chance,
-				[],
-				dropChanceExtra,
-				"percent",
-			);
-			const isOverflow = rawChanceBd.effectiveValue > 1;
-			const overflowMult = isOverflow ? rawChanceBd.effectiveValue : 1;
-			const chance: StatBreakdown = isOverflow
-				? {
-						...rawChanceBd,
-						effectiveValue: 1,
-						note: `Capped at 100% — excess ×${overflowMult.toFixed(2)} rolls into Drop Quantity`,
-					}
-				: rawChanceBd;
-			const qtyExtras = isOverflow
-				? [
-						...dropQtyExtra,
-						{
-							id: `2011:overflow:${entry.itemId}`,
-							bonusId: BONUS_IDS.COMBAT_DROP_RATE,
-							label: "Drop Chance Overflow (>100%)",
-							sourceCategory: "overflow",
-							channel: "multiplicative" as const,
-							value: overflowMult,
-							actorScope: "all" as const,
-						},
-					]
-				: dropQtyExtra;
-			const quantity = combineBreakdown("Drop Quantity", entry.amount, [], qtyExtras, "flat");
-			return {
-				itemId: entry.itemId,
-				baseChance: entry.chance,
-				baseAmount: entry.amount,
-				chance,
-				quantity,
-				isOverflow,
-			};
-		});
+		const drops: LocationDropStats[] = loc.dropTable.map((entry) =>
+			computeLocationDropStats(entry, [], dropChanceExtra, [], dropQtyExtra, 0, 0),
+		);
 
 		return {
 			locationId: loc.id,
@@ -438,57 +564,22 @@ function computeLocationStats(
 		if (iceSpoils.factors.length > 0) dropQtyParts.push(iceSpoils);
 	}
 	const dropQtyExtra = makeTonicFactor(tonic, "combatDropQuantity", BONUS_IDS.RICHER_SPOILS);
+	const retryChance =
+		save.raw.battle?.loadout?.skillingArtifactId === ITEM_IDS.TRANSCENDENT_EYE
+			? TRANSCENDENT_EYE_BASE_RETRY_CHANCE * getArtifactStrength(engine)
+			: 0;
 
-	const drops: LocationDropStats[] = loc.dropTable.map((entry) => {
-		const rawChanceBd = combineBreakdown(
-			"Drop Chance",
-			entry.chance,
+	const drops: LocationDropStats[] = loc.dropTable.map((entry) =>
+		computeLocationDropStats(
+			entry,
 			dropChanceParts,
 			dropChanceExtra,
-			"percent",
-		);
-		const isOverflow = rawChanceBd.effectiveValue > 1;
-		const overflowMult = isOverflow ? rawChanceBd.effectiveValue : 1;
-		const chance: StatBreakdown = isOverflow
-			? {
-					...rawChanceBd,
-					effectiveValue: 1,
-					note: `Capped at 100% — excess ×${overflowMult.toFixed(2)} rolls into Drop Quantity`,
-				}
-			: rawChanceBd;
-
-		const qtyExtras = isOverflow
-			? [
-					...dropQtyExtra,
-					{
-						id: `2011:overflow:${entry.itemId}`,
-						bonusId: BONUS_IDS.COMBAT_DROP_RATE,
-						label: "Drop Chance Overflow (>100%)",
-						sourceCategory: "overflow",
-						channel: "multiplicative" as const,
-						value: overflowMult,
-						actorScope: "all" as const,
-					},
-				]
-			: dropQtyExtra;
-
-		const quantity = combineBreakdown(
-			"Drop Quantity",
-			entry.amount,
 			dropQtyParts,
-			qtyExtras,
-			"flat",
-		);
-
-		return {
-			itemId: entry.itemId,
-			baseChance: entry.chance,
-			baseAmount: entry.amount,
-			chance,
-			quantity,
-			isOverflow,
-		};
-	});
+			dropQtyExtra,
+			save.ngPlusTier,
+			retryChance,
+		),
+	);
 
 	return {
 		locationId: loc.id,
