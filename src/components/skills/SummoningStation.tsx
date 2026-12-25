@@ -214,7 +214,7 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 													data-testid={`spirit-card-${sp.id}`}
 													data-locked={sp.unlocked ? "false" : "true"}
 													class={[
-														"flex flex-col justify-between rounded-lg border p-3",
+														"flex flex-col rounded-lg border p-3",
 														sp.slotted
 															? "border-purple-400/50 bg-purple-500/8"
 															: sp.unlocked
