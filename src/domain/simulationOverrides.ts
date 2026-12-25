@@ -1,7 +1,7 @@
 import type { Catalog } from "./catalog";
 import { DEFAULT_WORLD_ID } from "./ids";
 import { clamp } from "./stationBreakdown";
-import type { EvaluatedSave } from "./types";
+import type { EvaluatedSave, LocationRegion } from "./types";
 
 export const CAULDRON_TIER_BASE = [0.1, 0.2, 0.35, 0.5, 0.75, 1.0] as const;
 
@@ -16,6 +16,21 @@ export const CAULDRON_ELEMENTS: readonly CauldronElement[] = [
 
 export const CAULDRON_TIERS = [0, 1, 2, 3, 4, 5] as const;
 
+export const COMBAT_STAGE_ELEMENTS: readonly LocationRegion[] = [
+	"neutral",
+	"fire",
+	"ice",
+	"lightning",
+] as const;
+
+export interface ActivePotionSummary {
+	itemId: number;
+	name: string;
+	damageMultiplier: number;
+	wizardCastSpeedBonus: number;
+	ownedQty: number;
+}
+
 export interface CauldronConfig {
 	active: boolean;
 	element: CauldronElement;
@@ -28,26 +43,42 @@ export interface CauldronConfig {
 export interface SimulationOverrides {
 	/** Per-skill Elixir override: skillId -> elixir itemId, or null for explicitly "None". */
 	elixirsBySkill: Readonly<Record<number, number | null>>;
+	/** Global Elixir override applied to all skills without a per-skill override (itemId, null for "None", undefined for save default). */
+	globalElixirId?: number | null | undefined;
 	/** Global Runic Cauldron override, or null to use the loaded save's default (or Off in Codex mode). */
 	cauldron: CauldronConfig | null;
 	/** Global Combat Tonic override: itemId, null for "None", or undefined to use the save's default. */
 	tonicId: number | null | undefined;
+	/** Global Combat Flask (potion) override: itemId, null for "None", or undefined to use the save's default. */
+	potionId?: number | null | undefined;
+	/** Global Combat Stage element override ("neutral" | "fire" | "ice" | "lightning"), or undefined to use the save's current location element. */
+	combatStageElement?: LocationRegion | undefined;
 }
 
 export const EMPTY_SIMULATION_OVERRIDES: SimulationOverrides = {
 	elixirsBySkill: {},
+	globalElixirId: undefined,
 	cauldron: null,
 	tonicId: undefined,
+	potionId: undefined,
+	combatStageElement: undefined,
 };
 
 export function isCauldronElement(val: string | null | undefined): val is CauldronElement {
 	return val === "fire" || val === "ice" || val === "lightning" || val === "chromatic";
 }
 
+export function isCombatStageElement(val: string | null | undefined): val is LocationRegion {
+	return val === "neutral" || val === "fire" || val === "ice" || val === "lightning";
+}
+
 export function hasSimulationOverrides(overrides: SimulationOverrides): boolean {
 	return (
 		overrides.cauldron !== null ||
 		overrides.tonicId !== undefined ||
+		overrides.globalElixirId !== undefined ||
+		overrides.potionId !== undefined ||
+		overrides.combatStageElement !== undefined ||
 		Object.keys(overrides.elixirsBySkill).length > 0
 	);
 }
@@ -132,6 +163,71 @@ export function getDefaultTonicId(catalog: Catalog, save: EvaluatedSave | null):
 	return tonic.id;
 }
 
+/**
+ * Returns the save's effective active Combat Flask (potion) itemId (null if disabled, none, or 0 usable stock).
+ */
+export function getDefaultPotionId(catalog: Catalog, save: EvaluatedSave | null): number | null {
+	if (!save || save.isCodexSimulation) return null;
+	if (save.raw.battle?.autoPotionEnabled === false) return null;
+	const potionId = save.raw.battle?.loadout?.potionId;
+	if (potionId == null) return null;
+	const potion = catalog.potionById.get(potionId);
+	if (!potion) return null;
+	if (getUsableQty(save, potion.id) <= 0) return null;
+	return potion.id;
+}
+
+/**
+ * Returns a summary of the active Combat Flask (potion) for an effective save (including simulated overrides).
+ */
+export function getActivePotionSummary(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+): ActivePotionSummary | null {
+	if (!save) return null;
+	if (save.raw.battle?.autoPotionEnabled === false) return null;
+	const potionId = save.raw.battle?.loadout?.potionId;
+	if (potionId == null) return null;
+	const potion = catalog.potionById.get(potionId);
+	if (!potion) return null;
+	const ownedQty = save.inventory.get(potion.id) ?? 0;
+	const isSimulated = save.simulatedPotion === true;
+	if (!isSimulated && getUsableQty(save, potion.id) <= 0) return null;
+	const itemName = catalog.itemById.get(potion.id)?.name ?? `Flask #${potion.id}`;
+	return {
+		itemId: potion.id,
+		name: itemName,
+		damageMultiplier: potion.damageMultiplier,
+		wizardCastSpeedBonus: potion.wizardCastSpeedBonus,
+		ownedQty,
+	};
+}
+
+/**
+ * Returns the save's default Combat Stage element based on `raw.map.currentLocationId` ("neutral" in Codex mode or if unset).
+ */
+export function getDefaultCombatStageElement(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+): LocationRegion {
+	if (!save || save.isCodexSimulation) return "neutral";
+	const locId = save.raw.map?.currentLocationId;
+	if (locId == null) return "neutral";
+	const loc = catalog.locationById.get(locId);
+	return isCombatStageElement(loc?.element) ? loc.element : "neutral";
+}
+
+/**
+ * Returns the active Combat Stage element for an effective save (reflecting any simulated override).
+ */
+export function getEffectiveCombatStageElement(
+	catalog: Catalog,
+	save: EvaluatedSave | null,
+): LocationRegion {
+	if (save?.simulatedStageElement) return save.simulatedStageElement;
+	return getDefaultCombatStageElement(catalog, save);
+}
+
 export function computeCauldronConfigPreview(
 	catalog: Catalog,
 	config: CauldronConfig,
@@ -176,6 +272,29 @@ function buildOverriddenRawCauldron(
 	};
 }
 
+function buildOverriddenRawBattle(
+	baseBattle: EvaluatedSave["raw"]["battle"] | undefined,
+	overrides: SimulationOverrides,
+): EvaluatedSave["raw"]["battle"] | undefined {
+	if (overrides.tonicId === undefined && overrides.potionId === undefined) {
+		return baseBattle;
+	}
+	return {
+		...baseBattle,
+		...(overrides.tonicId !== undefined
+			? { tonicToggleEnabled: overrides.tonicId !== null }
+			: {}),
+		...(overrides.potionId !== undefined
+			? { autoPotionEnabled: overrides.potionId !== null }
+			: {}),
+		loadout: {
+			...baseBattle?.loadout,
+			...(overrides.tonicId !== undefined ? { tonicId: overrides.tonicId } : {}),
+			...(overrides.potionId !== undefined ? { potionId: overrides.potionId } : {}),
+		},
+	};
+}
+
 function createCodexSimulationSave(overrides: SimulationOverrides): EvaluatedSave {
 	const selectedElixirs: Record<string, number | null> = {};
 	const simulatedSkillIds = new Set<number>();
@@ -183,6 +302,8 @@ function createCodexSimulationSave(overrides: SimulationOverrides): EvaluatedSav
 		selectedElixirs[k] = v;
 		simulatedSkillIds.add(Number(k));
 	}
+
+	const stageOverride = overrides.combatStageElement;
 
 	return {
 		raw: {
@@ -192,12 +313,10 @@ function createCodexSimulationSave(overrides: SimulationOverrides): EvaluatedSav
 			cauldron: overrides.cauldron
 				? buildOverriddenRawCauldron(undefined, overrides.cauldron)
 				: undefined,
-			battle:
-				overrides.tonicId !== undefined
-					? {
-							tonicToggleEnabled: overrides.tonicId !== null,
-							loadout: { tonicId: overrides.tonicId },
-						}
+			battle: buildOverriddenRawBattle(undefined, overrides),
+			shop:
+				stageOverride && stageOverride !== "neutral"
+					? { attunementElementalSynergyPurchased: true }
 					: undefined,
 		},
 		version: "",
@@ -245,12 +364,15 @@ function createCodexSimulationSave(overrides: SimulationOverrides): EvaluatedSav
 		},
 		isCodexSimulation: true,
 		simulatedElixirSkillIds: simulatedSkillIds,
+		simulatedGlobalElixirId: overrides.globalElixirId,
 		simulatedTonic: overrides.tonicId !== undefined,
+		simulatedPotion: overrides.potionId !== undefined,
+		simulatedStageElement: stageOverride,
 	};
 }
 
 /**
- * Produces an immutable EvaluatedSave reflecting the user's what-if Elixir & Cauldron overrides.
+ * Produces an immutable EvaluatedSave reflecting the user's what-if simulation overrides.
  * Returns `baseSave` by reference when no overrides are active (zero overhead / full WeakMap cache hits).
  * In Codex mode (`baseSave === null`), returns a lightweight `isCodexSimulation` save when overrides are active.
  */
@@ -285,23 +407,16 @@ export function applySimulationOverrides(
 		cauldron: overrides.cauldron
 			? buildOverriddenRawCauldron(baseSave.raw.cauldron, overrides.cauldron)
 			: baseSave.raw.cauldron,
-		battle:
-			overrides.tonicId !== undefined
-				? {
-						...baseSave.raw.battle,
-						tonicToggleEnabled: overrides.tonicId !== null,
-						loadout: {
-							...baseSave.raw.battle?.loadout,
-							tonicId: overrides.tonicId,
-						},
-					}
-				: baseSave.raw.battle,
+		battle: buildOverriddenRawBattle(baseSave.raw.battle, overrides),
 	};
 
 	return {
 		...baseSave,
 		raw: nextRaw,
 		simulatedElixirSkillIds: simulatedSkillIds.size > 0 ? simulatedSkillIds : undefined,
+		simulatedGlobalElixirId: overrides.globalElixirId,
 		simulatedTonic: overrides.tonicId !== undefined,
+		simulatedPotion: overrides.potionId !== undefined,
+		simulatedStageElement: overrides.combatStageElement,
 	};
 }

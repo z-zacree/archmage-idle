@@ -211,6 +211,13 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16 / #29)', ()
 
     const acqSlot = page.getByTestId('acquisition-graph-slot');
     await expect(acqSlot).toBeVisible();
+    await expect(acqSlot).toHaveAttribute('data-view-mode', 'graph');
+    await expect(page.getByTestId('acquisition-graph-canvas')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('used-in-panel')).toHaveCount(0);
+
+    // Switch to List mode -> reveals 7/5 split with direct sources list and Used In panel
+    await page.getByTestId('acquisition-mode-list').click();
+    await expect(acqSlot).toHaveAttribute('data-view-mode', 'list');
     await expect(acqSlot).toContainText('Sigilry Scribing');
 
     const usedInPanel = page.getByTestId('used-in-panel');

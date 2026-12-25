@@ -28,7 +28,11 @@ export type IconName =
 	| "zoomIn"
 	| "zoomOut"
 	| "maximize"
-	| "coins";
+	| "coins"
+	| "graph"
+	| "reset"
+	| "plus"
+	| "minus";
 
 const ICON_GLYPHS: Record<IconName, () => JSX.Element> = {
 	overview: () => (
@@ -199,6 +203,30 @@ const ICON_GLYPHS: Record<IconName, () => JSX.Element> = {
 			<path d="M5 14V18C5 19.66 8.13 21 12 21C15.87 21 19 19.66 19 18V14" />
 		</>
 	),
+	graph: () => (
+		<>
+			<circle cx="5" cy="12" r="2.2" />
+			<circle cx="19" cy="6" r="2.2" />
+			<circle cx="19" cy="18" r="2.2" />
+			<circle cx="12" cy="12" r="2.2" />
+			<line x1="7.2" y1="12" x2="9.8" y2="12" />
+			<line x1="13.9" y1="10.8" x2="17.1" y2="7.2" />
+			<line x1="13.9" y1="13.2" x2="17.1" y2="16.8" />
+		</>
+	),
+	reset: () => (
+		<>
+			<path d="M3 12A9 9 0 1 0 6 5.3L3 8" />
+			<polyline points="3 3 3 8 8 8" />
+		</>
+	),
+	plus: () => (
+		<>
+			<line x1="12" y1="5" x2="12" y2="19" />
+			<line x1="5" y1="12" x2="19" y2="12" />
+		</>
+	),
+	minus: () => <line x1="5" y1="12" x2="19" y2="12" />,
 };
 
 export function Icon(props: { name: IconName; class?: string }) {

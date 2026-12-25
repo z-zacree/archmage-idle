@@ -17,7 +17,7 @@ A decoded, timestamped import of a player's Standard-mode save file stored local
 _Avoid_: Profile, backup, save slot
 
 **Acquisition Graph**:
-A directed dependency graph for a target **Item** tracing upstream **Actions**, **Locations**, shops, transforms, and ingredient **Items** required to obtain it.
+A directed dependency graph centered on a target **Item**, tracing both its upstream acquisition sources (**Actions**, **Locations**, shops, transforms, and ingredient **Items**) and its downstream consumption uses.
 _Avoid_: Crafting tree, recipe chart, drop graph
 
 **Base Value**:

@@ -67,11 +67,17 @@ export function ElixirPickerChip(props: {
 	const session = useSession();
 	const [open, setOpen] = createSignal(false);
 
-	const isOverridden = () => props.skillId in session.overrides().elixirsBySkill;
 	const defaultElixirId = createMemo(() =>
 		getDefaultSkillElixirId(session.catalog, session.activeSave(), props.skillId),
 	);
 	const currentElixirId = () => props.activeElixir?.itemId ?? null;
+	const isOverridden = () => {
+		const ov = session.overrides();
+		if (props.skillId in ov.elixirsBySkill) {
+			return ov.elixirsBySkill[props.skillId] !== defaultElixirId();
+		}
+		return ov.globalElixirId !== undefined && ov.globalElixirId !== defaultElixirId();
+	};
 
 	const elixirRows = createMemo(() => {
 		const save = session.activeSave();

@@ -1,4 +1,5 @@
 import type { DecodedSave } from "../saveTypes";
+import type { LocationRegion } from "./locations";
 
 export interface ReconstructedSkillState {
 	skillId: number;
@@ -63,8 +64,14 @@ export interface EvaluatedSave {
 	isCodexSimulation?: boolean;
 	/** Skill IDs whose Elixir was explicitly selected via UI override (simulates even at 0 stock). */
 	simulatedElixirSkillIds?: ReadonlySet<number>;
+	/** Global Elixir override applied to all skills without a per-skill override (simulates even at 0 stock). */
+	simulatedGlobalElixirId?: number | null;
 	/** True when Combat Tonic was explicitly selected via UI override (simulates even at 0 stock). */
 	simulatedTonic?: boolean;
+	/** True when Combat Flask (potion) was explicitly selected via UI override (simulates even at 0 stock). */
+	simulatedPotion?: boolean;
+	/** Explicit combat stage element override ("neutral" | "fire" | "ice" | "lightning"). */
+	simulatedStageElement?: LocationRegion;
 }
 
 export interface SaveSnapshotSummary {

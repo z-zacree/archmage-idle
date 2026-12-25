@@ -83,6 +83,7 @@ function evaluateRateAndCompression(
 		save.raw.map?.currentLocationId != null
 			? catalog.locationById.get(save.raw.map.currentLocationId)
 			: undefined;
+	const stageElement = save.simulatedStageElement ?? currentLoc?.element;
 	const elemSynergyUnlocked = save.raw.shop?.attunementElementalSynergyPurchased === true;
 	const elemSynergyBonus = engine.evaluateGlobal(
 		BONUS_IDS.ATTUNEMENT_ELEM_SYNERGY,
@@ -91,13 +92,13 @@ function evaluateRateAndCompression(
 	const isElementMatch =
 		action.skillId === SKILL_IDS.ATTUNEMENT &&
 		elemSynergyUnlocked &&
-		currentLoc != null &&
-		currentLoc.element === action.category;
+		stageElement != null &&
+		stageElement === action.category;
 	const isElementMismatch =
 		action.skillId === SKILL_IDS.ATTUNEMENT &&
-		currentLoc != null &&
-		currentLoc.element !== "neutral" &&
-		currentLoc.element !== action.category;
+		stageElement != null &&
+		stageElement !== "neutral" &&
+		stageElement !== action.category;
 
 	if (action.skillId === SKILL_IDS.SCAVENGING) {
 		const locRateMult = 1 + Math.min(0.25, Math.max(0, actionLevel - 1) * 0.005);
@@ -113,12 +114,12 @@ function evaluateRateAndCompression(
 			});
 		}
 	}
-	if (isElementMatch) {
+	if (isElementMatch && stageElement) {
 		const synRate = 1 + 0.25 + elemSynergyBonus;
 		extraRateFactors.push({
 			id: "2870:attunement:synergyRate",
 			bonusId: BONUS_IDS.ATTUNEMENT_ELEM_SYNERGY,
-			label: `Elemental Synergy (${currentLoc.element})`,
+			label: `Elemental Synergy (${stageElement})`,
 			sourceCategory: "attunement",
 			channel: "multiplicative",
 			value: synRate,
@@ -227,6 +228,7 @@ function evaluateRateAndCompression(
 		rawDurationMs,
 		compression,
 		currentLoc,
+		stageElement,
 		elemSynergyBonus,
 		isElementMatch,
 		isElementMismatch,
@@ -678,8 +680,38 @@ function computeActionStats(
 			emptyProjected,
 			elixir,
 			rateRes.compression,
-			false,
+			rateRes.isElementMismatch,
 		);
+		let codexManaCost: StatBreakdown | null = null;
+		if (action.manaCost != null) {
+			if (rateRes.isElementMatch && rateRes.stageElement) {
+				const synManaDelta = -(0.25 + rateRes.elemSynergyBonus);
+				const multiplier = Math.max(0, 1 + synManaDelta);
+				codexManaCost = {
+					label: "Mana Cost",
+					baseValue: action.manaCost,
+					effectiveValue: Math.max(1, action.manaCost * multiplier),
+					multiplicativeProduct: 1,
+					additiveSum: synManaDelta,
+					combinedMultiplier: multiplier,
+					factors: [
+						{
+							id: "2870:attunement:synergyMana",
+							bonusId: BONUS_IDS.ATTUNEMENT_MANA_EFFICIENCY,
+							label: `Elemental Synergy (${rateRes.stageElement})`,
+							sourceCategory: "attunement",
+							channel: "additive",
+							value: synManaDelta,
+							actorScope: actor,
+						},
+					],
+					unit: "mana",
+					note: action.manaCost * multiplier < 1 ? "Floored at 1 Mana" : undefined,
+				};
+			} else {
+				codexManaCost = createBaseBreakdown("Mana Cost", action.manaCost, "mana");
+			}
+		}
 		return {
 			actionId: action.id,
 			skillId: action.skillId,
@@ -702,10 +734,7 @@ function computeActionStats(
 				action.successRate != null
 					? createBaseBreakdown("Brew Success Rate", action.successRate, "percent")
 					: null,
-			manaCost:
-				action.manaCost != null
-					? createBaseBreakdown("Mana Cost", action.manaCost, "mana")
-					: null,
+			manaCost: codexManaCost,
 			chromaticChance:
 				action.chromaticRuneId != null
 					? createBaseBreakdown("Chromatic Rune Chance", 0, "percent")
@@ -760,7 +789,7 @@ function computeActionStats(
 		projected,
 		rateRes.isElementMatch,
 		rateRes.elemSynergyBonus,
-		rateRes.currentLoc?.element,
+		rateRes.stageElement,
 	);
 
 	return {
