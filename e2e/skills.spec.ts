@@ -135,11 +135,17 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 			activeGameMode: "standard",
 			player: { gold: 250000, guildMarks: 120 },
 			unlock: { unlockedSkills: [1, 3, 5, 15, 17] },
-			actionUnlock: { unlockedActions: [1, 2, 200, 410, 1200, 1414] },
+			actionUnlock: { unlockedActions: [1, 2, 200, 205, 210, 410, 621, 1200, 1220, 1240, 1414] },
 			xp: {
 				actionExperience: [
 					{ actionId: 1, actionLevel: 50, experience: 0 },
+					{ actionId: 200, actionLevel: 30, experience: 0 },
+					{ actionId: 205, actionLevel: 30, experience: 0 },
+					{ actionId: 210, actionLevel: 30, experience: 0 },
+					{ actionId: 621, actionLevel: 30, experience: 0 },
 					{ actionId: 1200, actionLevel: 40, experience: 0 },
+					{ actionId: 1220, actionLevel: 40, experience: 0 },
+					{ actionId: 1240, actionLevel: 40, experience: 0 },
 					{ actionId: 410, actionLevel: 25, experience: 0 },
 				],
 			},
@@ -241,13 +247,47 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await page.keyboard.press("Escape");
 
 		// Check Attunement (15) Mana reduction breakdown at AL 40 (-20% mana cost: 7 -> 5.6)
+		// and elemental Action Level progress bar colors (Fire/Ice/Lightning)
 		await page.getByTestId("skill-rail-15").click();
+		await expect(page.getByTestId("action-progress-bar-1200")).toHaveCSS(
+			"background-color",
+			"rgb(239, 83, 80)",
+		);
+		await expect(page.getByTestId("action-progress-bar-1220")).toHaveCSS(
+			"background-color",
+			"rgb(56, 189, 248)",
+		);
+		await expect(page.getByTestId("action-progress-bar-1240")).toHaveCSS(
+			"background-color",
+			"rgb(250, 204, 21)",
+		);
 		await expect(page.getByTestId("stat-mana-1200")).toContainText("5.6");
 		await page.getByTestId("stat-mana-1200").click();
 		const manaPopover = page.getByTestId("stat-breakdown-popover");
 		await expect(manaPopover).toBeVisible();
 		await expect(manaPopover).toContainText("Action Lv 40 Bonus");
 		await expect(manaPopover).toContainText("-20%");
+		await page.keyboard.press("Escape");
+
+		// Check Runecraft (3) elemental Action Level progress bar colors (runes + elemental spell tomes)
+		await page.getByTestId("skill-rail-3").click();
+		await expect(page.getByTestId("action-progress-bar-200")).toHaveCSS(
+			"background-color",
+			"rgb(239, 83, 80)",
+		);
+		await expect(page.getByTestId("action-progress-bar-205")).toHaveCSS(
+			"background-color",
+			"rgb(56, 189, 248)",
+		);
+		await expect(page.getByTestId("action-progress-bar-210")).toHaveCSS(
+			"background-color",
+			"rgb(250, 204, 21)",
+		);
+		await page.getByTestId("category-pill-tomes").click();
+		await expect(page.getByTestId("action-progress-bar-621")).toHaveCSS(
+			"background-color",
+			"rgb(56, 189, 248)",
+		);
 	});
 
 	test("renders searchable SkillRail dropdown, collapsible milestones, and zero horizontal overflow on mobile (390x844)", async ({

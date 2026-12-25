@@ -1,8 +1,10 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { evaluateActionStats } from "../../domain/bonusEngine";
+import { SKILL_IDS } from "../../domain/ids";
 import type { ActionDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
 import { compressionBadge, formatInt } from "../../ui/format";
+import { getElementBarColor } from "../../ui/themes";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
@@ -73,6 +75,25 @@ export function ActionCard(props: ActionCardProps) {
 	const [showReagents, setShowReagents] = createSignal(false);
 
 	const isLocked = () => !stats().unlocked;
+	const progressBarColor = () => {
+		if (
+			props.action.skillId === SKILL_IDS.ATTUNEMENT ||
+			props.action.skillId === SKILL_IDS.RUNECRAFT
+		) {
+			const categoryColor = getElementBarColor(props.action.category);
+			if (categoryColor) return categoryColor;
+			if (props.action.category === "tomes") {
+				const outItemId = props.action.itemOutputs[0]?.itemId;
+				const tomeElement =
+					outItemId != null
+						? session.catalog.tomeByItemId.get(outItemId)?.elementType
+						: null;
+				const tomeColor = getElementBarColor(tomeElement);
+				if (tomeColor) return tomeColor;
+			}
+		}
+		return props.skillColor;
+	};
 	const unlockGold = createMemo(() => {
 		const base = baseUnlockGold();
 		if (!isLocked() || base <= 0) return 0;
@@ -164,10 +185,11 @@ export function ActionCard(props: ActionCardProps) {
 				<Show when={!stats().isCodexMode && !isLocked()}>
 					<div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
 						<div
+							data-testid={`action-progress-bar-${props.action.id}`}
 							class="h-full rounded-full transition-all"
 							style={{
 								width: `${Math.min(100, stats().actionLevel)}%`,
-								"background-color": props.skillColor,
+								"background-color": progressBarColor(),
 							}}
 						/>
 					</div>
