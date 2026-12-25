@@ -135,15 +135,17 @@ export function SaveImportDialog() {
 								/>
 							</label>
 
-							{/* Paste AT1 string */}
+							{/* Paste AT1/AT2 string */}
 							<div class="space-y-2">
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<label
 										for="at1-paste-box"
 										class="text-xs font-medium text-slate-300"
 									>
-										Or paste <code class="font-mono text-amber-200">AT1:</code>{" "}
-										save string
+										Or paste{" "}
+										<code class="font-mono text-amber-200">AT1:</code> /{" "}
+										<code class="font-mono text-amber-200">AT2:</code> save
+										string
 									</label>
 									<input
 										type="text"
@@ -157,7 +159,7 @@ export function SaveImportDialog() {
 									id="at1-paste-box"
 									data-testid="save-paste-input"
 									rows={3}
-									placeholder="AT1:..."
+									placeholder="AT1:... or AT2:..."
 									value={pasteText()}
 									onInput={(e) => setPasteText(e.currentTarget.value)}
 									class="w-full rounded-lg border border-slate-700 bg-slate-950/90 p-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-amber-400/60 focus:outline-none"

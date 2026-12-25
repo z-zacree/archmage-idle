@@ -132,16 +132,19 @@ Players must complete (`100%`) all 5 Altered Worlds in `rosterCycle.worlds` befo
 
 ---
 
-## 4. Save File Format (`AT1:`) & Schema v17
+## 4. Save File Formats (`AT1:` & `AT2:`) & Schema v17
 
 ### Exact Encoding / Decoding Algorithm
-- **Prefix**: `"AT1:"` | **XOR Key**: `"ArchmageTycoon2026xK9"` (length `21`).
-- **Encode (`local save`)**:
-  1. Escape all characters `>= U+0100` to `\uXXXX` (guarantees pure Latin-1 `0..255`).
-  2. XOR byte `i` with `key.charCodeAt(i % 21)`.
-  3. Base64-encode bytes and prepend `"AT1:"`.
+- **Prefixes**: `"AT1:"` (uncompressed) and `"AT2:"` (raw DEFLATE compressed) — case-sensitive, independent of `gameVersion` and `version`.
+- **Shared XOR Key**: `"ArchmageTycoon2026xK9"` (length `21`, ASCII bytes starting at index `0` of the decoded payload, not the prefix).
+- **Shared Prefix Pipeline (Decode)**:
+  1. Read as UTF-8, strip optional leading UTF-8 BOM (`\uFEFF`), and trim surrounding whitespace.
+  2. Detect exact `"AT1:"` or `"AT2:"` prefix and remove the 4-character prefix.
+  3. Base64-decode the remainder into raw bytes.
+  4. XOR byte `i` with `keyBytes[i % 21]`.
+- **`AT1:` Decode**: UTF-8 decode the XORed bytes (strict, no silent replacement) → `JSON.parse`.
+- **`AT2:` Decode**: Decompress the XORed bytes with **raw DEFLATE** (`wbits=-15` / `inflateRaw`, no zlib or gzip wrapper) → UTF-8 decode → `JSON.parse`.
 - **Cloud Saves** wrap the JSON in a compact key dictionary `{ c: 1, k: string[], d: payload }` before encoding (keys replaced with `"_" + index.toString(36)`). Local exports (`encoded-save-file.txt`) use raw JSON without `{ c: 1 }`.
-- **Decode**: Strip `"AT1:"` → Base64-decode → XOR each byte with `key.charCodeAt(i % 21)` → `JSON.parse` (if `obj.c === 1`, expand `k[]` keys).
 
 ### Schema v17 Top-Level Structure (44 Keys)
 - **6 Metadata Keys**: `version` (`17`), `appVersion` (`"3.0.10"`), `gameVersion` (`"3.0.10"`), `timestamp`, `activeGameMode` (`"standard"` or `"standard_ng_plus_<N>"`), `lastInteraction`.
