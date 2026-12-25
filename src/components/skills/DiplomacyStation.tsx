@@ -41,9 +41,9 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 				return (
 					<>
 						{/* Header & Stats */}
-						<div class="rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-4">
+						<div class="min-w-0 rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5 sm:p-4">
 							<div class="flex flex-wrap items-start justify-between gap-2">
-								<div>
+								<div class="min-w-0">
 									<div class="flex flex-wrap items-center gap-2">
 										<h3 class="text-base font-semibold text-slate-100">
 											{entry().location.name}
@@ -75,7 +75,7 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 									</p>
 								</div>
 
-								<span class="rounded-md border border-slate-800 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-slate-300 tabular-nums">
+								<span class="shrink-0 rounded-md border border-slate-800 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-slate-300 tabular-nums">
 									Range: +{data().rangeLevel} hex
 								</span>
 							</div>
@@ -108,7 +108,7 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 
 						{/* Tribute Costs & Combat Weakening */}
 						<div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-							<div class="rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-4">
+							<div class="min-w-0 rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5 sm:p-4">
 								<h4 class="text-xs font-semibold tracking-wider text-amber-200 uppercase">
 									Negotiation Tribute
 								</h4>
@@ -116,7 +116,7 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 									<Show
 										when={entry().primaryTribute.isGold}
 										fallback={
-											<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
+											<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
 												<span class="text-slate-400">Primary Tribute</span>
 												<ItemChip
 													itemId={entry().primaryTribute.itemId}
@@ -128,9 +128,9 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 											</div>
 										}
 									>
-										<div class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
+										<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
 											<span class="text-slate-400">Gold Tribute</span>
-											<span class="inline-flex items-center gap-1.5 font-mono text-amber-300 tabular-nums">
+											<span class="inline-flex flex-wrap items-center gap-1.5 font-mono text-amber-300 tabular-nums">
 												<GoldAmount
 													amount={entry().primaryTribute.effectiveAmount}
 													iconClass="h-3.5 w-3.5 shrink-0"
@@ -153,7 +153,7 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 
 									<Show when={entry().additionalItemTribute}>
 										{(itemTrib) => (
-											<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
+											<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
 												<span class="text-slate-400">Item Tribute</span>
 												<ItemChip
 													itemId={itemTrib().itemId}
@@ -168,30 +168,30 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 								</div>
 							</div>
 
-							<div class="rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-4">
+							<div class="min-w-0 rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5 sm:p-4">
 								<h4 class="text-xs font-semibold tracking-wider text-emerald-300 uppercase">
 									Combat Weakening
 								</h4>
 								<div class="mt-2.5 space-y-2 text-xs">
 									<div
 										data-testid="dip-enemy-dps-card"
-										class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2"
+										class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2"
 									>
 										<span class="text-slate-400">
 											Tile Enemy DPS Reduction
 										</span>
-										<span class="font-mono text-emerald-300 tabular-nums">
+										<span class="shrink-0 font-mono text-emerald-300 tabular-nums">
 											-{Number((entry().enemyDpsReduction * 100).toFixed(1))}%
 										</span>
 									</div>
 									<div
 										data-testid="dip-enemy-hp-card"
-										class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2"
+										class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2"
 									>
 										<span class="text-slate-400">
 											Global Enemy Max HP Reduction
 										</span>
-										<span class="font-mono text-emerald-300 tabular-nums">
+										<span class="shrink-0 font-mono text-emerald-300 tabular-nums">
 											-
 											{Number(
 												(data().globalEnemyHpReduction * 100).toFixed(1),
@@ -204,7 +204,7 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 						</div>
 
 						{/* Diplomacy Spillover */}
-						<div class="rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-4">
+						<div class="min-w-0 rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5 sm:p-4">
 							<h4 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
 								Diplomacy Spillover &amp; Range
 							</h4>
@@ -213,15 +213,15 @@ export function DiplomacyStation(props: DiplomacyStationProps) {
 									{(tier) => (
 										<div
 											class={[
-												"rounded-lg border px-3 py-2 text-xs",
+												"min-w-0 rounded-lg border px-3 py-2 text-xs",
 												tier.active
 													? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
 													: "border-slate-800 bg-slate-950/60 text-slate-500",
 											]}
 										>
-											<div class="flex items-center justify-between font-mono tabular-nums">
+											<div class="flex items-center justify-between gap-2 font-mono tabular-nums">
 												<span>Dist {tier.distance}</span>
-												<strong class="text-amber-300">
+												<strong class="shrink-0 text-amber-300">
 													{tier.percent}% XP
 												</strong>
 											</div>

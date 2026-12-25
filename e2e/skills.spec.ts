@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { makeAt1Save } from "./helpers/at1";
+import { expectNoHorizontalOverflow } from "./helpers/layout";
 
-test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills View (#18)", () => {
-	test("renders 13-skill rail, milestones, Hide Locked toggle, category pills, deep-links, Codex popovers, and Item links without a save", async ({
+test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills View (#18, #26)", () => {
+	test("renders 13-skill rail, collapsible milestones, Hide Locked toggle, category pills, deep-links, Codex popovers, and structured Item rows without a save", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1024, height: 900 });
@@ -11,9 +12,21 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		// 13-skill rail has all 13 skills
 		await expect(page.locator('[data-testid^="skill-rail-"]')).toHaveCount(13);
 
-		// Default skill is Research (1) with 10 milestones (Lv 10 -> 100)
+		// Default skill is Research (1) with collapsible milestones starting collapsed
 		await expect(page.getByTestId("skill-rail-1")).toHaveAttribute("data-active", "true");
+		const milestonesToggle = page.getByTestId("milestones-toggle");
+		await expect(milestonesToggle).toBeVisible();
+		await expect(milestonesToggle).toHaveAttribute("aria-expanded", "false");
+		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(0);
+
+		// Expand milestones -> all 10 (Lv 10 -> 100) appear, then collapse again cleanly
+		await milestonesToggle.click();
+		await expect(milestonesToggle).toHaveAttribute("aria-expanded", "true");
 		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(10);
+		await milestonesToggle.click();
+		await expect(milestonesToggle).toHaveAttribute("aria-expanded", "false");
+		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(0);
+
 		await expect(page.getByTestId("field-research-summary")).toBeVisible();
 
 		// Hide Locked toggle is OFF by default -> both locked skills (e.g. Mercantile 14 with unlock cost) & locked actions visible
@@ -61,8 +74,22 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		// Deep-link directly to /skills?skill=5&action=410 (Alchemy -> Pale Marrow Flask)
 		await page.goto("/skills?skill=5&action=410");
 		await expect(page.getByTestId("skill-rail-5")).toHaveAttribute("data-active", "true");
-		await expect(page.getByTestId("action-card-410")).toBeVisible();
+		await expect(page.getByTestId("category-pill-potions")).toHaveText("Flasks");
+		const paleMarrowCard = page.getByTestId("action-card-410");
+		await expect(paleMarrowCard).toBeVisible();
 		await expect(page.getByTestId("stat-success-410")).toContainText("20%");
+
+		// Alchemy selectable reagents are collapsed by default behind a single expandable row
+		const reagentsToggle = page.getByTestId("reagents-toggle-410");
+		await expect(reagentsToggle).toBeVisible();
+		await expect(reagentsToggle).toHaveAttribute("aria-expanded", "false");
+		await expect(paleMarrowCard.getByTestId("item-chip-371")).toHaveCount(0);
+		await reagentsToggle.click();
+		await expect(reagentsToggle).toHaveAttribute("aria-expanded", "true");
+		await expect(paleMarrowCard.getByTestId("item-chip-371")).toBeVisible();
+		await reagentsToggle.click();
+		await expect(reagentsToggle).toHaveAttribute("aria-expanded", "false");
+		await expect(paleMarrowCard.getByTestId("item-chip-371")).toHaveCount(0);
 
 		// Switch to Attunement (15) & Academy (17)
 		await page.getByTestId("skill-rail-15").click();
@@ -73,7 +100,7 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(page.getByTestId("action-card-1414")).toBeVisible();
 		await expect(page.getByTestId("stat-wizxp-1414")).toBeVisible();
 
-		// Clicking a specialized station skill (e.g. Chronomancy 9) renders unlock requirements & 10 milestones
+		// Clicking a specialized station skill (e.g. Chronomancy 9) renders unlock requirements & collapsible 10 milestones
 		await page.getByTestId("skill-rail-9").click();
 		await expect(page.getByTestId("skill-unlock-requirements")).toContainText("24M");
 		await expect(page.getByTestId("skill-unlock-requirements")).toContainText(
@@ -81,15 +108,21 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		);
 		await expect(page.getByTestId("skill-unlock-requirements")).toContainText("Guild Rank 3+");
 		await expect(page.getByTestId("chronomancy-station")).toBeVisible();
+		await expect(page.getByTestId("milestones-toggle")).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(0);
+		await page.getByTestId("milestones-toggle").click();
 		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(10);
 
-		// Clicking an item chip on Research navigates to /items/:id
+		// Clicking a structured item row on Research navigates to /items/:id
 		await page.getByTestId("skill-rail-1").click();
 		await page.getByTestId("action-card-1").getByTestId("item-chip-556").click();
 		await expect(page).toHaveURL(/\/items\/556/);
 	});
 
-	test("overlays live Effective Values, itemized Kobalte Stat Breakdown popovers, and owned item counts when a save is imported", async ({
+	test("overlays live Effective Values, itemized Kobalte Stat Breakdown popovers, and owned item counts on structured rows when a save is imported", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1024, height: 900 });
@@ -173,10 +206,10 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T6");
 		await expect(page.getByTestId("field-research-summary")).toContainText("×6.00");
 
-		// Owned quantity shows on Item chip inside Study Basics card
+		// Owned quantity shows on structured Item row inside Study Basics card
 		await expect(
 			page.getByTestId("action-card-1").getByTestId("item-chip-owned-556"),
-		).toHaveText("420");
+		).toHaveText("Owned: 420");
 
 		// Open XP Stat Breakdown popover on Study Basics -> verify Base, itemized factors, Combined, Effective Total
 		await page.getByTestId("stat-xp-1").click();
@@ -215,5 +248,45 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(manaPopover).toBeVisible();
 		await expect(manaPopover).toContainText("Action Lv 40 Bonus");
 		await expect(manaPopover).toContainText("-20%");
+	});
+
+	test("renders searchable SkillRail dropdown, collapsible milestones, and zero horizontal overflow on mobile (390x844)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto("/skills");
+
+		// Desktop left rail is hidden; mobile searchable dropdown trigger is visible
+		await expect(page.getByTestId("skills-rail")).toBeHidden();
+		const trigger = page.getByTestId("skill-rail-dropdown-trigger");
+		await expect(trigger).toBeVisible();
+		await expect(trigger).toContainText("Research");
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		await expectNoHorizontalOverflow(page);
+
+		// Open dropdown, filter by "Alch", select Alchemy (5), verify auto-close & skill switch
+		await trigger.click();
+		await expect(trigger).toHaveAttribute("aria-expanded", "true");
+		const searchInput = page.getByTestId("skill-rail-dropdown-search");
+		await expect(searchInput).toBeVisible();
+		await expect(page.getByTestId("skill-rail-dropdown-list")).toBeVisible();
+
+		await searchInput.fill("Alch");
+		await expect(page.getByTestId("skill-rail-option-5")).toBeVisible();
+		await expect(page.getByTestId("skill-rail-option-1")).toHaveCount(0);
+
+		await page.getByTestId("skill-rail-option-5").click();
+		await expect(page).toHaveURL(/\/skills\?skill=5/);
+		await expect(page.getByTestId("skill-rail-dropdown-list")).toHaveCount(0);
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		await expect(trigger).toContainText("Alchemy");
+
+		// Expand milestones on mobile and verify zero horizontal overflow
+		const milestonesToggle = page.getByTestId("milestones-toggle");
+		await expect(milestonesToggle).toHaveAttribute("aria-expanded", "false");
+		await milestonesToggle.click();
+		await expect(milestonesToggle).toHaveAttribute("aria-expanded", "true");
+		await expect(page.locator('[data-testid^="milestone-"]')).toHaveCount(10);
+		await expectNoHorizontalOverflow(page);
 	});
 });

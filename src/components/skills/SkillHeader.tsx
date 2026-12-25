@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { computeEffectiveSkillUnlockGold } from "../../domain/bonusEngine";
 import type { ReconstructedSkillState, SkillBonusSummary, SkillDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
@@ -7,6 +7,7 @@ import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { SkillMilestonesBar } from "./SkillMilestonesBar";
 
 export interface SkillHeaderProps {
 	skill: SkillDef;
@@ -25,6 +26,12 @@ export function SkillHeader(props: SkillHeaderProps) {
 		if (!st) return 0;
 		return (st.skillPoints / Math.max(1, st.maxSkillPoints)) * 100;
 	};
+
+	const hasSummaryChips = () =>
+		props.bonusSummary.fieldResearch != null ||
+		props.bonusSummary.mana != null ||
+		props.bonusSummary.activeElixir != null ||
+		props.bonusSummary.cauldron.active;
 
 	const unlockInfo = createMemo(() => {
 		const u = props.skill.unlock;
@@ -57,14 +64,14 @@ export function SkillHeader(props: SkillHeaderProps) {
 	return (
 		<header
 			data-testid="skill-header"
-			class="rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-4 shadow-md"
+			class="rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5 shadow-md"
 		>
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div class="min-w-0 space-y-1">
+			<div class="flex flex-wrap items-center justify-between gap-2.5">
+				<div class="min-w-0 space-y-1.5">
 					<div class="flex flex-wrap items-center gap-2">
 						<span
 							aria-hidden="true"
-							class="h-3 w-3 rounded-full"
+							class="h-3 w-3 shrink-0 rounded-full"
 							style={{ "background-color": props.skill.color }}
 						/>
 						<h1 class="font-display text-lg font-bold tracking-wide text-slate-50 sm:text-xl">
@@ -94,16 +101,16 @@ export function SkillHeader(props: SkillHeaderProps) {
 							)}
 						</Show>
 					</div>
-					<p class="text-xs text-slate-400">{props.skill.description}</p>
+
 					<Show when={unlockInfo()}>
 						{(info) => (
 							<div
 								data-testid="skill-unlock-requirements"
-								class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
+								class="flex flex-wrap items-center gap-1.5 text-[11px]"
 							>
 								<span class="inline-flex items-center gap-1 font-medium text-slate-400">
 									<Icon name="lock" class="h-3 w-3 text-amber-300/80" />
-									Unlock Requirements:
+									Unlock:
 								</span>
 								<span
 									data-testid="skill-unlock-cost"
@@ -157,7 +164,7 @@ export function SkillHeader(props: SkillHeaderProps) {
 					</Show>
 				</div>
 
-				<div class="flex items-center gap-2">
+				<div class="flex shrink-0 items-center gap-2">
 					<ToggleSwitch
 						checked={props.hideLocked}
 						onChange={props.onHideLockedChange}
@@ -171,7 +178,7 @@ export function SkillHeader(props: SkillHeaderProps) {
 			{/* SP Progress Bar when save-loaded and skill unlocked */}
 			<Show when={props.skillState?.unlocked ? props.skillState : null}>
 				{(st) => (
-					<div class="mt-3 space-y-1">
+					<div class="mt-2.5 space-y-1">
 						<div class="flex items-center justify-between text-[11px] text-slate-400">
 							<span>Skill Points</span>
 							<span class="font-mono text-slate-200 tabular-nums">
@@ -181,7 +188,7 @@ export function SkillHeader(props: SkillHeaderProps) {
 						</div>
 						<div
 							aria-hidden="true"
-							class="h-2 w-full overflow-hidden rounded-full bg-slate-800"
+							class="h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
 						>
 							<div
 								class="h-full rounded-full transition-all"
@@ -196,144 +203,101 @@ export function SkillHeader(props: SkillHeaderProps) {
 			</Show>
 
 			{/* Skill-Specific Summary Strip */}
-			<div class="mt-3 flex flex-wrap gap-2">
-				<Show when={props.bonusSummary.fieldResearch}>
-					{(fr) => (
-						<div
-							data-testid="field-research-summary"
-							class="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-400/25 bg-indigo-500/8 px-3 py-1.5 text-xs"
-						>
-							<span class="font-medium text-indigo-200">Field Research</span>
-							<span class="font-mono text-slate-200 tabular-nums">
-								Stock: {fr().stock.toLocaleString()}
-							</span>
-							<span class="text-slate-600">·</span>
-							<span class="font-mono text-amber-200 tabular-nums">
-								{fr().unlocked
-									? `Rate ${fr().spendRate} (×${fr().rateMultiplier.toFixed(2)} speed, max ×${1 + fr().maxBoost})`
-									: `Locked (max ×${1 + fr().maxBoost})`}
-							</span>
-						</div>
-					)}
-				</Show>
-
-				<Show when={props.bonusSummary.mana}>
-					{(m) => (
-						<div
-							data-testid="attunement-mana-summary"
-							class="flex flex-wrap items-center gap-2 rounded-lg border border-sky-400/25 bg-sky-500/8 px-2.5 py-1.5 text-xs"
-						>
-							<StatBreakdownPopover
-								testId="attunement-max-mana"
-								shortLabel="Mana Pool"
-								breakdown={m().maxMana}
-								displayValue={formatInt(m().maxMana.effectiveValue)}
-								isCodexMode={session.activeSave() === null}
-								tone="sky"
-							/>
-							<StatBreakdownPopover
-								testId="attunement-mana-regen"
-								shortLabel="Regen/s"
-								breakdown={m().manaRegen}
-								displayValue={`${Number(m().manaRegen.effectiveValue.toFixed(2))}/s`}
-								isCodexMode={session.activeSave() === null}
-								tone="sky"
-							/>
-							<StatBreakdownPopover
-								testId="attunement-pulse-dmg"
-								shortLabel="Arcane Pulse"
-								breakdown={m().arcanePulseFlatDamage}
-								displayValue={`+${Math.round(m().arcanePulseFlatDamage.effectiveValue)}`}
-								isCodexMode={session.activeSave() === null}
-								tone="amber"
-							/>
-						</div>
-					)}
-				</Show>
-
-				<Show when={props.bonusSummary.activeElixir}>
-					{(el) => (
-						<a
-							href={`/items/${el().itemId}`}
-							data-testid="active-elixir-badge"
-							class="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/30 bg-purple-500/10 px-2.5 py-1.5 text-xs text-purple-200 hover:border-purple-400/60"
-						>
-							<span class="font-medium">Elixir: {el().name}</span>
-							<span class="font-mono text-[11px] tabular-nums">
-								({el().ownedQty.toLocaleString()} owned)
-							</span>
-						</a>
-					)}
-				</Show>
-
-				<Show when={props.bonusSummary.cauldron.active}>
-					<div
-						data-testid="active-cauldron-badge"
-						class="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1.5 text-xs text-amber-200"
-					>
-						<Icon name="flame" class="h-3.5 w-3.5" />
-						<span>
-							Cauldron T{props.bonusSummary.cauldron.tier + 1}:{" "}
-							<strong class="font-mono tabular-nums">
-								{props.bonusSummary.cauldron.buffLabel}
-							</strong>
-						</span>
-					</div>
-				</Show>
-			</div>
-
-			{/* Skill Milestones Strip (Lv 10 -> 100) */}
-			<div class="mt-4 border-t border-slate-800/80 pt-3">
-				<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-					<h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
-						Skill Milestones (Lv 10 - 100)
-					</h2>
-					<Show when={props.bonusSummary.swappedWithSkillId}>
-						{(swapId) => (
-							<span
-								data-testid="altered-world-swap-badge"
-								class="rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.5 text-[10px] font-medium text-purple-200"
-							>
-								Altered World Swap: from{" "}
-								{session.catalog.skillById.get(swapId())?.name}
-							</span>
-						)}
-					</Show>
-				</div>
-				<div data-testid="milestones-strip" class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-					<For each={props.bonusSummary.milestones} keyed={(ms) => ms.level}>
-						{(ms) => (
+			<Show when={hasSummaryChips()}>
+				<div class="mt-2.5 flex flex-wrap gap-2">
+					<Show when={props.bonusSummary.fieldResearch}>
+						{(fr) => (
 							<div
-								data-testid={`milestone-${ms().level}`}
-								data-unlocked={ms().unlocked ? "true" : "false"}
-								class={[
-									"rounded-lg border px-2 py-1.5 text-[11px] transition",
-									ms().unlocked
-										? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
-										: "border-slate-800/90 bg-slate-900/55 text-slate-400",
-								]}
+								data-testid="field-research-summary"
+								class="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-400/25 bg-indigo-500/8 px-2.5 py-1 text-xs"
 							>
-								<div class="flex items-center justify-between gap-1">
-									<span class="font-mono text-[10px] font-semibold tabular-nums">
-										Lv {ms().level}
-									</span>
-									<span
-										class={[
-											"font-mono text-[11px] font-semibold tabular-nums",
-											ms().unlocked ? "text-emerald-300" : "text-amber-300/90",
-										]}
-									>
-										{ms().formattedValue}
-									</span>
-								</div>
-								<div class="mt-0.5 truncate text-[10px] opacity-85">
-									{ms().label}
-								</div>
+								<span class="font-medium text-indigo-200">Field Research</span>
+								<span class="font-mono text-slate-200 tabular-nums">
+									Stock: {fr().stock.toLocaleString()}
+								</span>
+								<span class="text-slate-600">·</span>
+								<span class="font-mono text-amber-200 tabular-nums">
+									{fr().unlocked
+										? `Rate ${fr().spendRate} (×${fr().rateMultiplier.toFixed(2)} speed, max ×${1 + fr().maxBoost})`
+										: `Locked (max ×${1 + fr().maxBoost})`}
+								</span>
 							</div>
 						)}
-					</For>
+					</Show>
+
+					<Show when={props.bonusSummary.mana}>
+						{(m) => (
+							<div
+								data-testid="attunement-mana-summary"
+								class="flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-400/25 bg-sky-500/8 px-2 py-1 text-xs"
+							>
+								<StatBreakdownPopover
+									testId="attunement-max-mana"
+									shortLabel="Mana Pool"
+									breakdown={m().maxMana}
+									displayValue={formatInt(m().maxMana.effectiveValue)}
+									isCodexMode={session.activeSave() === null}
+									tone="sky"
+								/>
+								<StatBreakdownPopover
+									testId="attunement-mana-regen"
+									shortLabel="Regen/s"
+									breakdown={m().manaRegen}
+									displayValue={`${Number(m().manaRegen.effectiveValue.toFixed(2))}/s`}
+									isCodexMode={session.activeSave() === null}
+									tone="sky"
+								/>
+								<StatBreakdownPopover
+									testId="attunement-pulse-dmg"
+									shortLabel="Arcane Pulse"
+									breakdown={m().arcanePulseFlatDamage}
+									displayValue={`+${Math.round(m().arcanePulseFlatDamage.effectiveValue)}`}
+									isCodexMode={session.activeSave() === null}
+									tone="amber"
+								/>
+							</div>
+						)}
+					</Show>
+
+					<Show when={props.bonusSummary.activeElixir}>
+						{(el) => (
+							<a
+								href={`/items/${el().itemId}`}
+								data-testid="active-elixir-badge"
+								class="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/30 bg-purple-500/10 px-2.5 py-1 text-xs text-purple-200 hover:border-purple-400/60"
+							>
+								<span class="font-medium">Elixir: {el().name}</span>
+								<span class="font-mono text-[11px] tabular-nums">
+									({el().ownedQty.toLocaleString()} owned)
+								</span>
+							</a>
+						)}
+					</Show>
+
+					<Show when={props.bonusSummary.cauldron.active}>
+						<div
+							data-testid="active-cauldron-badge"
+							class="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs text-amber-200"
+						>
+							<Icon name="flame" class="h-3.5 w-3.5" />
+							<span>
+								Cauldron T{props.bonusSummary.cauldron.tier + 1}:{" "}
+								<strong class="font-mono tabular-nums">
+									{props.bonusSummary.cauldron.buffLabel}
+								</strong>
+							</span>
+						</div>
+					</Show>
 				</div>
-			</div>
+			</Show>
+
+			{/* Collapsible Skill Milestones (Lv 10 -> 100) */}
+			<SkillMilestonesBar
+				skillId={props.skill.id}
+				hasSaveState={props.skillState != null}
+				milestones={props.bonusSummary.milestones}
+				swappedWithSkillId={props.bonusSummary.swappedWithSkillId}
+			/>
 		</header>
 	);
 }

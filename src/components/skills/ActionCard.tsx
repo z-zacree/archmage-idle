@@ -1,12 +1,12 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { evaluateActionStats } from "../../domain/bonusEngine";
-import type { Catalog } from "../../domain/catalog";
-import type { ActionDef, EvaluatedSave } from "../../domain/types";
+import type { ActionDef } from "../../domain/types";
 import { useSession } from "../../state/sessionContext";
-import { compressionBadge, formatChancePct, formatInt } from "../../ui/format";
+import { compressionBadge, formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
+import { StructuredItemRow } from "../ui/StructuredItemRow";
 
 export const SKILL_CATEGORY_LABELS: Record<string, string> = {
 	all: "All",
@@ -15,71 +15,16 @@ export const SKILL_CATEGORY_LABELS: Record<string, string> = {
 	ice: "Ice",
 	lightning: "Lightning",
 	tomes: "Spell Tomes",
-	potions: "Potions / Flasks",
+	potions: "Flasks",
 	tonics: "Tonics",
 	elixirs: "Elixirs",
 	lecture: "Lectures",
 };
 
-const CHIP_VARIANT_CLASSES = {
-	input: "border-slate-700/80 bg-slate-900/80 text-slate-200 hover:border-sky-400/50 hover:text-sky-200",
-	output: "border-emerald-500/25 bg-emerald-500/8 text-emerald-200 hover:border-emerald-400/60",
-	failure: "border-rose-500/25 bg-rose-500/8 text-rose-200 hover:border-rose-400/60",
-	extra: "border-purple-500/25 bg-purple-500/8 text-purple-200 hover:border-purple-400/60",
-} as const;
-
 function getUnlockGold(action: ActionDef): number {
 	if (action.unlockGoldCost == null) return 0;
 	if (typeof action.unlockGoldCost === "number") return action.unlockGoldCost;
 	return action.unlockGoldCost.gold ?? 0;
-}
-
-function ActionItemChip(props: {
-	catalog: Catalog;
-	save: EvaluatedSave | null;
-	itemId: number;
-	amount?: number;
-	chance?: number;
-	variant?: keyof typeof CHIP_VARIANT_CLASSES;
-}) {
-	const itemName = () =>
-		props.catalog.itemById.get(props.itemId)?.name ?? `Item #${props.itemId}`;
-	const chipClass = () =>
-		`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition ${
-			CHIP_VARIANT_CLASSES[props.variant ?? "extra"]
-		}`;
-	const ownedQty = () => (props.save ? (props.save.inventory.get(props.itemId) ?? 0) : null);
-
-	return (
-		<a
-			href={`/items/${props.itemId}`}
-			data-testid={`item-chip-${props.itemId}`}
-			class={chipClass()}
-		>
-			<span class="max-w-36 truncate font-medium">{itemName()}</span>
-			{props.amount != null && props.amount > 1 && (
-				<span class="font-mono text-[10px] opacity-85 tabular-nums">×{props.amount}</span>
-			)}
-			{props.chance != null && props.chance < 1 && (
-				<span class="font-mono text-[10px] text-amber-300/90 tabular-nums">
-					{formatChancePct(props.chance)}
-				</span>
-			)}
-			<Show when={ownedQty() !== null}>
-				<span
-					data-testid={`item-chip-owned-${props.itemId}`}
-					class={[
-						"rounded px-1 py-px font-mono text-[9px] tabular-nums",
-						(ownedQty() ?? 0) > 0
-							? "bg-slate-800/90 text-amber-200"
-							: "bg-slate-950/70 text-slate-500",
-					]}
-				>
-					{(ownedQty() ?? 0).toLocaleString()}
-				</span>
-			</Show>
-		</a>
-	);
 }
 
 const CATEGORY_BADGE_TONES: Record<string, string> = {
@@ -91,6 +36,16 @@ const CATEGORY_BADGE_TONES: Record<string, string> = {
 	potions: "border-emerald-400/35 bg-emerald-400/10 text-emerald-200",
 	tonics: "border-cyan-400/35 bg-cyan-400/10 text-cyan-200",
 };
+
+const CHROMATIC_BADGE = {
+	label: "Chromatic",
+	className: "border-purple-500/35 bg-purple-500/12 text-purple-200",
+} as const;
+
+const FAILURE_BADGE = {
+	label: "On Fail",
+	className: "border-rose-500/35 bg-rose-500/12 text-rose-200",
+} as const;
 
 export interface ActionCardProps {
 	action: ActionDef;
@@ -111,9 +66,11 @@ export function ActionCard(props: ActionCardProps) {
 	const hasSelectable = () => props.action.selectableInputs.length > 0;
 	const hasExtraOrFail = () =>
 		props.action.chromaticRuneId != null || props.action.failureOutputs.length > 0;
+	const hasAnyItemSection = () =>
+		hasInputs() || hasSelectable() || hasOutputs() || hasExtraOrFail();
 	const hasXp = () => (props.action.baseXp ?? 0) > 0;
 
-	const [showAllReagents, setShowAllReagents] = createSignal(false);
+	const [showReagents, setShowReagents] = createSignal(false);
 
 	const isLocked = () => !stats().unlocked;
 	const unlockGold = createMemo(() => {
@@ -122,9 +79,6 @@ export function ActionCard(props: ActionCardProps) {
 		if (!session.activeSave()) return base;
 		return Math.max(1, Math.floor(base / props.unlockDiscount));
 	});
-
-	const visibleReagents = () =>
-		showAllReagents() ? props.action.selectableInputs : props.action.selectableInputs.slice(0, 4);
 
 	return (
 		<article
@@ -161,9 +115,6 @@ export function ActionCard(props: ActionCardProps) {
 								)}
 							</Show>
 						</div>
-						<p class="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">
-							{props.action.description}
-						</p>
 					</div>
 
 					<div class="flex shrink-0 flex-col items-end gap-1">
@@ -222,8 +173,8 @@ export function ActionCard(props: ActionCardProps) {
 					</div>
 				</Show>
 
-				{/* Stat Breakdown Chips */}
-				<div class="flex flex-wrap gap-1.5">
+				{/* Stat Breakdown Grid */}
+				<div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
 					<StatBreakdownPopover
 						testId={`stat-time-${props.action.id}`}
 						shortLabel="Time"
@@ -231,6 +182,7 @@ export function ActionCard(props: ActionCardProps) {
 						isCodexMode={stats().isCodexMode}
 						badge={compressionBadge(stats().compression)}
 						tone={stats().compression > 1 ? "amber" : "default"}
+						triggerClass="w-full justify-between"
 					/>
 
 					<Show when={hasXp()}>
@@ -241,6 +193,7 @@ export function ActionCard(props: ActionCardProps) {
 							displayValue={formatInt(stats().xp.effectiveValue)}
 							isCodexMode={stats().isCodexMode}
 							tone="sky"
+							triggerClass="w-full justify-between"
 						/>
 					</Show>
 
@@ -251,6 +204,7 @@ export function ActionCard(props: ActionCardProps) {
 							breakdown={stats().output}
 							isCodexMode={stats().isCodexMode}
 							tone="emerald"
+							triggerClass="w-full justify-between"
 						/>
 					</Show>
 
@@ -261,54 +215,62 @@ export function ActionCard(props: ActionCardProps) {
 							breakdown={stats().preserve}
 							isCodexMode={stats().isCodexMode}
 							tone="purple"
+							triggerClass="w-full justify-between"
 						/>
 					</Show>
 
-					<Show when={props.action.successRate != null && stats().successRate != null}>
-						<StatBreakdownPopover
-							testId={`stat-success-${props.action.id}`}
-							shortLabel="Success"
-							breakdown={stats().successRate!}
-							isCodexMode={stats().isCodexMode}
-							tone="amber"
-						/>
+					<Show when={props.action.successRate != null ? stats().successRate : null}>
+						{(successRate) => (
+							<StatBreakdownPopover
+								testId={`stat-success-${props.action.id}`}
+								shortLabel="Success"
+								breakdown={successRate()}
+								isCodexMode={stats().isCodexMode}
+								tone="amber"
+								triggerClass="w-full justify-between"
+							/>
+						)}
 					</Show>
 
-					<Show when={props.action.manaCost != null && stats().manaCost != null}>
-						<StatBreakdownPopover
-							testId={`stat-mana-${props.action.id}`}
-							shortLabel="Mana"
-							breakdown={stats().manaCost!}
-							displayValue={`${Number(stats().manaCost!.effectiveValue.toFixed(1))}`}
-							isCodexMode={stats().isCodexMode}
-							tone="sky"
-						/>
+					<Show when={props.action.manaCost != null ? stats().manaCost : null}>
+						{(manaCost) => (
+							<StatBreakdownPopover
+								testId={`stat-mana-${props.action.id}`}
+								shortLabel="Mana"
+								breakdown={manaCost()}
+								displayValue={`${Number(manaCost().effectiveValue.toFixed(1))}`}
+								isCodexMode={stats().isCodexMode}
+								tone="sky"
+								triggerClass="w-full justify-between"
+							/>
+						)}
 					</Show>
 
-					<Show
-						when={
-							props.action.chromaticRuneId != null &&
-							stats().chromaticChance != null
-						}
-					>
-						<StatBreakdownPopover
-							testId={`stat-chromatic-${props.action.id}`}
-							shortLabel="Chromatic"
-							breakdown={stats().chromaticChance!}
-							isCodexMode={stats().isCodexMode}
-							tone="purple"
-						/>
+					<Show when={props.action.chromaticRuneId != null ? stats().chromaticChance : null}>
+						{(chromaticChance) => (
+							<StatBreakdownPopover
+								testId={`stat-chromatic-${props.action.id}`}
+								shortLabel="Chromatic"
+								breakdown={chromaticChance()}
+								isCodexMode={stats().isCodexMode}
+								tone="purple"
+								triggerClass="w-full justify-between"
+							/>
+						)}
 					</Show>
 
-					<Show when={stats().wizardXp != null}>
-						<StatBreakdownPopover
-							testId={`stat-wizxp-${props.action.id}`}
-							shortLabel="Wiz XP"
-							breakdown={stats().wizardXp!}
-							displayValue={formatInt(stats().wizardXp!.effectiveValue)}
-							isCodexMode={stats().isCodexMode}
-							tone="amber"
-						/>
+					<Show when={stats().wizardXp}>
+						{(wizardXp) => (
+							<StatBreakdownPopover
+								testId={`stat-wizxp-${props.action.id}`}
+								shortLabel="Wiz XP"
+								breakdown={wizardXp()}
+								displayValue={formatInt(wizardXp().effectiveValue)}
+								isCodexMode={stats().isCodexMode}
+								tone="amber"
+								triggerClass="w-full justify-between"
+							/>
+						)}
 					</Show>
 
 					<Show when={!stats().isCodexMode && stats().echo.effectiveValue > 0}>
@@ -318,124 +280,127 @@ export function ActionCard(props: ActionCardProps) {
 							breakdown={stats().echo}
 							isCodexMode={stats().isCodexMode}
 							tone="amber"
+							triggerClass="w-full justify-between"
 						/>
 					</Show>
 				</div>
 
 				{/* Inputs, Selectable Reagents, Outputs, Failure & Chromatic */}
-				<div class="space-y-2 border-t border-slate-800/80 pt-2.5 text-[11px]">
-					<Show when={hasInputs()}>
-						<div class="space-y-1">
-							<div class="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-								Requires
+				<Show when={hasAnyItemSection()}>
+					<div class="space-y-2.5 border-t border-slate-800/80 pt-2.5 text-[11px]">
+						<Show when={hasInputs()}>
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+									<span>Requires</span>
+									<span>{session.activeSave() ? "Qty / Owned" : "Qty"}</span>
+								</div>
+								<div class="space-y-1">
+									<For each={props.action.itemInputs}>
+										{(inp) => (
+											<StructuredItemRow
+												itemId={inp.itemId}
+												amount={inp.amount}
+											/>
+										)}
+									</For>
+								</div>
 							</div>
-							<div class="flex flex-wrap gap-1">
-								<For each={props.action.itemInputs}>
-									{(inp) => (
-										<ActionItemChip
-											catalog={session.catalog}
-											save={session.activeSave()}
-											itemId={inp.itemId}
-											amount={inp.amount}
-											variant="input"
-										/>
-									)}
-								</For>
-							</div>
-						</div>
-					</Show>
+						</Show>
 
-					<Show when={hasSelectable()}>
-						<div class="space-y-1">
-							<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-								<span>
-									Reagent (Any 1 of {props.action.selectableInputs.length})
-								</span>
-								<Show when={props.action.selectableInputs.length > 4}>
-									<button
-										type="button"
-										onClick={() => setShowAllReagents((v) => !v)}
-										class="cursor-pointer font-normal text-amber-300 normal-case hover:underline"
-									>
-										{showAllReagents()
-											? "Show fewer"
-											: `+${props.action.selectableInputs.length - 4} more`}
-									</button>
+						<Show when={hasSelectable()}>
+							<div class="space-y-1">
+								<button
+									type="button"
+									data-testid={`reagents-toggle-${props.action.id}`}
+									aria-expanded={showReagents() ? "true" : "false"}
+									onClick={() => setShowReagents((v) => !v)}
+									class="flex w-full cursor-pointer items-center justify-between rounded-md border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-left text-[11px] transition hover:border-slate-700 hover:bg-slate-900/75 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none"
+								>
+									<span class="text-[10px] font-semibold tracking-wider text-slate-300 uppercase">
+										Reagent (Any 1 of {props.action.selectableInputs.length})
+									</span>
+									<span class="shrink-0 font-medium text-amber-300/90">
+										{showReagents() ? "Hide ▴" : "Show ▾"}
+									</span>
+								</button>
+
+								<Show when={showReagents()}>
+									<div class="space-y-1">
+										<For each={props.action.selectableInputs}>
+											{(inp) => (
+												<StructuredItemRow
+													itemId={inp.itemId}
+													amount={inp.amount}
+													extraTag={
+														inp.outputMultiplier !== 1
+															? `×${inp.outputMultiplier}`
+															: undefined
+													}
+												/>
+											)}
+										</For>
+									</div>
 								</Show>
 							</div>
-							<div class="flex flex-wrap gap-1">
-								<For each={visibleReagents()}>
-									{(inp) => (
-										<ActionItemChip
-											catalog={session.catalog}
-											save={session.activeSave()}
-											itemId={inp.itemId}
-											amount={inp.amount}
-											variant="input"
-										/>
-									)}
-								</For>
-							</div>
-						</div>
-					</Show>
+						</Show>
 
-					<Show when={hasOutputs()}>
-						<div class="space-y-1">
-							<div class="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-								Outputs
+						<Show when={hasOutputs()}>
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+									<span>Outputs</span>
+									<span>
+										{session.activeSave() ? "Owned / Chance" : "Chance"}
+									</span>
+								</div>
+								<div class="space-y-1">
+									<For each={props.action.itemOutputs}>
+										{(out) => (
+											<StructuredItemRow
+												itemId={out.itemId}
+												amount={out.amount > 1 ? out.amount : undefined}
+												chance={out.chance}
+											/>
+										)}
+									</For>
+								</div>
 							</div>
-							<div class="flex flex-wrap gap-1">
-								<For each={props.action.itemOutputs}>
-									{(out) => (
-										<ActionItemChip
-											catalog={session.catalog}
-											save={session.activeSave()}
-											itemId={out.itemId}
-											amount={out.amount}
-											chance={out.chance}
-											variant="output"
-										/>
-									)}
-								</For>
-							</div>
-						</div>
-					</Show>
+						</Show>
 
-					<Show when={hasExtraOrFail()}>
-						<div class="space-y-1">
-							<div class="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-								Extra / On Fail
+						<Show when={hasExtraOrFail()}>
+							<div class="space-y-1">
+								<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+									<span>Extra / On Fail</span>
+								</div>
+								<div class="space-y-1">
+									<Show when={props.action.chromaticRuneId}>
+										{(runeId) => {
+											const chance = () => {
+												const c = stats().chromaticChance?.effectiveValue ?? 0;
+												return c > 0 ? c : undefined;
+											};
+											return (
+												<StructuredItemRow
+													itemId={runeId()}
+													badge={CHROMATIC_BADGE}
+													chance={chance()}
+												/>
+											);
+										}}
+									</Show>
+									<For each={props.action.failureOutputs}>
+										{(fail) => (
+											<StructuredItemRow
+												itemId={fail.itemId}
+												amount={fail.amount}
+												badge={FAILURE_BADGE}
+											/>
+										)}
+									</For>
+								</div>
 							</div>
-							<div class="flex flex-wrap gap-1">
-								<Show when={props.action.chromaticRuneId != null}>
-									<ActionItemChip
-										catalog={session.catalog}
-										save={session.activeSave()}
-										itemId={props.action.chromaticRuneId!}
-										chance={
-											stats().chromaticChance &&
-											stats().chromaticChance!.effectiveValue > 0
-												? stats().chromaticChance!.effectiveValue
-												: undefined
-										}
-										variant="extra"
-									/>
-								</Show>
-								<For each={props.action.failureOutputs}>
-									{(fail) => (
-										<ActionItemChip
-											catalog={session.catalog}
-											save={session.activeSave()}
-											itemId={fail.itemId}
-											amount={fail.amount}
-											variant="failure"
-										/>
-									)}
-								</For>
-							</div>
-						</div>
-					</Show>
-				</div>
+						</Show>
+					</div>
+				</Show>
 			</div>
 		</article>
 	);

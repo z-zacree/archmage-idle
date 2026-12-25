@@ -62,7 +62,7 @@ export function MercantileStation(props: MercantileStationProps) {
 				class="space-y-4"
 			>
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<Tabs.List class="inline-flex rounded-lg border border-slate-800/90 bg-slate-950/90 p-1">
+					<Tabs.List class="flex max-w-full flex-wrap rounded-lg border border-slate-800/90 bg-slate-950/90 p-1 sm:inline-flex">
 						<Tabs.Trigger
 							value="funding"
 							data-testid="mercantile-tab-funding"
@@ -79,7 +79,7 @@ export function MercantileStation(props: MercantileStationProps) {
 						</Tabs.Trigger>
 					</Tabs.List>
 
-					<div class="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+					<div class="flex max-w-full flex-wrap items-center gap-2 text-xs text-slate-300">
 						<Show when={data().ownedMerchantSeals !== null}>
 							<a
 								href={`/items/${data().sealItemId}`}
@@ -155,7 +155,7 @@ export function MercantileStation(props: MercantileStationProps) {
 						<For each={treeRows()}>
 							{(row) => (
 								<section class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-3.5">
-									<div class="mb-2.5 flex items-center justify-between border-b border-slate-800/80 pb-2">
+									<div class="mb-2.5 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 pb-2">
 										<h3 class="text-xs font-semibold tracking-wider text-amber-200 uppercase">
 											Row {row.row}
 										</h3>
@@ -291,8 +291,8 @@ function FundingActionCard(props: FundingActionCardProps) {
 			]}
 		>
 			<div class="flex items-start justify-between gap-2">
-				<div>
-					<div class="flex items-center gap-2">
+				<div class="min-w-0">
+					<div class="flex flex-wrap items-center gap-2">
 						<h3 class="text-sm font-semibold text-slate-100">
 							{props.entry.action.name}
 						</h3>
@@ -308,7 +308,7 @@ function FundingActionCard(props: FundingActionCardProps) {
 					</p>
 				</div>
 				<Show when={!props.isCodexMode}>
-					<span class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
+					<span class="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
 						AL {props.entry.stats.actionLevel}
 					</span>
 				</Show>
@@ -367,7 +367,7 @@ function FundingActionCard(props: FundingActionCardProps) {
 											: "border-slate-800/80 bg-slate-950/60",
 									].join(" ")}
 								>
-									<div class="flex items-center justify-between font-mono text-[10px] tabular-nums">
+									<div class="flex flex-wrap items-center justify-between gap-1 font-mono text-[10px] tabular-nums">
 										<span
 											class={
 												isActive()

@@ -230,7 +230,7 @@ export function SkillsView() {
 							>
 								<div
 									data-testid="action-cards-grid"
-									class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+									class="grid grid-cols-1 gap-3 md:grid-cols-2"
 								>
 									<For each={actionScroll.visibleItems()}>
 										{(action) => (

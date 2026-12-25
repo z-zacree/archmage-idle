@@ -110,9 +110,9 @@ export function OverviewView() {
 	});
 
 	return (
-		<div class="space-y-5">
+		<div class="space-y-4 sm:space-y-5">
 			{/* Hero / Quick Import Callout */}
-			<section class="rounded-xl border border-amber-400/25 bg-linear-to-br from-[#11192b] via-[#0d1424] to-[#0a0f1c] p-5 shadow-lg">
+			<section class="rounded-xl border border-amber-400/25 bg-linear-to-br from-[#11192b] via-[#0d1424] to-[#0a0f1c] p-4 shadow-lg sm:p-5">
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<div class="max-w-2xl space-y-1.5">
 						<div class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
@@ -143,41 +143,41 @@ export function OverviewView() {
 				{(save) => (
 					<>
 						{/* Currencies & Progression Metrics */}
-						<section class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+						<section class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Gold</div>
 								<div
 									data-testid="overview-gold"
-									class="mt-1 inline-flex items-center gap-1.5 font-mono text-lg font-semibold text-amber-300 tabular-nums"
+									class="mt-1 inline-flex max-w-full items-center gap-1.5 font-mono text-base font-semibold text-amber-300 tabular-nums sm:text-lg"
 								>
-									<span>{save().gold.toLocaleString()}</span>
+									<span class="truncate">{save().gold.toLocaleString()}</span>
 									<Icon name="coins" class="h-4 w-4 shrink-0" />
 								</div>
 							</div>
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Guild Rank &amp; Marks</div>
-								<div class="mt-1 font-mono text-lg font-semibold text-slate-100 tabular-nums">
-									Rank {save().guildRank}{" "}
+								<div class="mt-1 flex flex-wrap items-baseline gap-x-1 font-mono text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
+									<span>Rank {save().guildRank}</span>
 									<span class="text-xs text-cyan-300">
 										({save().guildMarks.toLocaleString()} marks)
 									</span>
 								</div>
 							</div>
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Conquered Locations</div>
-								<div class="mt-1 font-mono text-lg font-semibold text-emerald-300 tabular-nums">
+								<div class="mt-1 font-mono text-base font-semibold text-emerald-300 tabular-nums sm:text-lg">
 									{save().completion.conqueredLocations}/
 									{catalog.locations.length}
 								</div>
 							</div>
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Discovered Items</div>
-								<div class="mt-1 font-mono text-lg font-semibold text-sky-300 tabular-nums">
+								<div class="mt-1 font-mono text-base font-semibold text-sky-300 tabular-nums sm:text-lg">
 									{save().completion.discoveredItems}/
 									{save().completion.totalItems}
 								</div>
 							</div>
-							<div class="col-span-2 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3 sm:col-span-1">
+							<div class="col-span-2 min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3 lg:col-span-1">
 								<div class="text-[11px] text-slate-400">World / Mode</div>
 								<div class="mt-1 truncate font-mono text-sm font-semibold text-purple-300 tabular-nums">
 									{save().ngPlusTier > 0 ? `NG+${save().ngPlusTier} · ` : ""}
@@ -261,7 +261,7 @@ export function OverviewView() {
 											onChange={(e) =>
 												setSelectedBaselineId(e.currentTarget.value)
 											}
-											class="max-w-56 truncate rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
+											class="w-full max-w-full truncate rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 sm:w-auto sm:max-w-56"
 										>
 											<For each={otherSnapshots()}>
 												{(snap) => (
@@ -354,8 +354,13 @@ export function OverviewView() {
 				)}
 			</Show>
 
-			{/* Catalog Summary Tiles */}
-			<section aria-label="Catalog Summary" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+			{/* Catalog Summary Tiles (Codex Mode Only) */}
+			<Show when={session.activeSave() === null}>
+				<section
+					aria-label="Catalog Summary"
+					data-testid="catalog-summary-section"
+					class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
+				>
 				<a
 					href="/skills"
 					data-testid="summary-skills"
@@ -426,6 +431,7 @@ export function OverviewView() {
 					</div>
 				</a>
 			</section>
+			</Show>
 
 			{/* 13 Skills Grid (reconstructed levels & SP bars when save-loaded, Codex tiers otherwise) */}
 			<section class="rounded-xl border border-slate-800/90 bg-[#0c1220]/90 p-4">

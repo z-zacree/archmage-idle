@@ -42,27 +42,27 @@ function RewardItemChip(props: {
 			data-testid={`reward-item-${props.reward.itemId}`}
 			data-claimed={props.claimed ? "true" : "false"}
 			class={[
-				"inline-flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition hover:border-amber-400/50 hover:text-amber-200",
+				"inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition hover:border-amber-400/50 hover:text-amber-200",
 				props.claimed
 					? "border-emerald-500/30 bg-emerald-500/8 text-slate-300"
 					: "border-slate-700/80 bg-slate-900/80 text-slate-200",
 			]}
 		>
-			<span class="text-[10px] font-medium text-slate-400">{props.label}:</span>
+			<span class="shrink-0 text-[10px] font-medium text-slate-400">{props.label}:</span>
 			<span class="truncate font-medium">
 				{item()?.name ?? `Item #${props.reward.itemId}`}
 			</span>
-			<span class="font-mono text-[10px] text-amber-300 tabular-nums">
+			<span class="shrink-0 font-mono text-[10px] text-amber-300 tabular-nums">
 				×{props.reward.amount.toLocaleString()}
 			</span>
 			<Show when={props.claimed}>
-				<span class="rounded border border-emerald-500/35 bg-emerald-500/15 px-1 py-0.25 text-[9px] font-semibold text-emerald-200 uppercase">
+				<span class="shrink-0 rounded border border-emerald-500/35 bg-emerald-500/15 px-1 py-0.25 text-[9px] font-semibold text-emerald-200 uppercase">
 					Claimed
 				</span>
 			</Show>
 			<Show when={props.ownedQty !== null}>
-				<span class="rounded bg-slate-950/90 px-1 py-0.25 font-mono text-[10px] text-slate-400 tabular-nums">
-					{props.ownedQty!.toLocaleString()}
+				<span class="shrink-0 font-mono text-[10px] text-slate-400 tabular-nums">
+					({props.ownedQty!.toLocaleString()})
 				</span>
 			</Show>
 		</a>
@@ -105,7 +105,7 @@ export function LocationCard(props: {
 			data-status={stats().status}
 			data-highlighted={props.highlighted ? "true" : "false"}
 			class={[
-				"cv-location-card flex flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-4 transition focus:outline-none",
+				"cv-location-card flex min-w-0 flex-col justify-between rounded-xl border bg-[#0d1424]/95 p-3.5 transition focus:outline-none sm:p-4",
 				props.highlighted
 					? "border-amber-400/75 ring-2 ring-amber-400/35"
 					: props.location.isDungeon
@@ -114,7 +114,7 @@ export function LocationCard(props: {
 				isLocked() ? "opacity-75" : "",
 			]}
 		>
-			<div class="space-y-3">
+			<div class="space-y-2.5">
 				{/* Title Row */}
 				<div class="flex flex-wrap items-start justify-between gap-2">
 					<div class="min-w-0 flex-1">
@@ -123,17 +123,17 @@ export function LocationCard(props: {
 							<button
 								type="button"
 								onClick={() => props.onSelect(props.location.id)}
-								class="truncate text-left text-sm font-semibold text-slate-100 hover:text-amber-200"
+								class="min-w-0 truncate text-left text-sm font-semibold text-slate-100 hover:text-amber-200"
 							>
 								{props.location.name}
 							</button>
-							<span class="rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.25 font-mono text-[10px] text-slate-300 tabular-nums">
+							<span class="shrink-0 rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.25 font-mono text-[10px] text-slate-300 tabular-nums">
 								Diff {props.location.difficulty}
 							</span>
 							<Show when={props.location.isDungeon}>
 								<span
 									data-testid={`dungeon-badge-${props.location.id}`}
-									class="inline-flex items-center gap-1 rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.25 text-[10px] font-semibold text-purple-200"
+									class="inline-flex shrink-0 items-center gap-1 rounded-full border border-purple-400/40 bg-purple-500/15 px-2 py-0.25 text-[10px] font-semibold text-purple-200"
 								>
 									<Icon name="sparkle" class="h-2.5 w-2.5" />
 									Dungeon
@@ -147,9 +147,6 @@ export function LocationCard(props: {
 								</div>
 							)}
 						</Show>
-						<p class="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-							{props.location.description}
-						</p>
 					</div>
 
 					<div class="flex shrink-0 flex-col items-end gap-1">
@@ -185,9 +182,9 @@ export function LocationCard(props: {
 				</div>
 
 				<Show when={isLocked()}>
-					<div class="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-[11px] text-slate-400">
-						<Icon name="lock" class="h-3 w-3 shrink-0 text-amber-300/80" />
-						<span>{adjacentUnlockHint()}</span>
+					<div class="flex max-w-full items-start gap-1.5 rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-[11px] text-slate-400">
+						<Icon name="lock" class="mt-0.5 h-3 w-3 shrink-0 text-amber-300/80" />
+						<span class="min-w-0">{adjacentUnlockHint()}</span>
 					</div>
 				</Show>
 
@@ -266,13 +263,13 @@ export function LocationCard(props: {
 					</div>
 				</Show>
 
-				{/* Drop Table */}
+				{/* Flat Borderless Tabular Drop Table */}
 				<div class="border-t border-slate-800/80 pt-2.5">
-					<div class="mb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+					<div class="mb-1 flex items-center justify-between px-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
 						<span>Drop Table ({stats().drops.length})</span>
 						<span>Chance · Quantity</span>
 					</div>
-					<div class="space-y-1.5">
+					<div class="divide-y divide-slate-800/70">
 						<For each={stats().drops}>
 							{(drop) => {
 								const item = () => catalog.itemById.get(drop.itemId);
@@ -280,20 +277,26 @@ export function LocationCard(props: {
 								return (
 									<div
 										data-testid={`drop-row-${props.location.id}-${drop.itemId}`}
-										class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5"
+										class="flex items-center justify-between gap-2 rounded-sm px-1 py-1.5 transition-colors hover:bg-slate-800/30"
 									>
 										<a
 											href={`/items/${drop.itemId}`}
 											data-testid={`drop-item-link-${props.location.id}-${drop.itemId}`}
-											class="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-200 transition hover:text-amber-200"
+											class="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-slate-200 transition hover:text-amber-200"
 										>
 											<span class="truncate">
 												{item()?.name ?? `Item #${drop.itemId}`}
 											</span>
 											<Show when={owned() !== null}>
 												<span
+													aria-hidden="true"
+													class="shrink-0 text-[10px] text-slate-600"
+												>
+													·
+												</span>
+												<span
 													data-testid={`drop-item-owned-${props.location.id}-${drop.itemId}`}
-													class="rounded bg-slate-900 px-1.5 py-0.25 font-mono text-[10px] text-slate-400 tabular-nums"
+													class="shrink-0 font-mono text-[10px] text-slate-400 tabular-nums"
 												>
 													{owned()!.toLocaleString()}
 												</span>

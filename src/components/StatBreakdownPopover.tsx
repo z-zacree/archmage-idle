@@ -75,6 +75,7 @@ export interface StatBreakdownPopoverProps {
 	badge?: string;
 	tone?: "default" | "amber" | "sky" | "emerald" | "purple" | "rose";
 	testId?: string;
+	triggerClass?: string;
 }
 
 const TONE_CLASSES: Record<NonNullable<StatBreakdownPopoverProps["tone"]>, string> = {
@@ -89,16 +90,40 @@ const TONE_CLASSES: Record<NonNullable<StatBreakdownPopoverProps["tone"]>, strin
 const TRIGGER_BASE_CLASS =
 	"inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition focus:ring-1 focus:ring-amber-400/60 focus:outline-none";
 
+function resolveTriggerClass(props: StatBreakdownPopoverProps): string {
+	return `${TRIGGER_BASE_CLASS} ${TONE_CLASSES[props.tone ?? "default"]} ${props.triggerClass ?? ""}`;
+}
+
+function resolveValueText(props: StatBreakdownPopoverProps): string {
+	return (
+		props.displayValue ??
+		formatBreakdownValue(props.breakdown.effectiveValue, props.breakdown.unit)
+	);
+}
+
+function StatTriggerContent(props: { shortLabel: string; valueText: string; badge?: string }) {
+	return (
+		<>
+			<span class="truncate text-[10px] font-medium text-slate-400">{props.shortLabel}</span>
+			<span class="inline-flex shrink-0 items-center gap-1">
+				<span class="font-mono font-semibold tabular-nums">{props.valueText}</span>
+				<Show when={props.badge}>
+					{(badge) => (
+						<span class="rounded bg-amber-400/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-200 tabular-nums">
+							{badge()}
+						</span>
+					)}
+				</Show>
+			</span>
+		</>
+	);
+}
+
 function ActiveStatBreakdownPopover(props: StatBreakdownPopoverProps) {
 	const [open, setOpen] = createSignal(true);
 
-	const valueText = () =>
-		props.displayValue ??
-		formatBreakdownValue(props.breakdown.effectiveValue, props.breakdown.unit);
-
+	const valueText = () => resolveValueText(props);
 	const hasFactors = () => props.breakdown.factors.length > 0;
-
-	const triggerClass = () => `${TRIGGER_BASE_CLASS} ${TONE_CLASSES[props.tone ?? "default"]}`;
 
 	const showCombinedMultiplier = () => {
 		const b = props.breakdown;
@@ -113,23 +138,22 @@ function ActiveStatBreakdownPopover(props: StatBreakdownPopoverProps) {
 
 	return (
 		<Popover open={open()} onOpenChange={setOpen} placement="top-start" gutter={6}>
-			<Popover.Trigger type="button" data-testid={props.testId} class={triggerClass()}>
-				<span class="text-[10px] font-medium text-slate-400">{props.shortLabel}</span>
-				<span class="font-mono font-semibold tabular-nums">{valueText()}</span>
-				{props.badge && (
-					<span class="rounded bg-amber-400/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-200 tabular-nums">
-						{props.badge}
-					</span>
-				)}
-				{!props.isCodexMode && hasFactors() && (
-					<span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
-				)}
+			<Popover.Trigger
+				type="button"
+				data-testid={props.testId}
+				class={resolveTriggerClass(props)}
+			>
+				<StatTriggerContent
+					shortLabel={props.shortLabel}
+					valueText={valueText()}
+					badge={props.badge}
+				/>
 			</Popover.Trigger>
 
 			<Popover.Portal>
 				<Popover.Content
 					data-testid="stat-breakdown-popover"
-					class="kb-popover-content z-50 w-76 max-w-[92vw] rounded-lg border border-slate-700/90 bg-[#0b111f] p-3 text-xs text-slate-200 shadow-2xl"
+					class="kb-popover-content z-50 w-76 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-700/90 bg-[#0b111f] p-3 text-xs text-slate-200 shadow-2xl"
 				>
 					<div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
 						<Popover.Title class="font-semibold text-slate-100">
@@ -250,24 +274,13 @@ export function StatBreakdownPopover(props: StatBreakdownPopoverProps) {
 					aria-haspopup="dialog"
 					aria-expanded="false"
 					onClick={() => setActivated(true)}
-					class={`${TRIGGER_BASE_CLASS} ${TONE_CLASSES[props.tone ?? "default"]}`}
+					class={resolveTriggerClass(props)}
 				>
-					<span class="text-[10px] font-medium text-slate-400">{props.shortLabel}</span>
-					<span class="font-mono font-semibold tabular-nums">
-						{props.displayValue ??
-							formatBreakdownValue(
-								props.breakdown.effectiveValue,
-								props.breakdown.unit,
-							)}
-					</span>
-					{props.badge && (
-						<span class="rounded bg-amber-400/20 px-1 py-0.5 font-mono text-[9px] font-semibold text-amber-200 tabular-nums">
-							{props.badge}
-						</span>
-					)}
-					{!props.isCodexMode && props.breakdown.factors.length > 0 && (
-						<span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
-					)}
+					<StatTriggerContent
+						shortLabel={props.shortLabel}
+						valueText={resolveValueText(props)}
+						badge={props.badge}
+					/>
 				</button>
 			}
 		>

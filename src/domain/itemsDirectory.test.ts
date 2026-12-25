@@ -3,70 +3,133 @@ import { getCatalog } from "./catalog";
 import { decodeSaveString, encodeSaveString, evaluateSaveState } from "./session";
 import type { ItemDef } from "./types";
 import {
+	countDiscoveredByCategory,
 	countItemsByCategoryTab,
 	describeAcquisitionSource,
 	evaluateItemSellValue,
 	filterAndSortItems,
+	formatRawItemCategory,
 	getItemCategoryTab,
+	groupItemsByCategory,
+	ITEM_CATEGORY_GROUPS,
 	ITEM_CATEGORY_TABS,
 	resolveSigilPassiveDescriptions,
 	type ItemCategoryTab,
 } from "./itemsDirectory";
 
-describe("itemsDirectory domain logic (#16)", () => {
+describe("itemsDirectory domain logic (#16 / #29)", () => {
 	const catalog = getCatalog();
 
-	it("maps all 405 catalog items across the 10 non-all category tabs with zero orphans", () => {
+	it("maps all 405 catalog items across the exact 14 tabs (All + 13 in-game categories) with zero orphans", () => {
 		expect(catalog.items).toHaveLength(405);
-		expect(ITEM_CATEGORY_TABS.map((t) => t.id)).toEqual([
-			"all",
-			"materials",
-			"reagents",
-			"documents",
-			"runes",
-			"tomes",
-			"alchemy",
-			"sigils",
-			"aspects",
-			"artifacts",
-			"market",
+		expect(ITEM_CATEGORY_TABS).toEqual([
+			{ id: "all", label: "All" },
+			{ id: "materials", label: "Materials" },
+			{ id: "market", label: "Market" },
+			{ id: "essences", label: "Essences" },
+			{ id: "reagents", label: "Reagents" },
+			{ id: "documents", label: "Documents" },
+			{ id: "runes", label: "Runes" },
+			{ id: "tomes", label: "Spell Tomes" },
+			{ id: "tonics", label: "Tonics" },
+			{ id: "flasks", label: "Flasks" },
+			{ id: "elixirs", label: "Elixirs" },
+			{ id: "sigils", label: "Sigils" },
+			{ id: "artifacts", label: "Artifacts" },
+			{ id: "aspects", label: "Aspects" },
 		]);
+		expect(ITEM_CATEGORY_GROUPS).toHaveLength(13);
+		expect(formatRawItemCategory("potion")).toBe("Flask");
 
 		const counts = countItemsByCategoryTab(catalog.items);
 		expect(counts.all).toBe(405);
-		expect(counts.materials).toBe(34); // 25 material + 9 essence
+		expect(counts.materials).toBe(25);
+		expect(counts.market).toBe(63);
+		expect(counts.essences).toBe(9);
 		expect(counts.reagents).toBe(18);
 		expect(counts.documents).toBe(17);
 		expect(counts.runes).toBe(24);
 		expect(counts.tomes).toBe(33);
-		expect(counts.alchemy).toBe(24); // 8 potion + 8 tonic + 8 elixir
+		expect(counts.tonics).toBe(8);
+		expect(counts.flasks).toBe(8);
+		expect(counts.elixirs).toBe(8);
 		expect(counts.sigils).toBe(38);
-		expect(counts.aspects).toBe(5);
 		expect(counts.artifacts).toBe(149);
-		expect(counts.market).toBe(63);
+		expect(counts.aspects).toBe(5);
 
-		const nonAllTabs: Exclude<ItemCategoryTab, "all">[] = [
-			"materials",
-			"reagents",
-			"documents",
-			"runes",
-			"tomes",
-			"alchemy",
-			"sigils",
-			"aspects",
-			"artifacts",
-			"market",
-		];
+		const nonAllTabs: Exclude<ItemCategoryTab, "all">[] = ITEM_CATEGORY_GROUPS.map((g) => g.id);
 		const sumNonAll = nonAllTabs.reduce(
 			(sum, tab) => sum + filterAndSortItems(catalog.items, { category: tab }).length,
 			0,
 		);
 		expect(sumNonAll).toBe(405);
 
-		// Every item returns one of the 10 non-all tabs
+		// Every item returns one of the 13 non-all tabs
 		for (const item of catalog.items) {
 			expect(nonAllTabs).toContain(getItemCategoryTab(item));
 		}
+	});
+
+	it("groups items in canonical 13-category order and omits empty groups", () => {
+		const allGrouped = groupItemsByCategory(filterAndSortItems(catalog.items));
+		expect(allGrouped.map((g) => g.id)).toEqual(ITEM_CATEGORY_GROUPS.map((g) => g.id));
+		expect(allGrouped.map((g) => g.items.length)).toEqual([
+			25, 63, 9, 18, 17, 24, 33, 8, 8, 8, 38, 149, 5,
+		]);
+
+		// Subset spanning non-adjacent categories preserves canonical order and omits empty categories
+		const subset = [
+			catalog.itemById.get(1450)!, // aspect
+			catalog.itemById.get(800)!, // potion -> flasks
+			catalog.itemById.get(1000)!, // sigil
+		];
+		const groupedSubset = groupItemsByCategory(subset);
+		expect(groupedSubset.map((g) => ({ id: g.id, label: g.label, ids: g.items.map((i) => i.id) }))).toEqual([
+			{ id: "flasks", label: "Flasks", ids: [800] },
+			{ id: "sigils", label: "Sigils", ids: [1000] },
+			{ id: "aspects", label: "Aspects", ids: [1450] },
+		]);
+
+		expect(groupItemsByCategory([])).toEqual([]);
+	});
+
+	it("counts discovered items per category accurately in Codex mode (0) and Save mode", () => {
+		const codexCounts = countDiscoveredByCategory(catalog.items, null);
+		expect(codexCounts.all).toBe(0);
+		for (const g of ITEM_CATEGORY_GROUPS) {
+			expect(codexCounts[g.id]).toBe(0);
+		}
+
+		const encoded = encodeSaveString({
+			version: 17,
+			gameVersion: "3.2.6",
+			timestamp: 1765009050000,
+			activeGameMode: "standard",
+			inventory: {
+				items: [
+					[1000, 4], // sigil
+					[800, 3], // flask (potion)
+					[850, 12], // elixir
+				],
+				totalFound: [
+					[1000, 4],
+					[800, 3],
+					[850, 20],
+					[1450, 1], // aspect
+					[1451, 2], // aspect
+				],
+			},
+		});
+		const save = evaluateSaveState(decodeSaveString(encoded), catalog);
+
+		const saveCounts = countDiscoveredByCategory(catalog.items, save);
+		expect(saveCounts.all).toBe(5);
+		expect(saveCounts.flasks).toBe(1);
+		expect(saveCounts.elixirs).toBe(1);
+		expect(saveCounts.sigils).toBe(1);
+		expect(saveCounts.aspects).toBe(2);
+		expect(saveCounts.materials).toBe(0);
+		expect(saveCounts.market).toBe(0);
 	});
 
 	it("performs case-insensitive substring search across item name and description", () => {

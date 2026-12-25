@@ -8,40 +8,58 @@ async function getRenderedItemIds(page: Page): Promise<number[]> {
   );
 }
 
+async function getRenderedSectionIds(page: Page): Promise<string[]> {
+  return page.locator('[data-testid^="items-section-"]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-testid')?.replace('items-section-', '') ?? ''),
+  );
+}
+
 const EXPECTED_CATEGORY_COUNTS: ReadonlyArray<readonly [string, string, number]> = [
   ['all', 'All', 405],
-  ['materials', 'Materials', 34],
+  ['materials', 'Materials', 25],
+  ['market', 'Market', 63],
+  ['essences', 'Essences', 9],
   ['reagents', 'Reagents', 18],
   ['documents', 'Documents', 17],
   ['runes', 'Runes', 24],
-  ['tomes', 'Tomes', 33],
-  ['alchemy', 'Alchemy', 24],
+  ['tomes', 'Spell Tomes', 33],
+  ['tonics', 'Tonics', 8],
+  ['flasks', 'Flasks', 8],
+  ['elixirs', 'Elixirs', 8],
   ['sigils', 'Sigils', 38],
-  ['aspects', 'Aspects', 5],
   ['artifacts', 'Artifacts', 149],
-  ['market', 'Market', 63],
+  ['aspects', 'Aspects', 5],
 ];
 
-test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
-  test('renders all 405 items in Codex mode, toggles Grid/List layouts, and avoids horizontal overflow at 1280px and 840px', async ({
+test.describe('Items Directory & Item Detail with Used In Panel (#16 / #29)', () => {
+  test('renders grouped 13-category directory in Codex mode, toggles Grid/List layouts, and avoids horizontal overflow at 1280px, 840px, and 390px', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/items');
 
-    await expect(page.getByRole('heading', { name: /Items Codex/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Items', exact: true })).toBeVisible();
     await expect(page.getByTestId('codex-mode-badge')).toContainText(/Codex/i);
+    await expect(page.getByTestId('items-discovery-progress')).toHaveCount(0);
 
-    // All 405 Catalog items are indexed, and the grid lazy-loads in batches of 48
+    // All 405 Catalog items are indexed, grouped by canonical 13-category order, lazy-loading in batches of 48
     await expect(page.getByTestId('items-result-count')).toHaveText('Showing 405 of 405 Items');
     await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(48);
     await expect(page.getByTestId('items-load-more-sentinel')).toBeVisible();
 
-    // Scrolling the app container lazy-loads additional items automatically
+    // First 48 items span Materials (25) + Market (23 of 63) in exact in-game order
+    expect(await getRenderedSectionIds(page)).toEqual(['materials', 'market']);
+    await expect(page.getByTestId('items-section-materials')).toContainText('Materials');
+    await expect(page.getByTestId('items-section-materials')).toContainText('25');
+    await expect(page.getByTestId('items-section-market')).toContainText('Market');
+    await expect(page.getByTestId('items-section-market')).toContainText('63');
+
+    // Scrolling the app container lazy-loads additional items and reveals Essences next in canonical order
     await page.getByTestId('app-scroll-container').evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(96);
+    expect(await getRenderedSectionIds(page)).toEqual(['materials', 'market', 'essences']);
 
     const results = page.getByTestId('items-results');
     const gridBtn = page.getByTestId('items-layout-grid');
@@ -67,9 +85,21 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await gridBtn.click();
     await expect(results).toHaveAttribute('data-layout', 'grid');
     await expectNoHorizontalOverflow(page);
+
+    // Resize to mobile (390x844) and verify /items and /items/1000 render cleanly with zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalOverflow(page);
+
+    await listBtn.click();
+    await expect(results).toHaveAttribute('data-layout', 'list');
+    await expectNoHorizontalOverflow(page);
+
+    await page.goto('/items/1000');
+    await expect(page.getByRole('heading', { name: 'Sigil of the Perfect Circle' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
   });
 
-  test('composes all 11 category tabs, instant text search, status filters, and sorting accurately', async ({
+  test('composes all 14 category tabs, instant text search, status filters, and flat sorting accurately', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -80,7 +110,7 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     const statusSelect = page.getByTestId('items-status-filter');
     const sortSelect = page.getByTestId('items-sort-select');
 
-    // 1. All 11 category tabs display expected labels, counts, and filter results
+    // 1. All 14 category tabs display expected labels, counts, and filter results in exact in-game order
     for (const [id, label, count] of EXPECTED_CATEGORY_COUNTS) {
       const tab = page.getByTestId(`items-cat-${id}`);
       await expect(tab).toBeVisible();
@@ -89,6 +119,11 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
       await expect(tab).toHaveAttribute('aria-selected', 'true');
       await expect(resultCount).toHaveText(`Showing ${count} of 405 Items`);
       await expect(page.locator('[data-testid^="item-entry-"]')).toHaveCount(Math.min(count, 48));
+      if (id === 'all') {
+        expect((await getRenderedSectionIds(page)).length).toBeGreaterThan(0);
+      } else {
+        await expect(page.locator('[data-testid^="items-section-"]')).toHaveCount(0);
+      }
     }
 
     // 2. Instant text search (name & description) composed with category tabs
@@ -124,18 +159,29 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(statusSelect.locator('option[value="legacy"]')).toHaveCount(0);
     await expect(resultCount).toHaveText('Showing 405 of 405 Items');
 
-    // 4. Sorting: Default (Catalog Order), Name (A-Z), Sell Value (desc)
+    // 4. Sorting: switching to Name, Owned Qty, or Sell Value under All flattens category sections
+    await sortSelect.selectOption('name');
+    await expect(page.locator('[data-testid^="items-section-"]')).toHaveCount(0);
+
+    await sortSelect.selectOption('owned');
+    await expect(page.locator('[data-testid^="items-section-"]')).toHaveCount(0);
+
+    await sortSelect.selectOption('sellValue');
+    await expect(page.locator('[data-testid^="items-section-"]')).toHaveCount(0);
+    const topBySellValue = (await getRenderedItemIds(page)).slice(0, 3);
+    expect(topBySellValue).toEqual([1029, 576, 1028]);
+
+    // Switching back to Catalog Order restores grouped sections under All
+    await sortSelect.selectOption('default');
+    expect(await getRenderedSectionIds(page)).toEqual(['materials', 'market']);
+
+    // Aspects default order vs Name order
     await page.getByTestId('items-cat-aspects').click();
     expect(await getRenderedItemIds(page)).toEqual([1450, 1451, 1452, 1453, 1454]);
 
     await sortSelect.selectOption('name');
     // Aspect of the Circle, Hexagon, Pentagon, Square, Triangle
     expect(await getRenderedItemIds(page)).toEqual([1450, 1454, 1453, 1452, 1451]);
-
-    await page.getByTestId('items-cat-all').click();
-    await sortSelect.selectOption('sellValue');
-    const topBySellValue = (await getRenderedItemIds(page)).slice(0, 3);
-    expect(topBySellValue).toEqual([1029, 576, 1028]);
   });
 
   test('navigates to item detail, deep-links to Sigil 1000 & Used In Aspect 1450, and renders graceful not-found for /items/999999', async ({
@@ -187,12 +233,12 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(aspectCard).toContainText('Elemental Dungeon Boss Drops (3)');
     await expectNoHorizontalOverflow(page);
 
-    // 4. Verify Elixir (850), Potion (800), Tonic (770), Spell Tome (700) detail cards & Skill Action Used-In navigation
+    // 4. Verify Elixir (850), Flask (800), Tonic (770), Spell Tome (700) detail cards & Skill Action Used-In navigation
     await page.goto('/items/850');
     await expect(page.getByTestId('item-special-effects')).toContainText(/Elixir/i);
 
     await page.goto('/items/800');
-    await expect(page.getByTestId('item-special-effects')).toContainText(/Potion/i);
+    await expect(page.getByTestId('item-special-effects')).toContainText(/Flask/i);
 
     await page.goto('/items/770');
     await expect(page.getByTestId('item-special-effects')).toContainText(/Tonic/i);
@@ -219,7 +265,7 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(page.getByTestId('items-result-count')).toHaveText('Showing 405 of 405 Items');
   });
 
-  test('updates Owned Qty, Owned/Discovered filters, Owned sort, and item detail metadata immediately on AT1 Standard save import', async ({
+  test('updates discovery progress, section counts, dimmed undiscovered items, Owned Qty, and detail metadata on AT1 Standard save import', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -251,8 +297,22 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await page.getByTestId('save-paste-input').fill(standardSave);
     await page.getByTestId('save-import-submit').click();
 
-    // Immediately switches to Save mode and renders Owned Qty + Discovered/Save-One badges
+    // Immediately switches to Save mode, showing discovery progress strip and discovered/total section counts
     await expect(page.getByTestId('active-save-badge')).toBeVisible();
+    const progressStrip = page.getByTestId('items-discovery-progress');
+    await expect(progressStrip).toBeVisible();
+    await expect(progressStrip).toContainText('Items Discovered');
+    await expect(progressStrip).toContainText('4 / 405');
+    await expect(progressStrip).toContainText('%');
+
+    await expect(page.getByTestId('items-section-materials')).toContainText('0 / 25');
+    await expect(page.getByTestId('items-section-market')).toContainText('0 / 63');
+
+    // Undiscovered items remain named, visible, dimmed, and clickable (never masked as ?)
+    const firstUndiscovered = page.locator('[data-testid^="item-entry-"][data-undiscovered="true"]').first();
+    await expect(firstUndiscovered).toBeVisible();
+    await expect(firstUndiscovered).not.toContainText('?');
+    await expect(firstUndiscovered).toHaveAttribute('href', /^\/items\/\d+$/);
 
     // Owned / Unowned / Discovered / Undiscovered filters update immediately
     const resultCount = page.getByTestId('items-result-count');
@@ -261,13 +321,18 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
 
     await statusSelect.selectOption('discovered');
     await expect(resultCount).toHaveText('Showing 4 of 405 Items');
+    expect(await getRenderedSectionIds(page)).toEqual(['sigils', 'aspects']);
+    await expect(page.getByTestId('items-section-sigils')).toContainText('1 / 38');
+    await expect(page.getByTestId('items-section-aspects')).toContainText('3 / 5');
     expect(await getRenderedItemIds(page)).toEqual([1000, 1450, 1451, 1454]);
 
+    // Owned > 0 shows Owned: N + Save-One without redundant Discovered badge
     const sigilEntry = page.getByTestId('item-entry-1000');
     await expect(sigilEntry).toContainText('Owned: 4');
-    await expect(sigilEntry).toContainText('Discovered');
+    await expect(sigilEntry).not.toContainText('Discovered');
     await expect(sigilEntry).toContainText('Save-One');
 
+    // Owned === 0 && discovered shows Owned: 0 + subtle Discovered badge
     const aspectCircleEntry = page.getByTestId('item-entry-1450');
     await expect(aspectCircleEntry).toContainText('Owned: 0');
     await expect(aspectCircleEntry).toContainText('Discovered');
@@ -302,11 +367,11 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await expect(page.getByText('Discovered', { exact: true })).toBeVisible();
     await expect(page.getByTestId('item-special-effects')).toContainText('4/1');
 
-    // Navigate to /items/1000 via Required Sigils link -> shows Owned: 4, Discovered, Save-One
+    // Navigate to /items/1000 via Required Sigils link -> shows Owned: 4, Save-One, without redundant Discovered badge
     await page.getByTestId('item-special-effects').getByRole('link', { name: /Sigil of the Perfect Circle/i }).click();
     await expect(page).toHaveURL(/\/items\/1000$/);
     await expect(page.getByText('Owned: 4')).toBeVisible();
-    await expect(page.getByText('Discovered', { exact: true })).toBeVisible();
+    await expect(page.getByText('Discovered', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Save-One', { exact: true })).toBeVisible();
 
     // Clearing active save updates /items/1000 back to Codex mode immediately, and re-importing updates it immediately
@@ -329,6 +394,6 @@ test.describe('Items Directory & Item Detail with Used In Panel (#16)', () => {
     await page.getByTestId('save-import-submit').click();
 
     await expect(page.getByText('Owned: 12')).toBeVisible();
-    await expect(page.getByText('Discovered', { exact: true })).toBeVisible();
+    await expect(page.getByText('Discovered', { exact: true })).toHaveCount(0);
   });
 });

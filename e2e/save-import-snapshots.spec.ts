@@ -43,6 +43,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await page.getByTestId('save-import-submit').click();
 
     await expect(page.getByTestId('active-save-badge')).toBeVisible();
+    await expect(page.getByTestId('catalog-summary-section')).toHaveCount(0);
     await expect(page.getByTestId('overview-gold')).toContainText('12,500');
     await expect(page.getByTestId('completion-total')).toBeVisible();
 
@@ -147,6 +148,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
 
     await page.getByTestId('clear-active-save-btn').click();
     await expect(page.getByTestId('codex-mode-badge')).toContainText(/Codex/i);
+    await expect(page.getByTestId('catalog-summary-section')).toBeVisible();
   });
 
   test('blocks new imports at 20 snapshots and lets the user delete the last save from the warning box', async ({

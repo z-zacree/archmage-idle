@@ -6,30 +6,8 @@ import { useSession } from "../../state/sessionContext";
 import { compressionBadge, formatChancePct, formatDuration, formatInt } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
-
-function ItemLinkPill(props: { itemId: number; amount?: number; ownedQty: number | null }) {
-	const session = useSession();
-	const item = () => session.catalog.itemById.get(props.itemId);
-	return (
-		<a
-			href={`/items/${props.itemId}`}
-			data-testid={`med-item-${props.itemId}`}
-			class="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
-		>
-			<span class="truncate">{item()?.name ?? `Item #${props.itemId}`}</span>
-			<Show when={props.amount != null && props.amount > 0}>
-				<span class="font-mono text-[10px] text-amber-300 tabular-nums">
-					×{props.amount!.toLocaleString()}
-				</span>
-			</Show>
-			<Show when={props.ownedQty !== null}>
-				<span class="rounded bg-slate-950/90 px-1 py-0.25 font-mono text-[10px] text-slate-400 tabular-nums">
-					{props.ownedQty!.toLocaleString()}
-				</span>
-			</Show>
-		</a>
-	);
-}
+import { ItemChip } from "../ui/ItemChip";
+import { StructuredItemRow } from "../ui/StructuredItemRow";
 
 export function MeditationStation(props: {
 	hideLocked: boolean;
@@ -46,8 +24,6 @@ export function MeditationStation(props: {
 		return list.filter((c) => c.stats.unlocked);
 	});
 
-	const ownedQty = (itemId: number) => session.ownedQty(itemId);
-
 	return (
 		<div data-testid="meditation-station" class="space-y-4">
 			<Tabs
@@ -57,7 +33,7 @@ export function MeditationStation(props: {
 				class="space-y-4"
 			>
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<Tabs.List class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/80 p-1">
+					<Tabs.List class="flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/80 p-1 sm:inline-flex">
 						<Tabs.Trigger
 							value="actions"
 							data-testid="meditation-tab-actions"
@@ -84,14 +60,14 @@ export function MeditationStation(props: {
 						</Tabs.Trigger>
 					</Tabs.List>
 
-					<div class="flex flex-wrap items-center gap-2 text-[11px]">
-						<ItemLinkPill
+					<div class="flex max-w-full flex-wrap items-center gap-1.5 text-[11px]">
+						<ItemChip
 							itemId={ITEM_IDS.SILVER_STONE}
-							ownedQty={ownedQty(ITEM_IDS.SILVER_STONE)}
+							testId={`med-item-${ITEM_IDS.SILVER_STONE}`}
 						/>
-						<ItemLinkPill
+						<ItemChip
 							itemId={ITEM_IDS.GOLD_STONE}
-							ownedQty={ownedQty(ITEM_IDS.GOLD_STONE)}
+							testId={`med-item-${ITEM_IDS.GOLD_STONE}`}
 						/>
 					</div>
 				</div>
@@ -110,14 +86,9 @@ export function MeditationStation(props: {
 											class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-3.5"
 										>
 											<div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-												<div>
-													<h3 class="text-sm font-semibold text-slate-100">
-														{concept.name}
-													</h3>
-													<p class="text-[11px] text-slate-400">
-														{concept.description}
-													</p>
-												</div>
+												<h3 class="text-sm font-semibold text-slate-100">
+													{concept.name}
+												</h3>
 												<span class="rounded border border-slate-700/80 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300 tabular-nums">
 													{data().isCodexMode
 														? `Req Lv ${concept.action.progressionLevel}`
@@ -125,7 +96,7 @@ export function MeditationStation(props: {
 												</span>
 											</div>
 
-											<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+											<div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
 												<For each={upgrades()}>
 													{(upg) => (
 														<div
@@ -173,29 +144,33 @@ export function MeditationStation(props: {
 																</div>
 															</div>
 
-															<div class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800/70 pt-2">
-																<ItemLinkPill
-																	itemId={upg.stoneItemId}
-																	amount={upg.baseStoneCost}
-																	ownedQty={ownedQty(
-																		upg.stoneItemId,
-																	)}
-																/>
-																<Show
-																	when={
-																		upg.epiphanyItemId != null
-																	}
-																>
-																	<ItemLinkPill
-																		itemId={upg.epiphanyItemId!}
-																		amount={
-																			upg.baseEpiphanyCost
-																		}
-																		ownedQty={ownedQty(
-																			upg.epiphanyItemId!,
-																		)}
+															<div class="mt-2.5 space-y-1 border-t border-slate-800/70 pt-2">
+																<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+																	<span>Cost</span>
+																	<span>
+																		{data().isCodexMode
+																			? "Qty"
+																			: "Qty / Owned"}
+																	</span>
+																</div>
+																<div class="space-y-1">
+																	<StructuredItemRow
+																		itemId={upg.stoneItemId}
+																		amount={upg.baseStoneCost}
+																		testId={`med-item-${upg.stoneItemId}`}
 																	/>
-																</Show>
+																	<Show when={upg.epiphanyItemId}>
+																		{(epiphanyId) => (
+																			<StructuredItemRow
+																				itemId={epiphanyId()}
+																				amount={
+																					upg.baseEpiphanyCost
+																				}
+																				testId={`med-item-${epiphanyId()}`}
+																			/>
+																		)}
+																	</Show>
+																</div>
 															</div>
 														</div>
 													)}
@@ -211,7 +186,7 @@ export function MeditationStation(props: {
 				<Tabs.Content
 					value="actions"
 					data-testid="meditation-actions-grid"
-					class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+					class="grid grid-cols-1 gap-3 md:grid-cols-2"
 				>
 					<For each={visibleConcepts()}>
 						{(concept) => {
@@ -237,9 +212,6 @@ export function MeditationStation(props: {
 												<h3 class="truncate text-sm font-semibold text-slate-100">
 													{concept.action.name}
 												</h3>
-												<p class="mt-0.5 text-[11px] text-slate-400">
-													{concept.description}
-												</p>
 											</div>
 											<Show
 												when={!isLocked()}
@@ -313,15 +285,27 @@ export function MeditationStation(props: {
 											/>
 										</div>
 
-										<div class="flex flex-wrap gap-1.5 border-t border-slate-800/70 pt-2">
-											<ItemLinkPill
-												itemId={ITEM_IDS.SILVER_STONE}
-												ownedQty={ownedQty(ITEM_IDS.SILVER_STONE)}
-											/>
-											<ItemLinkPill
-												itemId={ITEM_IDS.GOLD_STONE}
-												ownedQty={ownedQty(ITEM_IDS.GOLD_STONE)}
-											/>
+										<div class="space-y-1 border-t border-slate-800/70 pt-2">
+											<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+												<span>Transcendent Stones</span>
+												<span>
+													{data().isCodexMode ? "Chance" : "Owned / Chance"}
+												</span>
+											</div>
+											<div class="space-y-1">
+												<StructuredItemRow
+													itemId={ITEM_IDS.SILVER_STONE}
+													chance={
+														concept.silverStoneChance.effectiveValue
+													}
+													testId={`med-item-${ITEM_IDS.SILVER_STONE}`}
+												/>
+												<StructuredItemRow
+													itemId={ITEM_IDS.GOLD_STONE}
+													chance={concept.goldStoneChance.effectiveValue}
+													testId={`med-item-${ITEM_IDS.GOLD_STONE}`}
+												/>
+											</div>
 										</div>
 									</div>
 								</article>

@@ -17,11 +17,14 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(12);
 		await expect(page.getByTestId("locations-load-more-sentinel")).toBeVisible();
 
-		// Scrolling / loading pages brings in all 64 locations and 15 dungeons across all 4 regions
-		for (let i = 0; i < 6; i++) {
-			const loadMoreBtn = page.getByTestId("locations-load-more-btn");
-			if (!(await loadMoreBtn.isVisible())) break;
-			await loadMoreBtn.click();
+		// Scrolling the app container lazy-loads all 64 locations and 15 dungeons across all 4 regions
+		for (const expectedCount of [24, 36, 48, 60, 64]) {
+			await page.getByTestId("app-scroll-container").evaluate((el) => {
+				el.scrollTop = el.scrollHeight;
+			});
+			await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(
+				expectedCount,
+			);
 		}
 		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(64);
 		await expect(page.locator('[data-testid^="dungeon-badge-"]')).toHaveCount(15);
@@ -49,7 +52,9 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 			"Showing 15 of 64 Locations",
 		);
 		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(12);
-		await page.getByTestId("locations-load-more-btn").click();
+		await page.getByTestId("app-scroll-container").evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
 		await expect(page.locator('[data-testid^="location-card-"]')).toHaveCount(15);
 
 		await page.getByTestId("locations-region-fire").click();
@@ -202,5 +207,63 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 		await expect(dpsPopover).toBeVisible();
 		await expect(dpsPopover).toContainText("Diplomacy Loc Lv 20");
 		await expect(dpsPopover).toContainText("Sigil of Neutral Damping");
+	});
+
+	test("renders compact toolbar, scrollable region tabs, flat drop rows with Stat Breakdown popovers, and zero horizontal overflow on mobile (390x844)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto("/locations");
+
+		// Compact toolbar renders without the removed subtitle paragraph
+		const toolbar = page.getByTestId("locations-toolbar");
+		await expect(toolbar).toBeVisible();
+		await expect(page.getByRole("heading", { name: /^Locations$/i })).toBeVisible();
+		await expect(toolbar).not.toContainText("Browse all");
+		await expect(page.getByTestId("locations-search-input")).toBeVisible();
+		await expect(page.getByTestId("locations-dungeons-toggle")).toBeVisible();
+		await expect(page.getByTestId("locations-result-count")).toHaveText(
+			"Showing 64 of 64 Locations",
+		);
+		await expectNoHorizontalOverflow(page);
+
+		// Region tab filtering works cleanly with zero horizontal overflow
+		await page.getByTestId("locations-region-fire").click();
+		await expect(page.getByTestId("region-section-fire")).toBeVisible();
+		await expect(page.getByTestId("region-section-neutral")).toBeHidden();
+		await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+
+		// Return to All regions via region tab
+		await page.getByTestId("locations-region-all").click();
+		await expect(page.getByTestId("locations-result-count")).toHaveText(
+			"Showing 64 of 64 Locations",
+		);
+		await expectNoHorizontalOverflow(page);
+
+		// Search for a dropped Item to inspect flat drop rows and clickable Stat Breakdown popovers on mobile
+		await page.getByTestId("locations-search-input").fill("Ember Shard");
+		await expect(page.getByTestId("location-card-104")).toBeVisible();
+		await expect(page.getByTestId("drop-row-104-1300")).toBeVisible();
+		await expect(page.getByTestId("drop-item-link-104-1300")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+
+		// Drop Chance Stat Breakdown popover opens and dismisses cleanly
+		await page.getByTestId("drop-chance-104-1300").click();
+		const popover = page.getByTestId("stat-breakdown-popover");
+		await expect(popover).toBeVisible();
+		await expect(popover).toContainText("Drop Chance");
+		await expect(popover).toContainText("Base Value");
+		await page.keyboard.press("Escape");
+		await expect(popover).toBeHidden();
+
+		// Drop Quantity Stat Breakdown popover opens and dismisses cleanly
+		await page.getByTestId("drop-qty-104-1300").click();
+		await expect(popover).toBeVisible();
+		await expect(popover).toContainText("Drop Quantity");
+		await expect(popover).toContainText("Base Value");
+		await page.keyboard.press("Escape");
+		await expect(popover).toBeHidden();
+		await expectNoHorizontalOverflow(page);
 	});
 });
