@@ -11,6 +11,7 @@ import {
 	EMPTY_SIMULATION_OVERRIDES,
 	getDefaultCauldronConfig,
 	getDefaultSkillElixirId,
+	getDefaultTonicId,
 	type SimulationOverrides,
 } from "../domain/simulationOverrides";
 import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
@@ -30,6 +31,8 @@ export interface SessionContextValue {
 	resetSkillElixirOverride: (skillId: number) => void;
 	setCauldronOverride: (config: CauldronConfig) => void;
 	resetCauldronOverride: () => void;
+	setTonicOverride: (tonicId: number | null) => void;
+	resetTonicOverride: () => void;
 	resetAllOverrides: () => void;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
@@ -168,6 +171,18 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		},
 		resetCauldronOverride: () => {
 			setOverrides((prev) => (prev.cauldron === null ? prev : { ...prev, cauldron: null }));
+		},
+		setTonicOverride: (tonicId: number | null) => {
+			const defaultId = getDefaultTonicId(getCatalogOrThrow(), activeSave());
+			setOverrides((prev) => ({
+				...prev,
+				tonicId: tonicId === defaultId ? undefined : tonicId,
+			}));
+		},
+		resetTonicOverride: () => {
+			setOverrides((prev) =>
+				prev.tonicId === undefined ? prev : { ...prev, tonicId: undefined },
+			);
 		},
 		resetAllOverrides: () => {
 			setOverrides(EMPTY_SIMULATION_OVERRIDES);

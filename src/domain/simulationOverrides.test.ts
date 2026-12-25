@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateActionStats, evaluateSkillBonusSummary } from "./bonusEngine";
 import { getCatalog } from "./catalog";
 import { SKILL_IDS } from "./ids";
+import { evaluateLocationStats, getActiveTonicSummary } from "./locations";
 import { evaluateSaveState } from "./saveEvaluator";
 import type { DecodedSave } from "./saveTypes";
 import {
@@ -10,6 +11,7 @@ import {
 	EMPTY_SIMULATION_OVERRIDES,
 	getDefaultCauldronConfig,
 	getDefaultSkillElixirId,
+	getDefaultTonicId,
 } from "./simulationOverrides";
 import { evaluateDiplomacyData, evaluateScavengingData } from "./skills";
 
@@ -105,6 +107,7 @@ describe("Elixir & Cauldron Simulation Overrides", () => {
 				hearthEnabled: true,
 				crucibleEnabled: true,
 			},
+			tonicId: undefined,
 		})!;
 
 		const nextSummary = evaluateSkillBonusSummary(catalog, overridden, SKILL_IDS.RESEARCH);
@@ -133,6 +136,7 @@ describe("Elixir & Cauldron Simulation Overrides", () => {
 				hearthEnabled: true,
 				crucibleEnabled: false,
 			},
+			tonicId: undefined,
 		})!;
 		const clearedSummary = evaluateSkillBonusSummary(catalog, cleared, SKILL_IDS.RESEARCH);
 		expect(clearedSummary.activeElixir).toBeNull();
@@ -152,6 +156,7 @@ describe("Elixir & Cauldron Simulation Overrides", () => {
 				hearthEnabled: true,
 				crucibleEnabled: true,
 			},
+			tonicId: undefined,
 		})!;
 
 		// Core action: Research action 1 (base XP 10 -> 10 * 1.25 * 3 = 37)
@@ -199,5 +204,46 @@ describe("Elixir & Cauldron Simulation Overrides", () => {
 				crucibleEnabled: true,
 			}).buffLabel,
 		).toBeNull();
+	});
+
+	it("simulates Combat Tonics in both Save mode (including 0 owned) and Codex mode with Souls, Drop Chance overflow, and Drop Qty", () => {
+		const baseSave = makeBaseSave();
+		expect(getDefaultTonicId(catalog, baseSave)).toBeNull();
+		expect(getDefaultTonicId(catalog, null)).toBeNull();
+
+		// Save mode: simulate unowned Grandmaster Tonic (787: x2 Souls, x5 Chance, x2 Qty)
+		const saveBaseLoc = evaluateLocationStats(catalog, baseSave, 1);
+		const saveOverridden = applySimulationOverrides(baseSave, {
+			elixirsBySkill: {},
+			cauldron: null,
+			tonicId: 787,
+		})!;
+		expect(getActiveTonicSummary(catalog, saveOverridden)).toEqual({
+			itemId: 787,
+			name: "Grandmaster Tonic",
+			ownedQty: 0,
+		});
+		const saveTonicLoc = evaluateLocationStats(catalog, saveOverridden, 1);
+		expect(saveTonicLoc.souls.effectiveValue).toBe(saveBaseLoc.souls.effectiveValue * 2);
+		expect(saveTonicLoc.souls.factors.some((f) => f.sourceCategory === "tonic")).toBe(true);
+		// Base save untouched
+		expect(baseSave.raw.battle?.loadout?.tonicId).toBeUndefined();
+
+		// Codex mode: simulate Soul Harvest Tonic (782: x5 Souls, x2 Chance, x2 Qty) while keeping isCodexMode true
+		const codexBaseLoc = evaluateLocationStats(catalog, null, 1);
+		const codexSim = applySimulationOverrides(null, {
+			elixirsBySkill: {},
+			cauldron: null,
+			tonicId: 782,
+		})!;
+		const codexTonicLoc = evaluateLocationStats(catalog, codexSim, 1);
+		expect(codexTonicLoc.isCodexMode).toBe(true);
+		expect(codexTonicLoc.activeTonic?.itemId).toBe(782);
+		expect(codexTonicLoc.souls.effectiveValue).toBe(
+			Math.max(1, Math.floor(catalog.locationById.get(1)!.rawBaseSouls * 5)),
+		);
+		expect(codexTonicLoc.drops[0].quantity.effectiveValue).toBeGreaterThanOrEqual(
+			codexBaseLoc.drops[0].quantity.effectiveValue * 2,
+		);
 	});
 });

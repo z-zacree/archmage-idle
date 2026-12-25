@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { LocationCard } from "../components/locations/LocationCard";
+import { TonicPickerChip } from "../components/locations/TonicPickerChip";
 import { EmptyState } from "../components/ui/EmptyState";
 import { LoadMoreSentinel } from "../components/ui/LoadMoreSentinel";
 import { SearchInput } from "../components/ui/SearchInput";
@@ -106,7 +107,7 @@ export function LocationsView() {
 	});
 
 	const activeTonicSummary = createMemo(() =>
-		getActiveTonicSummary(catalog, session.activeSave()),
+		getActiveTonicSummary(catalog, session.effectiveSave()),
 	);
 
 	const hasActiveFilters = createMemo(
@@ -175,16 +176,7 @@ export function LocationsView() {
 								</span>
 							)}
 						</Show>
-						<Show when={activeTonicSummary()}>
-							{(tonic) => (
-								<span
-									data-testid="locations-active-tonic"
-									class="rounded-full border border-purple-400/35 bg-purple-400/10 px-2 py-0.5 text-[11px] font-medium text-purple-200"
-								>
-									Tonic: {tonic().name} ({tonic().ownedQty})
-								</span>
-							)}
-						</Show>
+						<TonicPickerChip activeTonic={activeTonicSummary()} />
 					</div>
 
 					{/* Dungeons Only Kobalte Switch */}

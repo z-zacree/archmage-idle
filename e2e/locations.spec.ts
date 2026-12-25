@@ -161,8 +161,24 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 		await page.getByTestId("save-paste-input").fill(combatSave);
 		await page.getByTestId("save-import-submit").click();
 
-		// Active Tonic badge appears immediately
+		// Active Tonic badge appears immediately and defaults to save's Quickening Tonic
 		await expect(page.getByTestId("locations-active-tonic")).toContainText("Quickening Tonic");
+
+		// Simulate an unowned Combat Tonic (Soul Harvest Tonic: x5 Souls) and verify live Souls update, then Reset to save's Quickening Tonic
+		const defaultSoulsText = await page.getByTestId("loc-souls-1").textContent();
+		await page.getByTestId("locations-active-tonic").click();
+		await page.getByTestId("tonic-option-782").click();
+		await expect(page.getByTestId("locations-active-tonic")).toContainText(
+			"Soul Harvest Tonic",
+		);
+		await expect(page.getByTestId("locations-active-tonic")).toContainText("(0)");
+		await expect(page.getByTestId("loc-souls-1")).not.toHaveText(defaultSoulsText ?? "");
+
+		await page.getByTestId("locations-active-tonic").click();
+		await page.getByTestId("tonic-reset-btn").click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("locations-active-tonic")).toContainText("Quickening Tonic");
+		await expect(page.getByTestId("loc-souls-1")).toHaveText(defaultSoulsText ?? "");
 
 		// Conquered status filter shows exactly loc 1 & loc 304
 		const statusSelect = page.getByTestId("locations-status-filter");

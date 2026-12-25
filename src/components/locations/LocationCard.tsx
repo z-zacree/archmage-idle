@@ -77,7 +77,7 @@ export function LocationCard(props: {
 	const session = useSession();
 	const catalog = session.catalog;
 	const stats = createMemo(() =>
-		evaluateLocationStats(catalog, session.activeSave(), props.location.id),
+		evaluateLocationStats(catalog, session.effectiveSave(), props.location.id),
 	);
 	const theme = () => getElementTheme(props.location.element);
 	const badge = () => statusBadge(stats().status);

@@ -63,6 +63,8 @@ export interface EvaluatedSave {
 	isCodexSimulation?: boolean;
 	/** Skill IDs whose Elixir was explicitly selected via UI override (simulates even at 0 stock). */
 	simulatedElixirSkillIds?: ReadonlySet<number>;
+	/** True when Combat Tonic was explicitly selected via UI override (simulates even at 0 stock). */
+	simulatedTonic?: boolean;
 }
 
 export interface SaveSnapshotSummary {

@@ -30,11 +30,14 @@ export interface SimulationOverrides {
 	elixirsBySkill: Readonly<Record<number, number | null>>;
 	/** Global Runic Cauldron override, or null to use the loaded save's default (or Off in Codex mode). */
 	cauldron: CauldronConfig | null;
+	/** Global Combat Tonic override: itemId, null for "None", or undefined to use the save's default. */
+	tonicId: number | null | undefined;
 }
 
 export const EMPTY_SIMULATION_OVERRIDES: SimulationOverrides = {
 	elixirsBySkill: {},
 	cauldron: null,
+	tonicId: undefined,
 };
 
 export function isCauldronElement(val: string | null | undefined): val is CauldronElement {
@@ -42,7 +45,11 @@ export function isCauldronElement(val: string | null | undefined): val is Cauldr
 }
 
 export function hasSimulationOverrides(overrides: SimulationOverrides): boolean {
-	return overrides.cauldron !== null || Object.keys(overrides.elixirsBySkill).length > 0;
+	return (
+		overrides.cauldron !== null ||
+		overrides.tonicId !== undefined ||
+		Object.keys(overrides.elixirsBySkill).length > 0
+	);
 }
 
 export function cauldronConfigsEqual(a: CauldronConfig, b: CauldronConfig): boolean {
@@ -111,6 +118,20 @@ export function getDefaultSkillElixirId(
 	return elixir.id;
 }
 
+/**
+ * Returns the save's effective active Combat Tonic itemId (null if disabled, none, or 0 usable stock).
+ */
+export function getDefaultTonicId(catalog: Catalog, save: EvaluatedSave | null): number | null {
+	if (!save || save.isCodexSimulation) return null;
+	if (save.raw.battle?.tonicToggleEnabled === false) return null;
+	const tonicId = save.raw.battle?.loadout?.tonicId;
+	if (tonicId == null) return null;
+	const tonic = catalog.tonicById.get(tonicId);
+	if (!tonic) return null;
+	if (getUsableQty(save, tonic.id) <= 0) return null;
+	return tonic.id;
+}
+
 export function computeCauldronConfigPreview(
 	catalog: Catalog,
 	config: CauldronConfig,
@@ -171,6 +192,13 @@ function createCodexSimulationSave(overrides: SimulationOverrides): EvaluatedSav
 			cauldron: overrides.cauldron
 				? buildOverriddenRawCauldron(undefined, overrides.cauldron)
 				: undefined,
+			battle:
+				overrides.tonicId !== undefined
+					? {
+							tonicToggleEnabled: overrides.tonicId !== null,
+							loadout: { tonicId: overrides.tonicId },
+						}
+					: undefined,
 		},
 		version: "",
 		saveSchema: 0,
@@ -217,6 +245,7 @@ function createCodexSimulationSave(overrides: SimulationOverrides): EvaluatedSav
 		},
 		isCodexSimulation: true,
 		simulatedElixirSkillIds: simulatedSkillIds,
+		simulatedTonic: overrides.tonicId !== undefined,
 	};
 }
 
@@ -256,11 +285,23 @@ export function applySimulationOverrides(
 		cauldron: overrides.cauldron
 			? buildOverriddenRawCauldron(baseSave.raw.cauldron, overrides.cauldron)
 			: baseSave.raw.cauldron,
+		battle:
+			overrides.tonicId !== undefined
+				? {
+						...baseSave.raw.battle,
+						tonicToggleEnabled: overrides.tonicId !== null,
+						loadout: {
+							...baseSave.raw.battle?.loadout,
+							tonicId: overrides.tonicId,
+						},
+					}
+				: baseSave.raw.battle,
 	};
 
 	return {
 		...baseSave,
 		raw: nextRaw,
 		simulatedElixirSkillIds: simulatedSkillIds.size > 0 ? simulatedSkillIds : undefined,
+		simulatedTonic: overrides.tonicId !== undefined,
 	};
 }
