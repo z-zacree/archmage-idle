@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getCatalog } from "./catalog";
-import { ITEM_IDS } from "./ids";
+import { ALTERED_WORLD_NAMES, DEFAULT_WORLD_ID, getAlteredWorldName, ITEM_IDS } from "./ids";
 
 describe("Catalog (bundled v3.2.6)", () => {
 	const catalog = getCatalog();
@@ -19,6 +19,13 @@ describe("Catalog (bundled v3.2.6)", () => {
 		expect(catalog.astralWeb).toHaveLength(60);
 		expect(catalog.aspects).toHaveLength(5);
 		expect(catalog.alteredWorlds).toHaveLength(5);
+		for (const world of catalog.alteredWorlds) {
+			expect(ALTERED_WORLD_NAMES[world.id]).toBeTruthy();
+			expect(getAlteredWorldName(world.id, world.key)).toBe(ALTERED_WORLD_NAMES[world.id]);
+		}
+		expect(getAlteredWorldName(DEFAULT_WORLD_ID)).toBe("Standard World");
+		expect(getAlteredWorldName(69999, "69999:1")).toBe("69999:1");
+		expect(getAlteredWorldName(69999)).toBe("World 69999");
 	});
 
 	it("gives every skill 10 milestones and flags unobtainable items as Legacy Items", () => {

@@ -1,17 +1,37 @@
+import { Inflate } from "fflate";
 import type { DecodedSave } from "./saveTypes";
 import { isCloudCompressedSave, validateDecodedSave } from "./saveValidator";
 
 export const AT1_PREFIX = "AT1:";
-export const AT1_XOR_KEY = "ArchmageTycoon2026xK9";
+export const AT2_PREFIX = "AT2:";
+export const SAVE_XOR_KEY = "ArchmageTycoon2026xK9";
+/** @deprecated Prefer `SAVE_XOR_KEY`; kept for backward compatibility. */
+export const AT1_XOR_KEY = SAVE_XOR_KEY;
+
+export const MAX_SAVE_INPUT_CHARS = 10 * 1024 * 1024;
+export const MAX_DECOMPRESSED_BYTES = 20 * 1024 * 1024;
+
+const INFLATE_CHUNK_BYTES = 4096;
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+const XOR_KEY_BYTES = UTF8_ENCODER.encode(SAVE_XOR_KEY);
 
 export type SaveDecodeErrorCode =
 	| "EMPTY_INPUT"
 	| "INVALID_FORMAT"
 	| "INVALID_BASE64"
+	| "DECOMPRESSION_FAILED"
+	| "INVALID_UTF8"
+	| "PAYLOAD_TOO_LARGE"
 	| "INVALID_JSON"
 	| "INVALID_SCHEMA"
 	| "UNSUPPORTED_TURBO_MODE"
 	| "INCOMPATIBLE_MAJOR_VERSION";
+
+export interface DecodeSaveOptions {
+	maxInputChars?: number;
+	maxDecompressedBytes?: number;
+}
 
 export class SaveDecodeError extends Error {
 	readonly code: SaveDecodeErrorCode;
@@ -33,34 +53,106 @@ function escapeNonAscii(str: string): string {
 	});
 }
 
-function xorLatin1(input: string, key = AT1_XOR_KEY): string {
-	let out = "";
-	const kLen = key.length;
+function xorBytes(input: Uint8Array, keyBytes: Uint8Array = XOR_KEY_BYTES): Uint8Array {
+	const out = new Uint8Array(input.length);
+	const kLen = keyBytes.length;
 	for (let i = 0; i < input.length; i++) {
-		out += String.fromCharCode((input.charCodeAt(i) & 0xff) ^ key.charCodeAt(i % kLen));
+		out[i] = input[i] ^ keyBytes[i % kLen];
 	}
 	return out;
 }
 
-function toBase64(binary: string): string {
-	if (typeof globalThis.btoa === "function") return globalThis.btoa(binary);
-	return Buffer.from(binary, "binary").toString("base64");
+function bytesToBase64(bytes: Uint8Array): string {
+	if (typeof globalThis.btoa === "function") {
+		let binary = "";
+		const step = 0x8000;
+		for (let i = 0; i < bytes.length; i += step) {
+			binary += String.fromCharCode(...bytes.subarray(i, i + step));
+		}
+		return globalThis.btoa(binary);
+	}
+	return Buffer.from(bytes).toString("base64");
 }
 
-function fromBase64(b64: string): string {
+function base64ToBytes(b64: string, prefix: string): Uint8Array {
 	const cleaned = b64.replace(/\s+/g, "");
 	if (!cleaned || !/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned) || cleaned.length % 4 !== 0) {
 		throw new SaveDecodeError(
 			"INVALID_BASE64",
-			"Save payload is not valid Base64. Make sure you copied the full AT1: save export.",
+			`Save payload is not valid Base64. Make sure you copied the full ${prefix} save export.`,
 		);
 	}
 	try {
-		if (typeof globalThis.atob === "function") return globalThis.atob(cleaned);
-		return Buffer.from(cleaned, "base64").toString("binary");
+		if (typeof globalThis.atob === "function") {
+			const binary = globalThis.atob(cleaned);
+			const bytes = new Uint8Array(binary.length);
+			for (let i = 0; i < binary.length; i++) {
+				bytes[i] = binary.charCodeAt(i);
+			}
+			return bytes;
+		}
+		return new Uint8Array(Buffer.from(cleaned, "base64"));
 	} catch {
-		throw new SaveDecodeError("INVALID_BASE64", "Failed to decode Base64 AT1: payload.");
+		throw new SaveDecodeError("INVALID_BASE64", `Failed to decode Base64 ${prefix} payload.`);
 	}
+}
+
+function inflateRawBounded(compressed: Uint8Array, maxBytes: number): Uint8Array {
+	if (compressed.length === 0) {
+		throw new SaveDecodeError(
+			"DECOMPRESSION_FAILED",
+			"Failed to decompress AT2: save payload. The compressed stream is empty.",
+		);
+	}
+
+	const chunks: Uint8Array[] = [];
+	let totalBytes = 0;
+	let sawFinal = false;
+
+	const inflator = new Inflate((chunk, final) => {
+		totalBytes += chunk.byteLength;
+		if (totalBytes > maxBytes) {
+			throw new SaveDecodeError(
+				"PAYLOAD_TOO_LARGE",
+				`Decompressed AT2: save exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB safety limit.`,
+			);
+		}
+		if (chunk.byteLength > 0) {
+			chunks.push(chunk);
+		}
+		if (final) {
+			sawFinal = true;
+		}
+	});
+
+	try {
+		for (let offset = 0; offset < compressed.length; offset += INFLATE_CHUNK_BYTES) {
+			const end = Math.min(offset + INFLATE_CHUNK_BYTES, compressed.length);
+			const isLast = end >= compressed.length;
+			inflator.push(compressed.subarray(offset, end), isLast);
+		}
+	} catch (err) {
+		if (err instanceof SaveDecodeError) throw err;
+		throw new SaveDecodeError(
+			"DECOMPRESSION_FAILED",
+			"Failed to decompress AT2: save payload. Make sure you copied the full AT2: save export.",
+		);
+	}
+
+	if (!sawFinal) {
+		throw new SaveDecodeError(
+			"DECOMPRESSION_FAILED",
+			"Truncated AT2: save payload. Please export a fresh save from Archmage Idle.",
+		);
+	}
+
+	const output = new Uint8Array(totalBytes);
+	let pos = 0;
+	for (const chunk of chunks) {
+		output.set(chunk, pos);
+		pos += chunk.byteLength;
+	}
+	return output;
 }
 
 function expandCloudKeys(node: unknown, dict: readonly string[]): unknown {
@@ -84,28 +176,58 @@ function expandCloudKeys(node: unknown, dict: readonly string[]): unknown {
 
 export function encodeSaveString(payload: Record<string, unknown> | DecodedSave): string {
 	const json = escapeNonAscii(JSON.stringify(payload));
-	return AT1_PREFIX + toBase64(xorLatin1(json));
+	return AT1_PREFIX + bytesToBase64(xorBytes(UTF8_ENCODER.encode(json)));
 }
 
-export function decodeSaveString(rawInput: string): DecodedSave {
-	const trimmed = rawInput.trim();
+export function decodeSaveString(rawInput: string, options: DecodeSaveOptions = {}): DecodedSave {
+	const maxInputChars = options.maxInputChars ?? MAX_SAVE_INPUT_CHARS;
+	const maxDecompressedBytes = options.maxDecompressedBytes ?? MAX_DECOMPRESSED_BYTES;
+
+	if (rawInput.length > maxInputChars) {
+		throw new SaveDecodeError(
+			"PAYLOAD_TOO_LARGE",
+			`Save input exceeds the ${Math.round(maxInputChars / (1024 * 1024))} MB size limit.`,
+		);
+	}
+
+	const trimmed = rawInput.replace(/^\uFEFF/, "").trim();
 	if (!trimmed) {
 		throw new SaveDecodeError(
 			"EMPTY_INPUT",
-			"Save input is empty. Paste an AT1: save string or drop a .txt save export.",
+			"Save input is empty. Paste an AT1:/AT2: save string or drop a .txt save export.",
 		);
 	}
 
 	let jsonText: string;
 	if (trimmed.startsWith(AT1_PREFIX)) {
-		const binary = fromBase64(trimmed.slice(AT1_PREFIX.length));
-		jsonText = xorLatin1(binary);
+		const payloadBytes = base64ToBytes(trimmed.slice(AT1_PREFIX.length), AT1_PREFIX);
+		const plainBytes = xorBytes(payloadBytes);
+		try {
+			jsonText = UTF8_DECODER.decode(plainBytes);
+		} catch {
+			throw new SaveDecodeError(
+				"INVALID_UTF8",
+				"Decoded AT1: save contains invalid UTF-8 text. Please export a fresh save from Archmage Idle.",
+			);
+		}
+	} else if (trimmed.startsWith(AT2_PREFIX)) {
+		const payloadBytes = base64ToBytes(trimmed.slice(AT2_PREFIX.length), AT2_PREFIX);
+		const compressedBytes = xorBytes(payloadBytes);
+		const plainBytes = inflateRawBounded(compressedBytes, maxDecompressedBytes);
+		try {
+			jsonText = UTF8_DECODER.decode(plainBytes);
+		} catch {
+			throw new SaveDecodeError(
+				"INVALID_UTF8",
+				"Decompressed AT2: save contains invalid UTF-8 text. Please export a fresh save from Archmage Idle.",
+			);
+		}
 	} else if (trimmed.startsWith("{")) {
 		jsonText = trimmed;
 	} else {
 		throw new SaveDecodeError(
 			"INVALID_FORMAT",
-			'Unrecognized save format. Archmage Idle save exports start with "AT1:".',
+			'Unrecognized save format. Archmage Idle save exports start with "AT1:" or "AT2:".',
 		);
 	}
 

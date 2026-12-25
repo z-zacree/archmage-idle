@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { makeAt1Save } from './helpers/at1';
+import { makeAt1Save, makeAt2Save } from './helpers/at1';
 
 test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)', () => {
   test('imports AT1 saves via paste and .txt file, persists across reload, diffs snapshots, and enforces Turbo/version/corruption guardrails', async ({
@@ -262,5 +262,82 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await page.getByTestId('save-paste-input').fill(freshSave);
     await page.getByTestId('save-import-submit').click();
     await expect(page.getByTestId('overview-gold')).toContainText('77,777');
+  });
+
+  test('imports compressed AT2 saves via paste (with BOM) and .txt file, persists across reload, and rejects corrupted AT2', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 920, height: 900 });
+    await page.goto('/');
+
+    const at2Baseline = makeAt2Save({
+      version: 17,
+      gameVersion: '3.2.9',
+      timestamp: 1766592000000,
+      activeGameMode: 'standard_ng_plus_1',
+      worldEngine: {
+        attempt: {
+          id: 'attempt-60003',
+          parentId: null,
+          sequence: 1,
+          worldId: 60003,
+          definitionRevision: 1,
+          startedAt: 1766590000000,
+          endedAt: null,
+          completion: 0,
+          status: 'active',
+        },
+      },
+      player: { gold: 64200, guildMarks: 55 },
+      unlock: { unlockedSkills: [1, 15] },
+      xp: {
+        actionExperience: [{ actionId: 1, actionLevel: 40, experience: 0 }],
+      },
+      inventory: {
+        items: [[556, 120]],
+        totalFound: [[556, 120]],
+      },
+      map: {
+        locationProgress: [{ locationId: 1, victories: 12, conquered: true }],
+      },
+    });
+
+    // 1. Paste AT2 save with leading UTF-8 BOM & surrounding whitespace
+    await page.getByTestId('open-import-dialog').first().click();
+    await page.getByTestId('save-paste-input').fill(`\uFEFF  ${at2Baseline}  `);
+    await page.getByTestId('save-import-submit').click();
+
+    await expect(page.getByTestId('active-save-badge')).toBeVisible();
+    await expect(page.getByTestId('overview-gold')).toContainText('64,200');
+    await expect(page.getByTestId('overview-world-mode')).toHaveText('NG+1 · Echo Workshop');
+    await expect(page.getByTestId('version-mismatch-banner')).toContainText('3.2.9');
+
+    // 2. Reload browser -> AT2 snapshot hydrates cleanly from localStorage
+    await page.reload();
+    await expect(page.getByTestId('overview-gold')).toContainText('64,200');
+
+    // 3. Corrupted AT2 payload fails decompression cleanly without wiping active save
+    await page.getByTestId('open-import-dialog').first().click();
+    await page.getByTestId('save-paste-input').fill('AT2:AAAA');
+    await page.getByTestId('save-import-submit').click();
+    await expect(page.getByTestId('save-import-error')).toContainText(/decompress/i);
+
+    // 4. Upload a newer AT2 save via .txt file input
+    const at2FileSave = makeAt2Save({
+      version: 17,
+      gameVersion: '3.2.9',
+      timestamp: 1766599000000,
+      activeGameMode: 'standard',
+      player: { gold: 98765, guildMarks: 80 },
+      unlock: { unlockedSkills: [1, 15] },
+    });
+    await page.getByTestId('save-file-input').setInputFiles({
+      name: 'archmage-at2-save.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(`\uFEFF${at2FileSave}`, 'utf8'),
+    });
+
+    await expect(page.getByTestId('overview-gold')).toContainText('98,765');
+    await expect(page.getByTestId('snapshot-history-chart')).toBeVisible();
   });
 });

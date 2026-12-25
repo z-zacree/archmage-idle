@@ -344,7 +344,7 @@ export function ItemsView() {
 							<p class="mt-1 text-xs text-slate-500">
 								{session.activeSave() === null &&
 								(statusFilter() === "owned" || statusFilter() === "discovered")
-									? "Import an AT1: save export to filter by Owned or Discovered inventory."
+									? "Import an AT1:/AT2: save export to filter by Owned or Discovered inventory."
 									: "Try clearing your search query or switching back to All Items."}
 							</p>
 						</div>
