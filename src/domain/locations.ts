@@ -46,7 +46,8 @@ function getActiveTonic(catalog: Catalog, save: EvaluatedSave, engine?: BonusEng
 	const tonic = catalog.tonicById.get(tonicId);
 	if (!tonic) return null;
 	const ownedQty = save.inventory.get(tonic.id) ?? 0;
-	if (getUsableInventoryQty(save, tonic.id) <= 0) return null;
+	const isSimulated = save.simulatedTonic === true;
+	if (!isSimulated && getUsableInventoryQty(save, tonic.id) <= 0) return null;
 	const alchemyStrength = engine?.getSourceStrength("alchemy") ?? 1;
 	const multiplierFor = (effectType: string): number => {
 		const eff = tonic.effects.find((e) => e.type === effectType);
@@ -92,7 +93,7 @@ function makeTonicFactor(
 }
 
 export function getLocationStatus(locationId: number, save: EvaluatedSave | null): LocationStatus {
-	if (!save) return locationId === 1 ? "accessible" : "locked";
+	if (!save || save.isCodexSimulation) return locationId === 1 ? "accessible" : "locked";
 	if (save.conqueredLocations.has(locationId)) return "conquered";
 	if (save.accessibleLocations.has(locationId)) return "accessible";
 	return "locked";
@@ -220,15 +221,86 @@ function computeLocationStats(
 	const baseDmg = loc.baseEnemyDmg ?? 0;
 	const dungeonNote = loc.isDungeon ? "Includes ×1.5 Dungeon base bonus" : undefined;
 
-	if (!save) {
-		const drops: LocationDropStats[] = loc.dropTable.map((entry) => ({
-			itemId: entry.itemId,
-			baseChance: entry.chance,
-			baseAmount: entry.amount,
-			chance: createBaseBreakdown("Drop Chance", entry.chance, "percent"),
-			quantity: createBaseBreakdown("Drop Quantity", entry.amount, "flat"),
-			isOverflow: false,
-		}));
+	if (!save || save.isCodexSimulation) {
+		const tonic = save ? getActiveTonic(catalog, save) : null;
+		const soulExtra = makeTonicFactor(tonic, "combatSoulDrops", BONUS_IDS.SOUL_GAIN);
+		const souls: StatBreakdown =
+			soulExtra.length > 0
+				? (() => {
+						const rawSouls = combineBreakdown(
+							"Souls / Victory",
+							loc.rawBaseSouls,
+							[],
+							soulExtra,
+							"flat",
+							dungeonNote,
+						);
+						return {
+							...rawSouls,
+							effectiveValue: Math.max(1, Math.floor(rawSouls.effectiveValue)),
+						};
+					})()
+				: createBaseBreakdown("Souls / Victory", loc.baseSouls, "flat", dungeonNote);
+
+		const dropChanceExtra = makeTonicFactor(
+			tonic,
+			"combatDropChance",
+			BONUS_IDS.COMBAT_DROP_RATE,
+		);
+		const dropQtyExtra = makeTonicFactor(tonic, "combatDropQuantity", BONUS_IDS.RICHER_SPOILS);
+
+		const drops: LocationDropStats[] = loc.dropTable.map((entry) => {
+			if (dropChanceExtra.length === 0 && dropQtyExtra.length === 0) {
+				return {
+					itemId: entry.itemId,
+					baseChance: entry.chance,
+					baseAmount: entry.amount,
+					chance: createBaseBreakdown("Drop Chance", entry.chance, "percent"),
+					quantity: createBaseBreakdown("Drop Quantity", entry.amount, "flat"),
+					isOverflow: false,
+				};
+			}
+			const rawChanceBd = combineBreakdown(
+				"Drop Chance",
+				entry.chance,
+				[],
+				dropChanceExtra,
+				"percent",
+			);
+			const isOverflow = rawChanceBd.effectiveValue > 1;
+			const overflowMult = isOverflow ? rawChanceBd.effectiveValue : 1;
+			const chance: StatBreakdown = isOverflow
+				? {
+						...rawChanceBd,
+						effectiveValue: 1,
+						note: `Capped at 100% — excess ×${overflowMult.toFixed(2)} rolls into Drop Quantity`,
+					}
+				: rawChanceBd;
+			const qtyExtras = isOverflow
+				? [
+						...dropQtyExtra,
+						{
+							id: `2011:overflow:${entry.itemId}`,
+							bonusId: BONUS_IDS.COMBAT_DROP_RATE,
+							label: "Drop Chance Overflow (>100%)",
+							sourceCategory: "overflow",
+							channel: "multiplicative" as const,
+							value: overflowMult,
+							actorScope: "all" as const,
+						},
+					]
+				: dropQtyExtra;
+			const quantity = combineBreakdown("Drop Quantity", entry.amount, [], qtyExtras, "flat");
+			return {
+				itemId: entry.itemId,
+				baseChance: entry.chance,
+				baseAmount: entry.amount,
+				chance,
+				quantity,
+				isOverflow,
+			};
+		});
+
 		return {
 			locationId: loc.id,
 			isCodexMode: true,
@@ -239,9 +311,11 @@ function computeLocationStats(
 			diplomacyLevel: 1,
 			enemyHp: createBaseBreakdown("Enemy Max HP", baseHp, "flat", dungeonNote),
 			enemyDps: createBaseBreakdown("Enemy Attack DPS", baseDmg, "flat"),
-			souls: createBaseBreakdown("Souls / Victory", loc.baseSouls, "flat", dungeonNote),
+			souls,
 			drops,
-			activeTonic: null,
+			activeTonic: tonic
+				? { itemId: tonic.itemId, name: tonic.name, ownedQty: tonic.ownedQty }
+				: null,
 			firstTimeReward: loc.firstTimeReward,
 			firstTimeRewardClaimed: false,
 			conqueredReward: loc.id === 1 ? null : loc.conqueredReward,

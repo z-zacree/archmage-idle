@@ -27,7 +27,36 @@ export function formatChancePct(val: number): string {
 	const pct = val * 100;
 	if (pct >= 10) return `${Number(pct.toFixed(1))}%`;
 	if (pct >= 1) return `${Number(pct.toFixed(2))}%`;
+	if (pct > 0 && pct < 0.001) return "<0.001%";
 	return `${Number(pct.toFixed(3))}%`;
+}
+
+function formatCompactOddsCount(count: number): string {
+	const units: readonly [number, string][] = [
+		[1e12, "T"],
+		[1e9, "B"],
+		[1e6, "M"],
+		[1e3, "K"],
+	];
+	for (let i = 0; i < units.length; i++) {
+		const [threshold, suffix] = units[i];
+		if (count >= threshold) {
+			const scaled = count / threshold;
+			const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+			const rounded = Number(scaled.toFixed(decimals));
+			if (rounded >= 1000 && i > 0) {
+				return `1.00${units[i - 1][1]}`;
+			}
+			return `${rounded.toFixed(decimals)}${suffix}`;
+		}
+	}
+	return Math.round(count).toLocaleString();
+}
+
+export function formatOdds(chance: number): string {
+	if (chance <= 0) return "0%";
+	if (chance >= 1) return "1 in 1";
+	return `1 in ${formatCompactOddsCount(Math.round(1 / chance))}`;
 }
 
 export function formatSignedPct(val: number): string {

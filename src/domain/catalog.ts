@@ -1,6 +1,5 @@
 import raw from "../data/catalog-3.2.6.json";
 import { ITEM_IDS, SKILL_IDS } from "./ids";
-import { parseCatalogData } from "./schemas/catalog";
 import type {
 	ActionDef,
 	AspectDef,
@@ -249,50 +248,76 @@ function buildUsedInIndex(
 	return usedInByItemId;
 }
 
+function defineLazy<T extends object, K extends keyof T>(
+	target: T,
+	key: K,
+	compute: () => T[K],
+): void {
+	let initialized = false;
+	let value: T[K];
+	Object.defineProperty(target, key, {
+		enumerable: true,
+		configurable: true,
+		get() {
+			if (!initialized) {
+				value = compute();
+				initialized = true;
+			}
+			return value;
+		},
+	});
+}
+
 export function getCatalog(): Catalog {
 	if (cached) return cached;
-	const base = parseCatalogData(raw);
+	// Bundled static catalog JSON is strictly validated against CatalogDataSchema in schemas.test.ts
+	// and verified by scripts/extract-catalog.mjs --check; skip runtime Zod validation on every boot.
+	const base = raw as unknown as CatalogData;
 	const skills = sortSkillsByProgression(base.skills);
 
-	const skillById = indexBy(skills, (s) => s.id);
-	const itemById = indexBy(base.items, (i) => i.id);
-	const locationById = indexBy(base.locations, (l) => l.id);
-	const actionById = indexBy(base.actions, (a) => a.id);
-	const actionsBySkillId = new Map<number, ActionDef[]>(base.skills.map((s) => [s.id, []]));
-	for (const a of base.actions) actionsBySkillId.get(a.skillId)?.push(a);
-	for (const list of actionsBySkillId.values()) {
-		list.sort((a, b) => a.progressionLevel - b.progressionLevel || a.id - b.id);
-	}
-
-	const usedInByItemId = buildUsedInIndex(base, skillById, itemById);
-
-	cached = {
+	const catalog = {
 		...base,
 		skills,
-		skillById,
-		actionById,
-		actionsBySkillId,
-		itemById,
-		locationById,
-		astralById: indexBy(base.astralWeb, (n) => n.id),
-		conceptUpgradeById: indexBy(
+	} as Catalog;
+
+	defineLazy(catalog, "skillById", () => indexBy(skills, (s) => s.id));
+	defineLazy(catalog, "itemById", () => indexBy(base.items, (i) => i.id));
+	defineLazy(catalog, "locationById", () => indexBy(base.locations, (l) => l.id));
+	defineLazy(catalog, "actionById", () => indexBy(base.actions, (a) => a.id));
+	defineLazy(catalog, "actionsBySkillId", () => {
+		const map = new Map<number, ActionDef[]>(base.skills.map((s) => [s.id, []]));
+		for (const a of base.actions) map.get(a.skillId)?.push(a);
+		for (const list of map.values()) {
+			list.sort((a, b) => a.progressionLevel - b.progressionLevel || a.id - b.id);
+		}
+		return map;
+	});
+	defineLazy(catalog, "astralById", () => indexBy(base.astralWeb, (n) => n.id));
+	defineLazy(catalog, "conceptUpgradeById", () =>
+		indexBy(
 			base.concepts.flatMap((c) => c.upgrades),
 			(u) => u.id,
 		),
-		mercNodeById: indexBy(base.mercantileTree, (n) => n.id),
-		guildItemById: indexBy(base.guildShop, (g) => g.id),
-		wizardById: indexBy(base.wizards, (w) => w.id),
-		wizardSpellById: indexBy(base.wizardSpells, (s) => s.id),
-		spiritById: indexBy(base.spirits, (s) => s.id),
-		worldById: indexBy(base.alteredWorlds, (w) => w.id),
-		cauldronBuffByElement: indexBy(base.cauldronBuffs, (b) => b.element),
-		aspectByItemId: indexBy(base.aspects, (a) => a.aspectItemId),
-		sigilByItemId: indexBy(base.sigilPassives, (s) => s.itemId),
-		elixirById: indexBy(base.elixirs, (e) => e.id),
-		potionById: indexBy(base.potions, (p) => p.id),
-		tonicById: indexBy(base.tonics, (t) => t.id),
-		tomeByItemId: indexBy(base.tomes, (t) => t.itemId),
-		usedInByItemId,
-	};
+	);
+	defineLazy(catalog, "mercNodeById", () => indexBy(base.mercantileTree, (n) => n.id));
+	defineLazy(catalog, "guildItemById", () => indexBy(base.guildShop, (g) => g.id));
+	defineLazy(catalog, "wizardById", () => indexBy(base.wizards, (w) => w.id));
+	defineLazy(catalog, "wizardSpellById", () => indexBy(base.wizardSpells, (s) => s.id));
+	defineLazy(catalog, "spiritById", () => indexBy(base.spirits, (s) => s.id));
+	defineLazy(catalog, "worldById", () => indexBy(base.alteredWorlds, (w) => w.id));
+	defineLazy(catalog, "cauldronBuffByElement", () =>
+		indexBy(base.cauldronBuffs, (b) => b.element),
+	);
+	defineLazy(catalog, "aspectByItemId", () => indexBy(base.aspects, (a) => a.aspectItemId));
+	defineLazy(catalog, "sigilByItemId", () => indexBy(base.sigilPassives, (s) => s.itemId));
+	defineLazy(catalog, "elixirById", () => indexBy(base.elixirs, (e) => e.id));
+	defineLazy(catalog, "potionById", () => indexBy(base.potions, (p) => p.id));
+	defineLazy(catalog, "tonicById", () => indexBy(base.tonics, (t) => t.id));
+	defineLazy(catalog, "tomeByItemId", () => indexBy(base.tomes, (t) => t.itemId));
+	defineLazy(catalog, "usedInByItemId", () =>
+		buildUsedInIndex(base, catalog.skillById, catalog.itemById),
+	);
+
+	cached = catalog;
 	return cached;
 }

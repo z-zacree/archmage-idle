@@ -1,17 +1,39 @@
-import { createContext, createSignal, useContext } from "solid-js";
+import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { type Catalog, getCatalog } from "../domain/catalog";
+import type { Catalog } from "../domain/catalog";
+import { type CompanionSession, getLoadedRuntime } from "../domain/catalogLoader";
+import type { StorageAdapter } from "../domain/session";
+import { parsePersistedSession, STORAGE_KEY } from "../domain/sessionStorage";
 import {
-	createCompanionSession,
-	SaveDecodeError,
-	SnapshotLimitError,
-	type StorageAdapter,
-} from "../domain/session";
+	applySimulationOverrides,
+	type CauldronConfig,
+	cauldronConfigsEqual,
+	EMPTY_SIMULATION_OVERRIDES,
+	getDefaultCauldronConfig,
+	getDefaultSkillElixirId,
+	getDefaultTonicId,
+	type SimulationOverrides,
+} from "../domain/simulationOverrides";
 import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
 
 export interface SessionContextValue {
-	catalog: Catalog;
+	readonly catalog: Catalog;
+	/** The real loaded save (null in Codex mode). Never mutated by what-if overrides. */
 	activeSave: () => EvaluatedSave | null;
+	/**
+	 * Effective save used for skill/action calculations — reflects active Elixir & Cauldron
+	 * overrides on top of `activeSave()`, or a lightweight Codex simulation save when
+	 * overrides are active in Codex mode.
+	 */
+	effectiveSave: () => EvaluatedSave | null;
+	overrides: () => SimulationOverrides;
+	setSkillElixirOverride: (skillId: number, elixirId: number | null) => void;
+	resetSkillElixirOverride: (skillId: number) => void;
+	setCauldronOverride: (config: CauldronConfig) => void;
+	resetCauldronOverride: () => void;
+	setTonicOverride: (tonicId: number | null) => void;
+	resetTonicOverride: () => void;
+	resetAllOverrides: () => void;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
 	importDialogOpen: () => boolean;
@@ -28,7 +50,7 @@ export interface SessionContextValue {
 	clearActiveSave: () => void;
 	/** Reactive helper returning owned item count when a Save Snapshot is loaded, or null in Codex mode. */
 	ownedQty: (itemId: number) => number | null;
-	/** Reactive helper running any pure domain evaluator against `(catalog, activeSave())`. */
+	/** Reactive helper running any pure domain evaluator against `(catalog, effectiveSave())`. */
 	evaluate: <T>(fn: (catalog: Catalog, save: EvaluatedSave | null) => T) => T;
 }
 
@@ -53,27 +75,118 @@ function getBrowserStorage(): StorageAdapter {
 const CODEX_EVAL_KEY: object = {};
 
 export function SessionProvider(props: { children?: JSX.Element }) {
-	const catalog = getCatalog();
-	const session = createCompanionSession(getBrowserStorage(), catalog);
+	const storage = getBrowserStorage();
 	const evalCacheBySave = new WeakMap<object, WeakMap<(...args: never[]) => unknown, unknown>>();
 
-	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(session.getActiveSave());
-	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(
-		session.getActiveSnapshotId(),
-	);
-	const [snapshots, setSnapshots] = createSignal<SaveSnapshot[]>(session.getSnapshots());
+	let backingSession: CompanionSession | null = null;
+	const ensureSession = (): CompanionSession => {
+		if (backingSession) return backingSession;
+		const runtime = getLoadedRuntime();
+		if (!runtime) {
+			throw new Error("Catalog runtime must be loaded before creating CompanionSession");
+		}
+		backingSession = runtime.createCompanionSession(storage, runtime.catalog);
+		return backingSession;
+	};
+
+	const initialRuntime = getLoadedRuntime();
+	let initialActiveSave: EvaluatedSave | null = null;
+	let initialActiveId: string | null = null;
+	let initialSnapshots: SaveSnapshot[] = [];
+
+	if (initialRuntime) {
+		const session = ensureSession();
+		initialActiveSave = session.getActiveSave();
+		initialActiveId = session.getActiveSnapshotId();
+		initialSnapshots = session.getSnapshots();
+	} else {
+		try {
+			const persisted = parsePersistedSession(storage.getItem(STORAGE_KEY));
+			initialSnapshots = persisted.snapshots;
+		} catch {
+			initialSnapshots = [];
+		}
+	}
+
+	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(initialActiveSave);
+	const [overrides, setOverrides] = createSignal<SimulationOverrides>(EMPTY_SIMULATION_OVERRIDES);
+	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(initialActiveId);
+	const [snapshots, setSnapshots] = createSignal<SaveSnapshot[]>(initialSnapshots);
 	const [importDialogOpen, setImportDialogOpen] = createSignal(false);
 	const [dismissedMismatchKey, setDismissedMismatchKey] = createSignal<string | null>(null);
 
-	const syncFromSession = () => {
+	const effectiveSave = createMemo(() => applySimulationOverrides(activeSave(), overrides()));
+
+	const syncFromSession = (resetOverrides = false) => {
+		const session = ensureSession();
 		setActiveSave(session.getActiveSave());
 		setActiveSnapshotId(session.getActiveSnapshotId());
 		setSnapshots([...session.getSnapshots()]);
+		if (resetOverrides) {
+			setOverrides(EMPTY_SIMULATION_OVERRIDES);
+		}
+	};
+
+	const getCatalogOrThrow = (): Catalog => {
+		const runtime = getLoadedRuntime();
+		if (!runtime) {
+			throw new Error("Catalog accessed before loadCatalogRuntime() completed");
+		}
+		return runtime.catalog;
 	};
 
 	const value: SessionContextValue = {
-		catalog,
+		get catalog(): Catalog {
+			return getCatalogOrThrow();
+		},
 		activeSave,
+		effectiveSave,
+		overrides,
+		setSkillElixirOverride: (skillId: number, elixirId: number | null) => {
+			const defaultId = getDefaultSkillElixirId(getCatalogOrThrow(), activeSave(), skillId);
+			setOverrides((prev) => {
+				const nextMap = { ...prev.elixirsBySkill };
+				if (elixirId === defaultId) {
+					delete nextMap[skillId];
+				} else {
+					nextMap[skillId] = elixirId;
+				}
+				return { ...prev, elixirsBySkill: nextMap };
+			});
+		},
+		resetSkillElixirOverride: (skillId: number) => {
+			setOverrides((prev) => {
+				if (!(skillId in prev.elixirsBySkill)) return prev;
+				const nextMap = { ...prev.elixirsBySkill };
+				delete nextMap[skillId];
+				return { ...prev, elixirsBySkill: nextMap };
+			});
+		},
+		setCauldronOverride: (config: CauldronConfig) => {
+			const def = getDefaultCauldronConfig(activeSave());
+			setOverrides((prev) => ({
+				...prev,
+				cauldron: cauldronConfigsEqual(config, def) ? null : { ...config },
+			}));
+		},
+		resetCauldronOverride: () => {
+			setOverrides((prev) => (prev.cauldron === null ? prev : { ...prev, cauldron: null }));
+		},
+		setTonicOverride: (tonicId: number | null) => {
+			const defaultId = getDefaultTonicId(getCatalogOrThrow(), activeSave());
+			setOverrides((prev) => ({
+				...prev,
+				tonicId: tonicId === defaultId ? undefined : tonicId,
+			}));
+		},
+		resetTonicOverride: () => {
+			setOverrides((prev) =>
+				prev.tonicId === undefined ? prev : { ...prev, tonicId: undefined },
+			);
+		},
+		resetAllOverrides: () => {
+			setOverrides(EMPTY_SIMULATION_OVERRIDES);
+		},
 		activeSnapshotId,
 		snapshots,
 		importDialogOpen,
@@ -84,17 +197,21 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			if (cur) setDismissedMismatchKey(`${cur.raw.timestamp}:${cur.version}`);
 		},
 		importSaveText: (rawText: string, customName?: string) => {
+			const runtime = getLoadedRuntime();
+			if (!runtime) {
+				return { ok: false, error: "Catalog is still loading. Please try again." };
+			}
 			try {
-				session.importSave(rawText, customName);
-				syncFromSession();
+				ensureSession().importSave(rawText, customName);
+				syncFromSession(true);
 				setDismissedMismatchKey(null);
 				return { ok: true };
 			} catch (err) {
-				if (err instanceof SnapshotLimitError) {
+				if (err instanceof runtime.SnapshotLimitError) {
 					return { ok: false, error: err.message, code: err.code };
 				}
 				const message =
-					err instanceof SaveDecodeError
+					err instanceof runtime.SaveDecodeError
 						? err.message
 						: err instanceof Error
 							? err.message
@@ -103,28 +220,29 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			}
 		},
 		restoreSnapshot: (snapshotId: string) => {
-			session.restoreSnapshot(snapshotId);
-			syncFromSession();
+			ensureSession().restoreSnapshot(snapshotId);
+			syncFromSession(true);
 			setDismissedMismatchKey(null);
 		},
 		renameSnapshot: (snapshotId: string, name: string) => {
-			session.renameSnapshot(snapshotId, name);
-			syncFromSession();
+			ensureSession().renameSnapshot(snapshotId, name);
+			syncFromSession(false);
 		},
 		deleteSnapshot: (snapshotId: string) => {
-			session.deleteSnapshot(snapshotId);
-			syncFromSession();
+			const wasActive = activeSnapshotId() === snapshotId;
+			ensureSession().deleteSnapshot(snapshotId);
+			syncFromSession(wasActive);
 		},
 		clearActiveSave: () => {
-			session.clearActiveSave();
-			syncFromSession();
+			ensureSession().clearActiveSave();
+			syncFromSession(true);
 		},
 		ownedQty: (itemId: number) => {
 			const save = activeSave();
 			return save ? (save.inventory.get(itemId) ?? 0) : null;
 		},
 		evaluate: <T,>(fn: (c: Catalog, save: EvaluatedSave | null) => T): T => {
-			const save = activeSave();
+			const save = effectiveSave();
 			const saveKey: object = save ?? CODEX_EVAL_KEY;
 			let byFn = evalCacheBySave.get(saveKey);
 			if (!byFn) {
@@ -135,7 +253,7 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			if (byFn.has(key)) {
 				return byFn.get(key) as T;
 			}
-			const result = fn(catalog, save);
+			const result = fn(getCatalogOrThrow(), save);
 			byFn.set(key, result);
 			return result;
 		},

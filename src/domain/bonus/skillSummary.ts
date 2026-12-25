@@ -105,13 +105,14 @@ function computeSkillBonusSummary(
 	const skill = catalog.skillById.get(skillId);
 	if (!skill) throw new Error(`Unknown skillId: ${skillId}`);
 
+	const realSave = save?.isCodexSimulation ? null : save;
 	const engine = save ? getBonusEngine(catalog, save) : new BonusEngine(catalog, DEFAULT_WORLD_ID);
 
 	const sourceSkillId = engine.getMilestoneSourceSkillId(skillId);
 	const sourceSkill = catalog.skillById.get(sourceSkillId) ?? skill;
 	const swappedWithSkillId = sourceSkillId !== skillId ? sourceSkillId : null;
-	const skillState = save?.skills.get(skillId) ?? null;
-	const ngPlusTier = save?.ngPlusTier ?? 0;
+	const skillState = realSave?.skills.get(skillId) ?? null;
+	const ngPlusTier = realSave?.ngPlusTier ?? 0;
 
 	const milestones: EffectiveMilestone[] = sourceSkill.milestones.map((ms) => {
 		const { meta, channel, effectiveValue, targetSkillId } = resolveMilestone(
@@ -151,16 +152,16 @@ function computeSkillBonusSummary(
 		: null;
 
 	const fieldResearch: SkillBonusSummary["fieldResearch"] =
-		skillId === SKILL_IDS.RESEARCH ? computeFieldResearchState(save) : null;
+		skillId === SKILL_IDS.RESEARCH ? computeFieldResearchState(realSave) : null;
 
 	let mana: SkillBonusSummary["mana"] = null;
 	if (skillId === SKILL_IDS.ATTUNEMENT) {
-		const attLevel = save ? (save.skills.get(SKILL_IDS.ATTUNEMENT)?.level ?? 1) : 1;
+		const attLevel = realSave ? (realSave.skills.get(SKILL_IDS.ATTUNEMENT)?.level ?? 1) : 1;
 		const poolBd = engine.evaluateGlobal(BONUS_IDS.MANA_POOL_BONUS, "archmage");
 		const regenBd = engine.evaluateGlobal(BONUS_IDS.MANA_REGEN, "archmage");
 		const pulseBd = engine.evaluateGlobal(BONUS_IDS.ARCANE_PULSE_FLAT_DMG, "archmage");
 		mana = {
-			currentMana: Number(save?.raw.mana?.currentMana ?? 100 * attLevel),
+			currentMana: Number(realSave?.raw.mana?.currentMana ?? 100 * attLevel),
 			maxMana: {
 				...poolBd,
 				label: "Max Mana Pool",

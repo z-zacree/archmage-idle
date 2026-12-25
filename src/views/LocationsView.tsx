@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { LocationCard } from "../components/locations/LocationCard";
+import { TonicPickerChip } from "../components/locations/TonicPickerChip";
 import { EmptyState } from "../components/ui/EmptyState";
 import { LoadMoreSentinel } from "../components/ui/LoadMoreSentinel";
 import { SearchInput } from "../components/ui/SearchInput";
@@ -106,7 +107,7 @@ export function LocationsView() {
 	});
 
 	const activeTonicSummary = createMemo(() =>
-		getActiveTonicSummary(catalog, session.activeSave()),
+		getActiveTonicSummary(catalog, session.effectiveSave()),
 	);
 
 	const hasActiveFilters = createMemo(
@@ -150,45 +151,32 @@ export function LocationsView() {
 
 	return (
 		<div class="space-y-4">
-			{/* Header & Filter Bar */}
-			<section class="rounded-xl border border-slate-800 bg-[#0d1422]/95 p-4 shadow-md">
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div>
-						<div class="flex flex-wrap items-center gap-2">
-							<h1 class="font-display text-lg font-bold tracking-wide text-slate-50 sm:text-xl">
-								Locations &amp; Drop Tables
-							</h1>
-							<Show
-								when={session.activeSave()}
-								fallback={
-									<span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
-										Codex · Base Values
-									</span>
-								}
-							>
-								{(save) => (
-									<span class="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-200 tabular-nums">
-										{save().completion.conqueredLocations}/
-										{catalog.locations.length} Conquered
-									</span>
-								)}
-							</Show>
-							<Show when={activeTonicSummary()}>
-								{(tonic) => (
-									<span
-										data-testid="locations-active-tonic"
-										class="rounded-full border border-purple-400/35 bg-purple-400/10 px-2 py-0.5 text-[11px] font-medium text-purple-200"
-									>
-										Tonic: {tonic().name} ({tonic().ownedQty})
-									</span>
-								)}
-							</Show>
-						</div>
-						<p class="mt-0.5 text-xs text-slate-400">
-							Browse all {catalog.locations.length} World Hexes and {totalDungeons}{" "}
-							Elemental Dungeons with live combat weakening, Souls, and itemized drop
-							tables.
-						</p>
+			{/* Lightweight Compact Toolbar */}
+			<section
+				data-testid="locations-toolbar"
+				class="space-y-2.5 border-b border-slate-800/80 pb-3"
+			>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div class="flex min-w-0 flex-wrap items-center gap-2">
+						<h1 class="font-display text-lg font-bold tracking-wide text-slate-50">
+							Locations
+						</h1>
+						<Show
+							when={session.activeSave()}
+							fallback={
+								<span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
+									Codex · Base Values
+								</span>
+							}
+						>
+							{(save) => (
+								<span class="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-200 tabular-nums">
+									{save().completion.conqueredLocations}/
+									{catalog.locations.length} Conquered
+								</span>
+							)}
+						</Show>
+						<TonicPickerChip activeTonic={activeTonicSummary()} />
 					</div>
 
 					{/* Dungeons Only Kobalte Switch */}
@@ -203,7 +191,7 @@ export function LocationsView() {
 				</div>
 
 				{/* Search + Status Filter (Status Filter when save is loaded) */}
-				<div class="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+				<div class="grid grid-cols-1 gap-2 sm:grid-cols-12">
 					<SearchInput
 						value={search()}
 						onInput={setSearch}
@@ -234,16 +222,17 @@ export function LocationsView() {
 					</Show>
 				</div>
 
-				{/* Region Filter Tabs (Kobalte Tabs) */}
-				<div class="mt-3.5 border-t border-slate-800/80 pt-3">
+				{/* Region Filter Tabs + Compact Result Counter & Reset */}
+				<div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
 					<Tabs
 						value={region()}
 						onChange={(val) => {
 							if (isLocationRegionFilter(val)) setRegion(val);
 						}}
 						aria-label="Location Regions"
+						class="max-w-full min-w-0"
 					>
-						<Tabs.List class="flex flex-wrap gap-1.5">
+						<Tabs.List class="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
 							<For each={LOCATION_REGION_TABS}>
 								{(tab) => {
 									const active = () => region() === tab.id;
@@ -252,7 +241,7 @@ export function LocationsView() {
 											value={tab.id}
 											data-testid={`locations-region-${tab.id}`}
 											class={[
-												"inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition",
+												"inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition",
 												active()
 													? "border-amber-400/45 bg-amber-400/15 text-amber-200"
 													: "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-slate-100",
@@ -261,12 +250,12 @@ export function LocationsView() {
 											<Show when={tab.id !== "all"}>
 												<span
 													class={[
-														"h-2 w-2 rounded-full",
+														"h-2 w-2 shrink-0 rounded-full",
 														getElementTheme(tab.id).dotClass,
 													]}
 												/>
 											</Show>
-											<span>{tab.label}</span>
+											<span>{tab.id === "all" ? "All" : tab.label}</span>
 											<span
 												class={[
 													"font-mono text-[10px] tabular-nums",
@@ -281,22 +270,25 @@ export function LocationsView() {
 							</For>
 						</Tabs.List>
 					</Tabs>
-				</div>
 
-				{/* Result Counter + Reset */}
-				<div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-					<span data-testid="locations-result-count" class="font-mono tabular-nums">
-						Showing {filteredLocations().length} of {catalog.locations.length} Locations
-					</span>
-					<Show when={hasActiveFilters()}>
-						<button
-							type="button"
-							onClick={resetFilters}
-							class="text-xs text-amber-300 hover:underline"
+					<div class="flex shrink-0 items-center justify-between gap-2 text-xs text-slate-400 md:justify-end">
+						<span
+							data-testid="locations-result-count"
+							class="font-mono text-[11px] tabular-nums"
 						>
-							Reset filters
-						</button>
-					</Show>
+							Showing {filteredLocations().length} of {catalog.locations.length}{" "}
+							Locations
+						</span>
+						<Show when={hasActiveFilters()}>
+							<button
+								type="button"
+								onClick={resetFilters}
+								class="cursor-pointer text-xs text-amber-300 hover:underline"
+							>
+								Reset filters
+							</button>
+						</Show>
+					</div>
 				</div>
 			</section>
 
@@ -324,7 +316,7 @@ export function LocationsView() {
 									>
 										<div
 											class={[
-												"flex items-center justify-between rounded-lg border bg-slate-900/40 px-3.5 py-2",
+												"flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-slate-900/40 px-3 py-1.5 sm:px-3.5 sm:py-2",
 												theme.headerBorderClass,
 											]}
 										>

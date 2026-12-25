@@ -2,19 +2,18 @@ import { createMemo, For, Show } from "solid-js";
 import { ITEM_IDS } from "../../domain/ids";
 import { evaluateChronomancyData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
-import { formatChancePct, formatDuration, formatSignedPct } from "../../ui/format";
+import { formatDuration, formatSignedPct } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
+import { StructuredItemRow } from "../ui/StructuredItemRow";
 
 export function ChronomancyStation(props: {
 	hideLocked: boolean;
 	highlightedActionId: number | null;
 }) {
 	const session = useSession();
-	const catalog = session.catalog;
 
 	const data = createMemo(() => session.evaluate(evaluateChronomancyData));
-	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	const visibleWarps = createMemo(() => {
 		const list = data().warpActions;
@@ -33,16 +32,10 @@ export function ChronomancyStation(props: {
 				data-testid="chronomancy-era-panel"
 				class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4"
 			>
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div>
-						<h2 class="text-sm font-semibold text-slate-100">
-							4-Era Timeline &amp; Cumulative Stability
-						</h2>
-						<p class="mt-0.5 text-xs text-slate-400">
-							Odd Stability levels grant +0.15% Echo Chance; even levels grant +0.15%
-							Wizard Spell Cast Speed (up to +30% base each at 400/400).
-						</p>
-					</div>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<h2 class="text-sm font-semibold text-slate-100">
+						4-Era Timeline &amp; Cumulative Stability
+					</h2>
 					<div class="flex flex-wrap items-center gap-2">
 						<span
 							data-testid="chronomancy-total-stability"
@@ -106,7 +99,7 @@ export function ChronomancyStation(props: {
 
 			{/* Section 1: 5 Warp Actions */}
 			<section data-testid="chronomancy-warp-section" class="space-y-2.5">
-				<div class="flex items-center justify-between">
+				<div class="flex flex-wrap items-center justify-between gap-2">
 					<h3 class="text-xs font-semibold tracking-wider text-slate-300 uppercase">
 						Warp Actions ({visibleWarps().length}/5)
 					</h3>
@@ -114,7 +107,7 @@ export function ChronomancyStation(props: {
 						Chrono AL Ratio: {(data().expRatio * 100).toFixed(1)}%
 					</span>
 				</div>
-				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+				<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 					<For each={visibleWarps()}>
 						{(warp) => {
 							const isLocked = () => !warp.stats.unlocked;
@@ -135,14 +128,9 @@ export function ChronomancyStation(props: {
 								>
 									<div class="space-y-2.5">
 										<div class="flex items-start justify-between gap-2">
-											<div>
-												<h4 class="text-sm font-semibold text-slate-100">
-													{warp.action.name}
-												</h4>
-												<p class="mt-0.5 text-[11px] text-slate-400">
-													{warp.action.description}
-												</p>
-											</div>
+											<h4 class="min-w-0 text-sm font-semibold text-slate-100">
+												{warp.action.name}
+											</h4>
 											<Show
 												when={!isLocked()}
 												fallback={
@@ -192,38 +180,27 @@ export function ChronomancyStation(props: {
 										</div>
 
 										<Show when={warp.action.itemOutputs.length > 0}>
-											<div class="flex flex-wrap gap-1.5 border-t border-slate-800/70 pt-2">
-												<For each={warp.action.itemOutputs}>
-													{(out) => {
-														const item = () =>
-															catalog.itemById.get(out.itemId);
-														const qty = () => ownedQty(out.itemId);
-														return (
-															<a
-																href={`/items/${out.itemId}`}
-																data-testid={`chrono-out-${warp.action.id}-${out.itemId}`}
-																class="inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-emerald-500/8 px-1.5 py-0.5 text-[11px] text-emerald-200 transition hover:border-emerald-400/60"
-															>
-																<span>
-																	{item()?.name ??
-																		`Item #${out.itemId}`}
-																</span>
-																<span class="font-mono text-[10px] text-emerald-300 tabular-nums">
-																	×{out.amount}
-																	<Show when={out.chance < 1}>
-																		{" "}
-																		({formatChancePct(out.chance)})
-																	</Show>
-																</span>
-																<Show when={qty() !== null}>
-																	<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-slate-400 tabular-nums">
-																		{qty()!.toLocaleString()}
-																	</span>
-																</Show>
-															</a>
-														);
-													}}
-												</For>
+											<div class="space-y-1 border-t border-slate-800/70 pt-2">
+												<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+													<span>Outputs</span>
+													<span>
+														{data().isCodexMode ? "Qty / Chance" : "Qty / Owned"}
+													</span>
+												</div>
+												<div class="space-y-1">
+													<For each={warp.action.itemOutputs}>
+														{(out) => (
+															<StructuredItemRow
+																itemId={out.itemId}
+																amount={out.amount}
+																chance={
+																	out.chance < 1 ? out.chance : undefined
+																}
+																testId={`chrono-out-${warp.action.id}-${out.itemId}`}
+															/>
+														)}
+													</For>
+												</div>
 											</div>
 										</Show>
 									</div>
@@ -239,14 +216,12 @@ export function ChronomancyStation(props: {
 				<h3 class="text-xs font-semibold tracking-wider text-slate-300 uppercase">
 					Stabilize Actions ({visibleStabilizes().length}/9)
 				</h3>
-				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+				<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 					<For each={visibleStabilizes()}>
 						{(stab) => {
 							const isLocked = () => !stab.stats.unlocked;
 							const highlighted = () =>
 								props.highlightedActionId === stab.action.id;
-							const crystalItem = () => catalog.itemById.get(881);
-							const crystalQty = () => ownedQty(ITEM_IDS.TIME_CRYSTAL);
 							return (
 								<article
 									id={`action-card-${stab.action.id}`}
@@ -321,27 +296,16 @@ export function ChronomancyStation(props: {
 										</div>
 
 										<Show when={stab.timeCrystalCost > 0}>
-											<div class="flex items-center gap-1.5 border-t border-slate-800/70 pt-2 text-[11px]">
-												<span class="text-[10px] font-semibold text-slate-400 uppercase">
-													Requires:
-												</span>
-												<a
-													href="/items/881"
-													data-testid={`chrono-crystal-${stab.action.id}`}
-													class="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.5 text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
-												>
-													<span>
-														{crystalItem()?.name ?? "Time Crystal"}
-													</span>
-													<span class="font-mono text-[10px] text-amber-300 tabular-nums">
-														×{stab.timeCrystalCost}
-													</span>
-													<Show when={crystalQty() !== null}>
-														<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-slate-400 tabular-nums">
-															{crystalQty()!.toLocaleString()}
-														</span>
-													</Show>
-												</a>
+											<div class="space-y-1 border-t border-slate-800/70 pt-2">
+												<div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+													<span>Requires</span>
+													<span>{data().isCodexMode ? "Qty" : "Qty / Owned"}</span>
+												</div>
+												<StructuredItemRow
+													itemId={ITEM_IDS.TIME_CRYSTAL}
+													amount={stab.timeCrystalCost}
+													testId={`chrono-crystal-${stab.action.id}`}
+												/>
 											</div>
 										</Show>
 									</div>

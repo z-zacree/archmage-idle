@@ -10,18 +10,25 @@ import type {
 	StatBreakdown,
 } from "./types";
 
-export type ItemCategoryTab =
-	| "all"
-	| "materials"
-	| "reagents"
-	| "documents"
-	| "runes"
-	| "tomes"
-	| "alchemy"
-	| "sigils"
-	| "aspects"
-	| "artifacts"
-	| "market";
+export const ITEM_CATEGORY_GROUPS = [
+	{ id: "materials", rawCategory: "material", label: "Materials", singularLabel: "Material" },
+	{ id: "market", rawCategory: "market", label: "Market", singularLabel: "Market" },
+	{ id: "essences", rawCategory: "essence", label: "Essences", singularLabel: "Essence" },
+	{ id: "reagents", rawCategory: "reagent", label: "Reagents", singularLabel: "Reagent" },
+	{ id: "documents", rawCategory: "document", label: "Documents", singularLabel: "Document" },
+	{ id: "runes", rawCategory: "rune", label: "Runes", singularLabel: "Rune" },
+	{ id: "tomes", rawCategory: "spellTome", label: "Spell Tomes", singularLabel: "Spell Tome" },
+	{ id: "tonics", rawCategory: "tonic", label: "Tonics", singularLabel: "Tonic" },
+	{ id: "flasks", rawCategory: "potion", label: "Flasks", singularLabel: "Flask" },
+	{ id: "elixirs", rawCategory: "elixir", label: "Elixirs", singularLabel: "Elixir" },
+	{ id: "sigils", rawCategory: "sigil", label: "Sigils", singularLabel: "Sigil" },
+	{ id: "artifacts", rawCategory: "artifact", label: "Artifacts", singularLabel: "Artifact" },
+	{ id: "aspects", rawCategory: "aspect", label: "Aspects", singularLabel: "Aspect" },
+] as const;
+
+export type ItemCategoryGroupId = (typeof ITEM_CATEGORY_GROUPS)[number]["id"];
+
+export type ItemCategoryTab = "all" | ItemCategoryGroupId;
 
 export type ItemStatusFilter =
 	| "all"
@@ -42,69 +49,26 @@ export interface ItemsDirectoryQuery {
 
 export const ITEM_CATEGORY_TABS: readonly { id: ItemCategoryTab; label: string }[] = [
 	{ id: "all", label: "All" },
-	{ id: "materials", label: "Materials" },
-	{ id: "reagents", label: "Reagents" },
-	{ id: "documents", label: "Documents" },
-	{ id: "runes", label: "Runes" },
-	{ id: "tomes", label: "Tomes" },
-	{ id: "alchemy", label: "Alchemy" },
-	{ id: "sigils", label: "Sigils" },
-	{ id: "aspects", label: "Aspects" },
-	{ id: "artifacts", label: "Artifacts" },
-	{ id: "market", label: "Market" },
+	...ITEM_CATEGORY_GROUPS.map(({ id, label }) => ({ id, label })),
 ];
 
-const RAW_CATEGORY_LABELS: Record<string, string> = {
-	material: "Material",
-	essence: "Essence",
-	reagent: "Reagent",
-	document: "Document",
-	rune: "Rune",
-	spellTome: "Spell Tome",
-	potion: "Potion",
-	tonic: "Tonic",
-	elixir: "Elixir",
-	sigil: "Sigil",
-	aspect: "Aspect",
-	artifact: "Artifact",
-	market: "Market",
-};
+const RAW_CATEGORY_TO_GROUP = new Map<string, ItemCategoryGroupId>(
+	ITEM_CATEGORY_GROUPS.map((g) => [g.rawCategory, g.id]),
+);
+
+const RAW_CATEGORY_LABELS = new Map<string, string>(
+	ITEM_CATEGORY_GROUPS.map((g) => [g.rawCategory, g.singularLabel]),
+);
 
 export function formatRawItemCategory(rawCategory: string): string {
 	return (
-		RAW_CATEGORY_LABELS[rawCategory] ??
+		RAW_CATEGORY_LABELS.get(rawCategory) ??
 		rawCategory.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase())
 	);
 }
 
-export function getItemCategoryTab(item: ItemDef): Exclude<ItemCategoryTab, "all"> {
-	switch (item.category) {
-		case "material":
-		case "essence":
-			return "materials";
-		case "reagent":
-			return "reagents";
-		case "document":
-			return "documents";
-		case "rune":
-			return "runes";
-		case "spellTome":
-			return "tomes";
-		case "potion":
-		case "tonic":
-		case "elixir":
-			return "alchemy";
-		case "sigil":
-			return "sigils";
-		case "aspect":
-			return "aspects";
-		case "artifact":
-			return "artifacts";
-		case "market":
-			return "market";
-		default:
-			return "materials";
-	}
+export function getItemCategoryTab(item: ItemDef): ItemCategoryGroupId {
+	return RAW_CATEGORY_TO_GROUP.get(item.category) ?? "materials";
 }
 
 export function matchesItemCategoryTab(item: ItemDef, tab: ItemCategoryTab): boolean {
@@ -186,6 +150,15 @@ export function getItemSellValueMultipliers(
 	return { base, tome: tomeMult };
 }
 
+export function computeEffectiveItemSellValue(
+	item: ItemDef,
+	catalog: Catalog,
+	multipliers: { base: number; tome: number },
+): number {
+	if (item.sellValue <= 0) return item.sellValue;
+	return item.sellValue * (catalog.tomeByItemId.has(item.id) ? multipliers.tome : multipliers.base);
+}
+
 export function filterAndSortItems(
 	items: readonly ItemDef[],
 	query: ItemsDirectoryQuery = {},
@@ -206,10 +179,8 @@ export function filterAndSortItems(
 
 	const sellMults =
 		catalog && save ? getItemSellValueMultipliers(catalog, save) : { base: 1, tome: 1 };
-	const sellValueFor = (item: ItemDef): number => {
-		if (!catalog || !save || item.sellValue <= 0) return item.sellValue;
-		return item.sellValue * (catalog.tomeByItemId.has(item.id) ? sellMults.tome : sellMults.base);
-	};
+	const sellValueFor = (item: ItemDef): number =>
+		catalog && save ? computeEffectiveItemSellValue(item, catalog, sellMults) : item.sellValue;
 
 	return [...filtered].sort((a, b) => {
 		switch (sort) {
@@ -226,24 +197,67 @@ export function filterAndSortItems(
 	});
 }
 
+export interface ItemCategoryGroup {
+	id: ItemCategoryGroupId;
+	label: string;
+	items: ItemDef[];
+}
+
+export function groupItemsByCategory(items: readonly ItemDef[]): ItemCategoryGroup[] {
+	const buckets = new Map<ItemCategoryGroupId, ItemDef[]>();
+	for (const item of items) {
+		const cat = getItemCategoryTab(item);
+		const list = buckets.get(cat);
+		if (list) {
+			list.push(item);
+		} else {
+			buckets.set(cat, [item]);
+		}
+	}
+	const result: ItemCategoryGroup[] = [];
+	for (const group of ITEM_CATEGORY_GROUPS) {
+		const groupItems = buckets.get(group.id);
+		if (groupItems && groupItems.length > 0) {
+			result.push({
+				id: group.id,
+				label: group.label,
+				items: groupItems,
+			});
+		}
+	}
+	return result;
+}
+
+function createEmptyCategoryCounts(): Record<ItemCategoryTab, number> {
+	const counts = { all: 0 } as Record<ItemCategoryTab, number>;
+	for (const group of ITEM_CATEGORY_GROUPS) {
+		counts[group.id] = 0;
+	}
+	return counts;
+}
+
 export function countItemsByCategoryTab(
 	items: readonly ItemDef[],
 ): Record<ItemCategoryTab, number> {
-	const counts: Record<ItemCategoryTab, number> = {
-		all: items.length,
-		materials: 0,
-		reagents: 0,
-		documents: 0,
-		runes: 0,
-		tomes: 0,
-		alchemy: 0,
-		sigils: 0,
-		aspects: 0,
-		artifacts: 0,
-		market: 0,
-	};
+	const counts = createEmptyCategoryCounts();
+	counts.all = items.length;
 	for (const item of items) {
 		counts[getItemCategoryTab(item)] += 1;
+	}
+	return counts;
+}
+
+export function countDiscoveredByCategory(
+	items: readonly ItemDef[],
+	save: EvaluatedSave | null,
+): Record<ItemCategoryTab, number> {
+	const counts = createEmptyCategoryCounts();
+	if (!save) return counts;
+	for (const item of items) {
+		if (isItemDiscovered(item.id, save)) {
+			counts.all += 1;
+			counts[getItemCategoryTab(item)] += 1;
+		}
 	}
 	return counts;
 }

@@ -1,5 +1,6 @@
 import type { Catalog } from "../catalog";
 import { BONUS_IDS, IAP_PACK_IDS, ITEM_IDS } from "../ids";
+import { CAULDRON_TIER_BASE } from "../simulationOverrides";
 import { clamp } from "../stationBreakdown";
 import type { BonusChannel, EvaluatedSave, SkillMilestoneDef } from "../types";
 import {
@@ -8,8 +9,6 @@ import {
 	getUsableInventoryQty,
 	isSkillScopedBonusId,
 } from "./engine";
-
-const CAULDRON_TIER_BASE = [0.1, 0.2, 0.35, 0.5, 0.75, 1.0] as const;
 
 export function resolveMilestone(
 	engine: BonusEngine,
@@ -74,6 +73,19 @@ export function computeActiveCauldronState(catalog: Catalog, save: EvaluatedSave
 	};
 }
 
+export function computeScaledElixirValue(
+	elixir: { bonusType: string; bonusValue: number },
+	engine: BonusEngine,
+): number {
+	const alchemyStrength = engine.getSourceStrength("alchemy");
+	const elixirYield = engine.evaluateGlobal(BONUS_IDS.ELIXIR_YIELD, "archmage").effectiveValue;
+	const totalElixirScale = alchemyStrength * elixirYield;
+	const isPreserve = elixir.bonusType === "preserve";
+	return isPreserve
+		? elixir.bonusValue * totalElixirScale
+		: 1 + (elixir.bonusValue - 1) * totalElixirScale;
+}
+
 export function getActiveSkillElixir(
 	catalog: Catalog,
 	save: EvaluatedSave,
@@ -92,15 +104,10 @@ export function getActiveSkillElixir(
 	const elixir = catalog.elixirById.get(selectedId);
 	if (!elixir) return null;
 	const ownedQty = save.inventory.get(elixir.id) ?? 0;
-	if (getUsableInventoryQty(save, elixir.id) <= 0) return null;
+	const isSimulatedOverride = save.simulatedElixirSkillIds?.has(skillId) === true;
+	if (!isSimulatedOverride && getUsableInventoryQty(save, elixir.id) <= 0) return null;
 
-	const alchemyStrength = engine.getSourceStrength("alchemy");
-	const elixirYield = engine.evaluateGlobal(BONUS_IDS.ELIXIR_YIELD, "archmage").effectiveValue;
-	const totalElixirScale = alchemyStrength * elixirYield;
-	const isPreserve = elixir.bonusType === "preserve";
-	const effectiveValue = isPreserve
-		? elixir.bonusValue * totalElixirScale
-		: 1 + (elixir.bonusValue - 1) * totalElixirScale;
+	const effectiveValue = computeScaledElixirValue(elixir, engine);
 	return {
 		itemId: elixir.id,
 		name: elixir.name,

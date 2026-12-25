@@ -73,8 +73,8 @@ export function SaveImportDialog() {
 		<Dialog open={session.importDialogOpen()} onOpenChange={handleOpenChange}>
 			<Dialog.Portal>
 				<Dialog.Overlay class="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs" />
-				<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-					<Dialog.Content class="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700/90 bg-[#0d1424] p-5 text-slate-100 shadow-2xl">
+				<div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+					<Dialog.Content class="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700/90 bg-[#0d1424] p-4 text-slate-100 shadow-2xl sm:p-5">
 						<div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
 							<div>
 								<Dialog.Title class="font-display text-base font-bold text-slate-50">
@@ -150,7 +150,7 @@ export function SaveImportDialog() {
 										placeholder="Optional snapshot label (e.g. Pre-Dungeon Push)"
 										value={customName()}
 										onInput={(e) => setCustomName(e.currentTarget.value)}
-										class="w-64 rounded-md border border-slate-700 bg-slate-900/80 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
+										class="w-full rounded-md border border-slate-700 bg-slate-900/80 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none sm:w-64"
 									/>
 								</div>
 								<textarea
@@ -222,8 +222,12 @@ export function SaveImportDialog() {
 									<Show when={session.activeSave() !== null}>
 										<button
 											type="button"
-											onClick={() => session.clearActiveSave()}
-											class="text-[11px] text-slate-400 hover:text-amber-200 hover:underline"
+											data-testid="dialog-clear-active-save-btn"
+											onClick={() => {
+												session.clearActiveSave();
+												session.setImportDialogOpen(false);
+											}}
+											class="cursor-pointer text-[11px] text-slate-400 hover:text-amber-200 hover:underline"
 										>
 											Return to Codex Mode
 										</button>
@@ -280,7 +284,7 @@ export function SaveImportDialog() {
 																						.value,
 																				)
 																			}
-																			class="w-48 rounded border border-slate-600 bg-slate-950 px-2 py-0.5 text-xs text-slate-100"
+																			class="min-w-0 flex-1 rounded border border-slate-600 bg-slate-950 px-2 py-0.5 text-xs text-slate-100 sm:w-48 sm:flex-none"
 																		/>
 																		<button
 																			type="submit"

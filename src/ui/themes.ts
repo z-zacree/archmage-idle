@@ -1,5 +1,19 @@
 import type { LocationRegion } from "../domain/types";
 
+export const ELEMENT_BAR_COLORS: Record<"fire" | "ice" | "lightning", string> = {
+	fire: "#ef5350",
+	ice: "#38bdf8",
+	lightning: "#facc15",
+};
+
+export function getElementBarColor(element: string | null | undefined): string | null {
+	const key = element?.toLowerCase();
+	if (key === "fire" || key === "ice" || key === "lightning") {
+		return ELEMENT_BAR_COLORS[key];
+	}
+	return null;
+}
+
 export interface ElementTheme {
 	dotClass: string;
 	headerBorderClass: string;

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { makeAt1Save } from "./helpers/at1";
+import { expectNoHorizontalOverflow } from "./helpers/layout";
 
 test.describe("Specialized Skills #20: Meditation, Summoning, Sigilry & Chronomancy", () => {
 	test("renders all 4 specialized layouts in Codex mode, toggles Concept Upgrades & Sigilry substrates, hides locked entries, and links items to /items/:id", async ({
@@ -23,12 +24,16 @@ test.describe("Specialized Skills #20: Meditation, Summoning, Sigilry & Chronoma
 		await page.getByTestId("hide-locked-toggle").click();
 		await expect(page.getByTestId("concept-upgrade-3001")).toBeVisible();
 
-		// 2. Summoning (8): Anchoring header + 6 Slots expanding to all 42 Spirits + clickable cost chip
+		// 2. Summoning (8): Anchoring header + 6 Slots (Slot 1 expanded by default, locked slots 2-6 collapsed) + Expand All / Collapse All
 		await page.getByTestId("skill-rail-8").click();
 		await expect(page.getByTestId("summoning-station")).toBeVisible();
 		await expect(page.getByTestId("summoning-anchoring-header")).toBeVisible();
 		await expect(page.locator('[data-testid^="spirit-slot-"]')).toHaveCount(6);
+		await expect(page.locator('[data-testid^="spirit-card-"]')).toHaveCount(8);
+		await page.getByTestId("summoning-toggle-all-slots").click();
 		await expect(page.locator('[data-testid^="spirit-card-"]')).toHaveCount(42);
+		await page.getByTestId("summoning-toggle-all-slots").click();
+		await expect(page.locator('[data-testid^="spirit-card-"]')).toHaveCount(0);
 
 		// 3. Sigilry (10): 5 Shape cards + Paper/Stone/Bone/Essence substrate switching + 5 outcomes + Harmonization popover
 		await page.getByTestId("skill-rail-10").click();
@@ -123,5 +128,60 @@ test.describe("Specialized Skills #20: Meditation, Summoning, Sigilry & Chronoma
 		await expect(page.getByTestId("chronomancy-total-stability")).toContainText("101/400");
 		await page.getByTestId("chronomancy-era-echo").click();
 		await expect(page.getByTestId("stat-breakdown-popover")).toContainText("Resonant Timeline");
+	});
+
+	test("renders all 6 specialized stations cleanly on mobile (390×844) with zero horizontal overflow", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+
+		// Meditation (6): Actions & Concept Upgrades
+		await page.goto("/skills?skill=6");
+		await expect(page.getByTestId("meditation-station")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+		await page.getByTestId("meditation-tab-upgrades").click();
+		await expect(page.getByTestId("concept-upgrades-view")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+
+		// Summoning (8): Default collapsed locked slots + Expand All / Collapse All
+		await page.goto("/skills?skill=8");
+		await expect(page.getByTestId("summoning-station")).toBeVisible();
+		await expect(page.locator('[data-testid^="spirit-card-"]')).toHaveCount(8);
+		await expectNoHorizontalOverflow(page);
+		await page.getByTestId("summoning-toggle-all-slots").click();
+		await expect(page.locator('[data-testid^="spirit-card-"]')).toHaveCount(42);
+		await expectNoHorizontalOverflow(page);
+		await page.getByTestId("summoning-toggle-all-slots").click();
+		await expect(page.locator('[data-testid^="spirit-card-"]')).toHaveCount(0);
+		await expectNoHorizontalOverflow(page);
+
+		// Sigilry (10): Default substrate + switching to Stone
+		await page.goto("/skills?skill=10");
+		await expect(page.getByTestId("sigilry-station")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+		await page.getByTestId("sigilry-substrate-stone").click();
+		await expect(page.getByTestId("sigilry-shape-circle")).toContainText("Scribe Stone Circle");
+		await expectNoHorizontalOverflow(page);
+
+		// Chronomancy (9)
+		await page.goto("/skills?skill=9");
+		await expect(page.getByTestId("chronomancy-station")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+
+		// Appraisal (13): Study & Identify tabs
+		await page.goto("/skills?skill=13");
+		await expect(page.getByTestId("appraisal-station")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+		await page.getByTestId("appraisal-tab-identify").click();
+		await expect(page.getByTestId("appraisal-identify-view")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+
+		// Mercantile (14): Funding & Skill Tree tabs
+		await page.goto("/skills?skill=14");
+		await expect(page.getByTestId("mercantile-station")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
+		await page.getByTestId("mercantile-tab-tree").click();
+		await expect(page.getByTestId("mercantile-tree-view")).toBeVisible();
+		await expectNoHorizontalOverflow(page);
 	});
 });

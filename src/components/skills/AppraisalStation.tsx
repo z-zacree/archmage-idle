@@ -96,7 +96,7 @@ export function AppraisalStation(props: AppraisalStationProps) {
 				class="space-y-4"
 			>
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<Tabs.List class="inline-flex rounded-lg border border-slate-800/90 bg-slate-950/90 p-1">
+					<Tabs.List class="flex max-w-full flex-wrap rounded-lg border border-slate-800/90 bg-slate-950/90 p-1 sm:inline-flex">
 						<Tabs.Trigger
 							value="study"
 							data-testid="appraisal-tab-study"
@@ -113,7 +113,7 @@ export function AppraisalStation(props: AppraisalStationProps) {
 						</Tabs.Trigger>
 					</Tabs.List>
 
-					<div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+					<div class="flex max-w-full flex-wrap items-center gap-2 text-xs text-slate-400">
 						<span class="rounded-md border border-slate-800 bg-slate-950/80 px-2.5 py-1 font-mono tabular-nums">
 							2nd Outcome Threshold:{" "}
 							<strong class="text-amber-300">
@@ -192,16 +192,9 @@ export function AppraisalStation(props: AppraisalStationProps) {
 					{/* Identify Action Header */}
 					<section class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4">
 						<div class="flex flex-wrap items-center justify-between gap-2">
-							<div>
-								<h3 class="text-sm font-semibold text-slate-100">
-									{data().identifyAction.name}
-								</h3>
-								<p class="mt-0.5 text-xs text-slate-400">
-									Consumes 1 Mysterious Artifact from Scavenging to uncover a
-									Location Curio or Unique Artifact (no Echo or Resource
-									Preservation).
-								</p>
-							</div>
+							<h3 class="text-sm font-semibold text-slate-100">
+								{data().identifyAction.name}
+							</h3>
 							<div class="flex flex-wrap gap-1.5">
 								<StatBreakdownPopover
 									shortLabel="Time"
@@ -262,12 +255,12 @@ export function AppraisalStation(props: AppraisalStationProps) {
 													<a
 														href={`/items/${art.mysteriousArtifactId}`}
 														data-testid={`appraisal-artifact-link-${art.mysteriousArtifactId}`}
-														class="truncate text-sm font-semibold text-amber-200 hover:underline"
+														class="block truncate text-sm font-semibold text-amber-200 hover:underline"
 													>
 														{artItem()?.name ??
 															`Artifact #${art.mysteriousArtifactId}`}
 													</a>
-													<div class="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+													<div class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
 														<a
 															href={`/locations?loc=${art.locationId}`}
 															data-testid={`appraisal-loc-link-${art.locationId}`}
@@ -391,7 +384,7 @@ function StudyActionCard(props: StudyActionCardProps) {
 			]}
 		>
 			<div class="flex items-start justify-between gap-2">
-				<div>
+				<div class="min-w-0">
 					<div class="flex flex-wrap items-center gap-2">
 						<h3 class="text-sm font-semibold text-slate-100">
 							{props.entry.action.name}
@@ -414,7 +407,7 @@ function StudyActionCard(props: StudyActionCardProps) {
 					</p>
 				</div>
 				<Show when={!props.isCodexMode}>
-					<span class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
+					<span class="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
 						AL {props.entry.stats.actionLevel}
 					</span>
 				</Show>

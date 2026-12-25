@@ -40,6 +40,7 @@ describe("Catalog (bundled v3.2.6)", () => {
 		}
 		for (const l of catalog.locations) {
 			for (const d of l.dropTable) expect(items.has(d.itemId)).toBe(true);
+			for (const d of l.scavengingDropTable) expect(items.has(d.itemId)).toBe(true);
 			for (const adj of l.adjacentIds) expect(locations.has(adj)).toBe(true);
 		}
 		for (const asp of catalog.aspects) {

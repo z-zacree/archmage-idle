@@ -1,34 +1,61 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { evaluateSummoningData } from "../../domain/skills";
 import { useSession } from "../../state/sessionContext";
 import { formatDuration } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
+import { StructuredItemRow } from "../ui/StructuredItemRow";
 
 export function SummoningStation(props: { hideLocked: boolean }) {
 	const session = useSession();
-	const catalog = session.catalog;
-	const [collapsedSlots, setCollapsedSlots] = createSignal<Set<number>>(new Set());
+	const [slotOverrides, setSlotOverrides] = createSignal<Map<number, boolean>>(new Map());
+
+	createEffect(
+		() => session.activeSave(),
+		(_save, prev) => {
+			if (prev !== undefined) setSlotOverrides(new Map());
+		},
+	);
 
 	const data = createMemo(() => session.evaluate(evaluateSummoningData));
 
-	const toggleSlot = (slotId: number) => {
-		setCollapsedSlots((prev) => {
-			const next = new Set(prev);
-			if (next.has(slotId)) next.delete(slotId);
-			else next.add(slotId);
+	const isSlotCollapsed = (slot: { id: number; unlocked: boolean }): boolean => {
+		const override = slotOverrides().get(slot.id);
+		if (override !== undefined) return override;
+		return !slot.unlocked;
+	};
+
+	const toggleSlot = (slot: { id: number; unlocked: boolean }) => {
+		const currentlyCollapsed = isSlotCollapsed(slot);
+		setSlotOverrides((prev) => {
+			const next = new Map(prev);
+			next.set(slot.id, !currentlyCollapsed);
 			return next;
 		});
 	};
-
-	const ownedQty = (itemId: number) => session.ownedQty(itemId);
 
 	const visibleSlots = createMemo(() => {
 		const slots = data().slots;
 		if (!props.hideLocked) return slots;
 		return slots.filter((s) => s.unlocked && s.spirits.some((sp) => sp.unlocked));
 	});
+
+	const allVisibleExpanded = createMemo(() => {
+		const slots = visibleSlots();
+		return slots.length > 0 && slots.every((s) => !isSlotCollapsed(s));
+	});
+
+	const toggleAllSlots = () => {
+		const collapseAll = allVisibleExpanded();
+		setSlotOverrides((prev) => {
+			const next = new Map(prev);
+			for (const slot of visibleSlots()) {
+				next.set(slot.id, collapseAll);
+			}
+			return next;
+		});
+	};
 
 	return (
 		<div data-testid="summoning-station" class="space-y-4">
@@ -37,17 +64,10 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 				data-testid="summoning-anchoring-header"
 				class="rounded-xl border border-slate-800/90 bg-[#0d1424]/95 p-4"
 			>
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div>
-						<h2 class="text-sm font-semibold text-slate-100">
-							Spirit Anchoring &amp; Permanent Manifestation
-						</h2>
-						<p class="mt-0.5 text-xs text-slate-400">
-							Every unlocked Spirit grants its bonus permanently even when unslotted.
-							Slotting Spirits levels them via Active Anchoring (Souls) or Passive
-							Anchoring (every {data().passiveCycleSeconds / 60}m, 0 Souls).
-						</p>
-					</div>
+				<div class="flex flex-wrap items-center justify-between gap-2.5">
+					<h2 class="text-sm font-semibold text-slate-100">
+						Spirit Anchoring &amp; Permanent Manifestation
+					</h2>
 					<div class="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
 						<span class="rounded-md border border-purple-400/30 bg-purple-500/10 px-2 py-1 text-purple-200">
 							Spirits: {data().unlockedSpiritsCount}/{data().totalSpiritsCount}
@@ -58,6 +78,16 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 						<span class="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-amber-200">
 							Active Soul Cost: {data().activeSoulCostPerCycle.toLocaleString()}/cycle
 						</span>
+						<Show when={visibleSlots().length > 0}>
+							<button
+								type="button"
+								data-testid="summoning-toggle-all-slots"
+								onClick={toggleAllSlots}
+								class="cursor-pointer rounded-md border border-slate-700 bg-slate-900/90 px-2.5 py-1 font-sans text-[11px] font-medium text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200 focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none"
+							>
+								{allVisibleExpanded() ? "Collapse All" : "Expand All"}
+							</button>
+						</Show>
 					</div>
 				</div>
 
@@ -109,7 +139,7 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 			<div class="space-y-3">
 				<For each={visibleSlots()}>
 					{(slot) => {
-						const collapsed = () => collapsedSlots().has(slot.id);
+						const collapsed = () => isSlotCollapsed(slot);
 						const spirits = () =>
 							props.hideLocked
 								? slot.spirits.filter((sp) => sp.unlocked)
@@ -130,49 +160,44 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 							>
 								<button
 									type="button"
-									onClick={() => toggleSlot(slot.id)}
-									class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-800/30"
+									aria-expanded={collapsed() ? "false" : "true"}
+									onClick={() => toggleSlot(slot)}
+									class="flex w-full cursor-pointer items-center justify-between gap-2.5 px-4 py-3 text-left transition hover:bg-slate-800/30"
 								>
 									<div class="flex min-w-0 items-center gap-2.5">
 										<span
 											class="h-3 w-3 shrink-0 rounded-full"
 											style={{ "background-color": slot.color }}
 										/>
-										<div class="min-w-0">
-											<div class="flex flex-wrap items-center gap-2">
-												<span class="text-sm font-semibold text-slate-100">
-													Slot {slot.id}: {slot.name}
-												</span>
-												<Show
-													when={slot.unlocked}
-													fallback={
-														<span class="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.25 font-mono text-[10px] text-amber-300/90">
-															<Icon name="lock" class="h-2.5 w-2.5" />
-															Locked
-															<Show when={slot.unlockGoldCost > 0}>
-																{" "}
-																·{" "}
-																<GoldAmount
-																	amount={slot.unlockGoldCost}
-																	iconClass="h-2.5 w-2.5 shrink-0"
-																/>
-															</Show>
+										<div class="flex min-w-0 flex-wrap items-center gap-2">
+											<span class="text-sm font-semibold text-slate-100">
+												Slot {slot.id}: {slot.name}
+											</span>
+											<Show
+												when={slot.unlocked}
+												fallback={
+													<span class="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.25 font-mono text-[10px] text-amber-300/90">
+														<Icon name="lock" class="h-2.5 w-2.5" />
+														Locked
+														<Show when={slot.unlockGoldCost > 0}>
+															{" "}
+															·{" "}
+															<GoldAmount
+																amount={slot.unlockGoldCost}
+																iconClass="h-2.5 w-2.5 shrink-0"
+															/>
+														</Show>
+													</span>
+												}
+											>
+												<Show when={slottedSpirit()}>
+													{(sp) => (
+														<span class="rounded-full border border-purple-400/35 bg-purple-500/15 px-2 py-0.25 text-[10px] font-medium text-purple-200">
+															Slotted: {sp().name} (Lv {sp().level})
 														</span>
-													}
-												>
-													<Show when={slottedSpirit()}>
-														{(sp) => (
-															<span class="rounded-full border border-purple-400/35 bg-purple-500/15 px-2 py-0.25 text-[10px] font-medium text-purple-200">
-																Slotted: {sp().name} (Lv{" "}
-																{sp().level})
-															</span>
-														)}
-													</Show>
+													)}
 												</Show>
-											</div>
-											<p class="text-[11px] text-slate-400">
-												{slot.description}
-											</p>
+											</Show>
 										</div>
 									</div>
 
@@ -182,14 +207,14 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 								</button>
 
 								<Show when={!collapsed()}>
-									<div class="grid grid-cols-1 gap-2.5 border-t border-slate-800/80 p-3.5 sm:grid-cols-2 xl:grid-cols-3">
+									<div class="grid grid-cols-1 gap-2.5 border-t border-slate-800/80 p-3.5 md:grid-cols-2">
 										<For each={spirits()}>
 											{(sp) => (
 												<div
 													data-testid={`spirit-card-${sp.id}`}
 													data-locked={sp.unlocked ? "false" : "true"}
 													class={[
-														"flex flex-col justify-between rounded-lg border p-3",
+														"flex flex-col rounded-lg border p-3",
 														sp.slotted
 															? "border-purple-400/50 bg-purple-500/8"
 															: sp.unlocked
@@ -268,48 +293,32 @@ export function SummoningStation(props: { hideLocked: boolean }) {
 														</Show>
 													</div>
 
-													{/* Slotting Cost Chips */}
-													<div class="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800/70 pt-2 text-[10px]">
-														<span class="inline-flex items-center gap-1 rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-amber-200 tabular-nums">
-															<span>Slot:</span>
-															<GoldAmount
-																amount={sp.effectiveGoldCost}
-																iconClass="h-3 w-3 shrink-0"
-															/>
-														</span>
-														<For each={sp.effectiveItemCosts}>
-															{(cost) => {
-																const item = () =>
-																	catalog.itemById.get(
-																		cost.itemId,
-																	);
-																const qty = () =>
-																	ownedQty(cost.itemId);
-																return (
-																	<a
-																		href={`/items/${cost.itemId}`}
-																		data-testid={`spirit-cost-item-${sp.id}-${cost.itemId}`}
-																		class="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.5 text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
-																	>
-																		<span class="truncate">
-																			{item()?.name ??
-																				`Item #${cost.itemId}`}
-																		</span>
-																		<span class="font-mono text-amber-300 tabular-nums">
-																			×
-																			{cost.amount.toLocaleString()}
-																		</span>
-																		<Show
-																			when={qty() !== null}
-																		>
-																			<span class="rounded bg-slate-950 px-1 font-mono text-slate-400 tabular-nums">
-																				{qty()!.toLocaleString()}
-																			</span>
-																		</Show>
-																	</a>
-																);
-															}}
-														</For>
+													{/* Slotting Costs */}
+													<div class="mt-2.5 space-y-1.5 border-t border-slate-800/70 pt-2">
+														<div class="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+															<span>Slot Cost</span>
+															<span class="inline-flex items-center gap-1 rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-[10px] font-normal text-amber-200 normal-case tabular-nums">
+																<GoldAmount
+																	amount={sp.effectiveGoldCost}
+																	iconClass="h-3 w-3 shrink-0"
+																/>
+															</span>
+														</div>
+														<Show
+															when={sp.effectiveItemCosts.length > 0}
+														>
+															<div class="space-y-1">
+																<For each={sp.effectiveItemCosts}>
+																	{(cost) => (
+																		<StructuredItemRow
+																			itemId={cost.itemId}
+																			amount={cost.amount}
+																			testId={`spirit-cost-item-${sp.id}-${cost.itemId}`}
+																		/>
+																	)}
+																</For>
+															</div>
+														</Show>
 													</div>
 												</div>
 											)}

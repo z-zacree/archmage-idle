@@ -169,13 +169,17 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		expect(node9.unlocked).toBe(false);
 	});
 
-	it("evaluates Scavenging artifact drop chance (Guild Shop, AL 100 x1.5, 2922 Neighboring Relics, 2601 Material Output, Lens of Fortune x artifactStrength, Dungeon no material drops)", () => {
+	it("evaluates Scavenging drop tables, Dungeon drops, rate/output damping, stockpile penalties, adjacent searches, and Lens of Fortune", () => {
 		const session = createCompanionSession(createMemoryStorage(), catalog);
 
-		// Conquered loc 1 (Verdant Clearing), loc 100 (Ember Fields), and loc 104 (Molten Cavern Dungeon)
-		// Astral Web: 61032 (2601 Material Qty x1.1), 61036 (2922 Neighboring Relics x1.5),
-		// 61040 (2942 Empowered Artifacts x1.2), 61046 (2917 Artifact Stockpiles +10)
+		// Conquered loc 1 (Verdant Clearing, Lv 100), loc 100 (Ember Fields, Lv 30),
+		// loc 104 (Molten Cavern Dungeon), and loc 110 (Blazing Cliffs, Lv 87)
+		// Astral Web: 61032 (2601 Material Qty x1.1), 61036 (2922 Neighboring Relics x1.25),
+		// 61040 (2942 Empowered Artifacts x1.2), 61046 (2917 Artifact Stockpiles +10 -> allowance 11)
 		// Lens of Fortune (1215) equipped -> 15% * 1.2 = 18% extra roll per conquered adjacent Location
+		// Inventory: 13 copies of Clearing artifact (20001 -> 2 over cap 11 -> 0.9^2 penalty),
+		//            14 copies of Ember Fields artifact (20100 -> 3 over cap 11 -> 0.9^3 penalty),
+		//            11 copies of Blazing Cliffs artifact (20110 -> at cap 11 -> NO penalty)
 		session.importSave(
 			encodeSaveString(
 				makeSave({
@@ -185,18 +189,26 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 							{ locationId: 1, victories: 10, conquered: true },
 							{ locationId: 100, victories: 51, conquered: true },
 							{ locationId: 104, victories: 69, conquered: true },
+							{ locationId: 110, victories: 100, conquered: true },
 						],
 					},
 					xp: {
 						locationExperience: [
 							{ skillId: 12, locationId: 1, actionLevel: 100, experience: 0 },
 							{ skillId: 12, locationId: 100, actionLevel: 30, experience: 0 },
+							{ skillId: 12, locationId: 110, actionLevel: 87, experience: 0 },
 						],
 					},
 					guildShop: { purchases: { "22": 2 } },
 					worldEngine: { allocated: [61032, 61036, 61040, 61046] },
 					battle: { loadout: { skillingArtifactId: 1215 } },
-					inventory: { items: [[20001, 11]] },
+					inventory: {
+						items: [
+							[20001, 13],
+							[20100, 14],
+							[20110, 11],
+						],
+					},
 				}),
 			),
 		);
@@ -211,32 +223,67 @@ describe("Specialized Skills #21 (Appraisal, Mercantile, Scavenging, Diplomacy) 
 		expect(clearing.conquered).toBe(true);
 		expect(clearing.unlocked).toBe(true);
 		expect(clearing.scavLevel).toBe(100);
-		expect(clearing.adjacentLevelSum).toBe(30);
-		expect(clearing.adjacentXpSynergyPct).toBeCloseTo(0.3, 5);
-		expect(clearing.ownedArtifactQty).toBe(11);
+		// Adjacent hexes of loc 1: 100 (Lv 30) + 200 (default Lv 1) + 300 (default Lv 1) = 32
+		expect(clearing.adjacentLevelSum).toBe(32);
+		expect(clearing.adjacentXpSynergyPct).toBeCloseTo(0.32, 5);
+		expect(clearing.ownedArtifactQty).toBe(13);
 		expect(clearing.overStockpileCap).toBe(true);
-		// Per-location Scavenging base XP matches extracted h9e(loc) (Loc 1 = 10, Loc 104 > Loc 1)
+		// Location Level Rate bonus BC(100) = 1.25 -> duration 10,000 / 1.25 = 8,000 ms
+		expect(clearing.stats.rate.effectiveValue).toBeCloseTo(1.25, 6);
+		expect(clearing.stats.durationMs).toBe(8000);
+		// Per-location Scavenging base XP matches extracted TBe(loc) (Loc 1 = 10)
 		expect(clearing.xpBreakdown.baseValue).toBe(clearing.location.scavengingBaseXp);
 		expect(clearing.xpBreakdown.baseValue).toBe(10);
 		expect(clearing.xpBreakdown.factors.some((f) => f.id === "scavenging:adjSynergy:1")).toBe(
 			true,
 		);
-		// Base artifactDropChance (0.001) * (1 + 0.10 Guild Shop #22) * 1.1 (loc Lv 100) * 1.5 (AL 100 bonus)
-		expect(clearing.artifactChance.effectiveValue).toBeCloseTo(0.001 * 1.1 * 1.1 * 1.5, 6);
-		// Adjacent conquered neighbor is Ember Fields (100), boosted by 2651 (1.1) and 2922 (1.25)
-		expect(clearing.adjacentConqueredSearches.map((a) => a.locationId)).toEqual([100]);
-		const emberBaseArt = catalog.locationById.get(100)!.artifactDropChance;
-		expect(clearing.adjacentConqueredSearches[0].artifactDropChance).toBeCloseTo(
-			emberBaseArt * 1.1 * 1.25,
+		// Base artifactDropChance (0.001) * 1.1 (Guild Shop #22) * 1.1 (loc Lv 100) * 1.5 (AL 100) * 0.9^2 (2 over cap)
+		expect(clearing.artifactChance.effectiveValue).toBeCloseTo(
+			0.001 * 1.1 * 1.1 * 1.5 * 0.9 ** 2,
 			6,
 		);
-		// Material output includes 2601 (61032)
-		expect(clearing.outputBreakdown.factors.some((f) => f.bonusId === 2601)).toBe(true);
+		// Adjacent conquered neighbor is Ember Fields (100):
+		// base * 0.25 * currentTileArtMult (1.1 * 1.1 * 1.5) * 1.25 (2922) * 0.9^3 (3 over cap), plus Lens of Fortune extra roll
+		expect(clearing.adjacentConqueredSearches.map((a) => a.locationId)).toEqual([100]);
+		const emberBaseArt = catalog.locationById.get(100)!.artifactDropChance;
+		const singleAdjRoll = emberBaseArt * 0.25 * (1.1 * 1.1 * 1.5) * 1.25 * 0.9 ** 3;
+		const expectedAdjChance = singleAdjRoll * (1 + 0.15 * 1.2 * (1 - singleAdjRoll));
+		expect(clearing.adjacentConqueredSearches[0].artifactDropChance).toBeCloseTo(
+			expectedAdjChance,
+			6,
+		);
+		expect(clearing.adjacentConqueredSearches[0].ownedArtifactQty).toBe(14);
+		expect(clearing.adjacentConqueredSearches[0].overStockpileCap).toBe(true);
+
+		// Artifact Output (1.20 from Lv 100) is separate from Material Output (damped 20% -> 1.04, then * 1.1 from 2601)
+		expect(clearing.outputBreakdown.effectiveValue).toBeCloseTo(1.2, 6);
+		expect(clearing.outputBreakdown.factors.some((f) => f.bonusId === 2601)).toBe(false);
+		expect(clearing.materialOutputBreakdown.factors.some((f) => f.bonusId === 2601)).toBe(true);
+		expect(clearing.materialOutputBreakdown.effectiveValue).toBeCloseTo(
+			(1 + (1.2 - 1) * 0.2) * 1.1,
+			6,
+		);
 		expect(clearing.materialDrops.length).toBeGreaterThan(0);
 
-		// Dungeon (104 Molten Cavern) yields no material drops during Scavenging
+		// Blazing Cliffs (110, Lv 87): derived Scavenging drop table (not Combat dropTable), exact cap (11/11 -> no penalty)
+		const blazing = scav.locations.find((l) => l.location.id === 110)!;
+		expect(blazing.ownedArtifactQty).toBe(11);
+		expect(blazing.overStockpileCap).toBe(false);
+		const majorFire = blazing.materialDrops.find((d) => d.itemId === 311)!;
+		expect(majorFire.chance).toBeCloseTo(0.48, 6);
+		expect(majorFire.baseAmount).toBe(2);
+		const phoenixAsh = blazing.materialDrops.find((d) => d.itemId === 10108)!;
+		expect(phoenixAsh.chance).toBeCloseTo(0.11, 6);
+		expect(phoenixAsh.baseAmount).toBe(31);
+		// Blazing Cliffs Lv 87 hits the +25% Location Level Rate cap
+		expect(blazing.stats.rate.effectiveValue).toBeCloseTo(1.25, 6);
+
+		// Dungeon (104 Molten Cavern) yields non-boss Scavenging material drops, excluding boss Aspect drop (1300) and Souls (3)
 		const molten = scav.locations.find((l) => l.location.id === 104)!;
-		expect(molten.materialDrops).toHaveLength(0);
+		expect(molten.materialDrops.length).toBeGreaterThan(0);
+		expect(molten.materialDrops.some((d) => d.itemId === 310)).toBe(true);
+		expect(molten.materialDrops.some((d) => d.itemId === 1300)).toBe(false);
+		expect(molten.materialDrops.some((d) => d.itemId === 3)).toBe(false);
 
 		// Unconquered loc 200 is locked for Scavenging
 		const loc200 = scav.locations.find((l) => l.location.id === 200)!;

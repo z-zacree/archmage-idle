@@ -45,21 +45,22 @@ export function evaluateMercantileData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): MercantileData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
-	const mercState = save?.skills.get(SKILL_IDS.MERCANTILE);
-	const skillUnlocked = save ? Boolean(mercState?.unlocked) : true;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
+	const mercState = realSave?.skills.get(SKILL_IDS.MERCANTILE);
+	const skillUnlocked = realSave ? Boolean(mercState?.unlocked) : true;
 	const mercantileSkillLevel = mercState?.unlocked ? mercState.level : 1;
-	const ownedMerchantSeals = save ? (save.inventory.get(ITEM_IDS.MERCHANT_SEAL) ?? 0) : null;
+	const ownedMerchantSeals = realSave ? (realSave.inventory.get(ITEM_IDS.MERCHANT_SEAL) ?? 0) : null;
 
-	const node4Rank = save
-		? (save.mercantileLevels.get(MERCANTILE_NODE_IDS.COMMODITY_SWAP) ?? 0)
+	const node4Rank = realSave
+		? (realSave.mercantileLevels.get(MERCANTILE_NODE_IDS.COMMODITY_SWAP) ?? 0)
 		: 0;
-	const node6Rank = save
-		? (save.mercantileLevels.get(MERCANTILE_NODE_IDS.BETTER_COUNTERPARTIES) ?? 0)
+	const node6Rank = realSave
+		? (realSave.mercantileLevels.get(MERCANTILE_NODE_IDS.BETTER_COUNTERPARTIES) ?? 0)
 		: 0;
-	const commoditySwapMaxTier = save ? (node4Rank > 0 ? Math.min(4, 1 + node6Rank) : 0) : 4;
+	const commoditySwapMaxTier = realSave ? (node4Rank > 0 ? Math.min(4, 1 + node6Rank) : 0) : 4;
 	const commoditySwapChance =
-		save && node4Rank > 0 ? Math.min(0.5, node4Rank * 0.1 + (node6Rank >= 4 ? 0.1 : 0)) : 0;
+		realSave && node4Rank > 0 ? Math.min(0.5, node4Rank * 0.1 + (node6Rank >= 4 ? 0.1 : 0)) : 0;
 
 	const upgradeDiscount = engine
 		? engine.evaluateGlobal(BONUS_IDS.MERCANTILE_UPGRADE_DISCOUNT, "archmage")
@@ -85,12 +86,26 @@ export function evaluateMercantileData(
 			const baseSealAmt =
 				action.itemOutputs.find((o) => o.itemId === ITEM_IDS.MERCHANT_SEAL)?.amount ?? 1;
 			let sealOutput: StatBreakdown;
-			if (!save) {
-				sealOutput = createBaseBreakdown(
-					"Merchant Seals / Completion",
-					baseSealAmt,
-					"flat",
-				);
+			if (!realSave) {
+				if (stats.output.factors.length > 0) {
+					const rawSeals = combineBreakdown(
+						"Merchant Seals / Completion",
+						baseSealAmt,
+						[stats.output],
+						[],
+						"flat",
+					);
+					sealOutput = {
+						...rawSeals,
+						effectiveValue: Math.max(1, Math.floor(rawSeals.effectiveValue)),
+					};
+				} else {
+					sealOutput = createBaseBreakdown(
+						"Merchant Seals / Completion",
+						baseSealAmt,
+						"flat",
+					);
+				}
 			} else {
 				const extraFactors: BonusFactor[] = [
 					{
@@ -124,7 +139,7 @@ export function evaluateMercantileData(
 			const denomWeight = eligibleSwaps.reduce((s, w) => s + w.weight, 0) || 1;
 			const fullWeight = rawSwaps.reduce((s, w) => s + w.weight, 0) || 1;
 			const commoditySwaps = rawSwaps.map((sw) => {
-				const unlocked = save ? commoditySwapMaxTier >= sw.minTier : true;
+				const unlocked = realSave ? commoditySwapMaxTier >= sw.minTier : true;
 				const weightBase = save && commoditySwapMaxTier > 0 ? denomWeight : fullWeight;
 				return {
 					itemId: sw.itemId,
@@ -154,10 +169,10 @@ export function evaluateMercantileData(
 	const mercantileStrength = engine?.getSourceStrength("mercantile") ?? 1;
 
 	const treeNodes: MercantileTreeNodeView[] = catalog.mercantileTree.map((node) => {
-		const rank = save ? (save.mercantileLevels.get(node.id) ?? 0) : 0;
+		const rank = realSave ? (realSave.mercantileLevels.get(node.id) ?? 0) : 0;
 		const requiredSkillLevel = MERCANTILE_ROW_LEVEL_GATES[node.row - 1] ?? 1;
 		let unlocked: boolean;
-		if (!save) {
+		if (!realSave) {
 			unlocked = node.row === 1;
 		} else if (!skillUnlocked || mercantileSkillLevel < requiredSkillLevel) {
 			unlocked = false;
@@ -171,7 +186,7 @@ export function evaluateMercantileData(
 				nodeByPos.get(`${node.row}:${node.col + 1}`),
 			];
 			unlocked = neighbors.some(
-				(nid) => nid != null && (save.mercantileLevels.get(nid) ?? 0) >= 2,
+				(nid) => nid != null && (realSave.mercantileLevels.get(nid) ?? 0) >= 2,
 			);
 		}
 		const discountedCosts = node.sealCostByLevel.map((c) =>
@@ -211,7 +226,7 @@ export function evaluateMercantileData(
 		treeNodes.filter((n) => !n.unlocked && n.rank === 0).length;
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		skillUnlocked,
 		mercantileSkillLevel,
 		sealItemId: ITEM_IDS.MERCHANT_SEAL,

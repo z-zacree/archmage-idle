@@ -59,6 +59,12 @@ export interface EvaluatedSave {
 	eraLevels: Record<number, number>;
 	totalEraStability: number;
 	completion: CompletionBreakdown;
+	/** True when synthesized solely to simulate Elixir/Cauldron overrides in Codex mode. */
+	isCodexSimulation?: boolean;
+	/** Skill IDs whose Elixir was explicitly selected via UI override (simulates even at 0 stock). */
+	simulatedElixirSkillIds?: ReadonlySet<number>;
+	/** True when Combat Tonic was explicitly selected via UI override (simulates even at 0 stock). */
+	simulatedTonic?: boolean;
 }
 
 export interface SaveSnapshotSummary {

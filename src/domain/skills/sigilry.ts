@@ -39,8 +39,9 @@ function classifySigilOutcomeTier(itemId: number, actionUniqueId: number): Sigil
 }
 
 export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null): SigilryData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
-	const sigilrySkillLevel = save ? (save.skills.get(SKILL_IDS.SIGILRY)?.level ?? 1) : 1;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
+	const sigilrySkillLevel = realSave ? (realSave.skills.get(SKILL_IDS.SIGILRY)?.level ?? 1) : 1;
 	const globalHarmonization = engine
 		? engine.evaluateGlobal(BONUS_IDS.HARMONIZATION, "archmage")
 		: createBaseBreakdown("Global Harmonization", 0, "flat");
@@ -74,7 +75,7 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 			let harmonization: StatBreakdown;
 			let successRate: StatBreakdown;
 
-			if (!save || !engine) {
+			if (!realSave || !engine) {
 				const baseHarm = 2; // Sigilry Lv 1 + Action Lv 1
 				harmonization = createBaseBreakdown("Harmonization", baseHarm, "flat");
 				const baseSuccess = clamp(baseHarm / Math.max(1, difficulty), 0, 1);
@@ -126,10 +127,10 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 			const rawOutcomes = action.sigilryOutcomes ?? [];
 			const weighted = rawOutcomes.map((o) => {
 				const tier = classifySigilOutcomeTier(o.itemId, cfg.actionUniqueId);
-				const ownedQty = save ? (save.inventory.get(o.itemId) ?? 0) : null;
-				const discovered = save ? save.discoveredItems.has(o.itemId) : false;
+				const ownedQty = realSave ? (realSave.inventory.get(o.itemId) ?? 0) : null;
+				const discovered = realSave ? realSave.discoveredItems.has(o.itemId) : false;
 				const eligibleForUnownedBoost =
-					save != null &&
+					realSave != null &&
 					unownedWeightMult > 1 &&
 					tier !== "cracked" &&
 					tier !== "inert" &&
@@ -190,7 +191,7 @@ export function evaluateSigilryData(catalog: Catalog, save: EvaluatedSave | null
 	}
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		sigilrySkillLevel,
 		globalHarmonization,
 		shapes,

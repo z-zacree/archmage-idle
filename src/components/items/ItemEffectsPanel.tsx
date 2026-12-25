@@ -295,13 +295,13 @@ export function ItemEffectsPanel(props: { itemId: number }) {
 					)}
 				</Show>
 
-				{/* Potion */}
+				{/* Flask */}
 				<Show when={potionDef()}>
 					{(pot) => (
 						<div class="space-y-2.5">
 							<h2 class="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-amber-200 uppercase">
 								<Icon name="flame" class="h-3.5 w-3.5 text-rose-300" />
-								<span>Combat Potion Multipliers</span>
+								<span>Combat Flask Multipliers</span>
 							</h2>
 							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 								<MetricTile

@@ -1,52 +1,21 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, lazy, Loading, Show } from "solid-js";
+import { catalogOverview } from "virtual:catalog-overview";
 import { Icon } from "../components/Icons";
 import { CustomTooltip } from "../components/ui/CustomTooltip";
 import { DEFAULT_WORLD_ID } from "../domain/ids";
-import { computeSnapshotDiff } from "../domain/session";
 import { useSession } from "../state/sessionContext";
 
-function formatSigned(val: number, decimals = 0): string {
-	const rounded = decimals > 0 ? Number(val.toFixed(decimals)) : Math.round(val);
-	if (rounded > 0)
-		return `+${decimals > 0 ? rounded.toFixed(decimals) : rounded.toLocaleString()}`;
-	if (rounded < 0) return decimals > 0 ? rounded.toFixed(decimals) : rounded.toLocaleString();
-	return "0";
-}
+const SnapshotHistoryChart = lazy(() => import("../components/SnapshotHistoryChart"), {
+	export: "SnapshotHistoryChart",
+});
 
 export function OverviewView() {
 	const session = useSession();
-	const catalog = session.catalog;
-	const dungeonCount = catalog.locations.filter((l) => l.isDungeon).length;
-	const [selectedBaselineId, setSelectedBaselineId] = createSignal<string>("");
-
-	const otherSnapshots = createMemo(() => {
-		const activeId = session.activeSnapshotId();
-		return session.snapshots().filter((s) => s.id !== activeId);
-	});
-
-	const activeSnapshot = createMemo(() => {
-		const activeId = session.activeSnapshotId();
-		return session.snapshots().find((s) => s.id === activeId) ?? null;
-	});
-
-	const baselineSnapshot = createMemo(() => {
-		const others = otherSnapshots();
-		if (others.length === 0) return null;
-		const chosen = selectedBaselineId();
-		return others.find((s) => s.id === chosen) ?? others[0];
-	});
-
-	const snapshotDiff = createMemo(() => {
-		const cur = activeSnapshot();
-		const base = baselineSnapshot();
-		if (!cur || !base) return null;
-		return computeSnapshotDiff(cur.summary, base.summary);
-	});
 
 	const alteredWorldLabel = createMemo(() => {
 		const save = session.activeSave();
 		if (!save || save.activeWorldId === DEFAULT_WORLD_ID) return "Standard World";
-		const found = catalog.worldById.get(save.activeWorldId);
+		const found = session.catalog.worldById.get(save.activeWorldId);
 		return found ? found.key : `World ${save.activeWorldId}`;
 	});
 
@@ -63,7 +32,7 @@ export function OverviewView() {
 				pct: completion.skillsPercent,
 				tooltipLabel: "Skill Levels",
 				tooltipCount: completion.sumSkillLevels,
-				tooltipTotal: catalog.skills.length * 100,
+				tooltipTotal: catalogOverview.skills.length * 100,
 				color: "#818cf8",
 			},
 			{
@@ -72,7 +41,7 @@ export function OverviewView() {
 				pct: completion.mapPercent,
 				tooltipLabel: "Conquered Locations",
 				tooltipCount: completion.conqueredLocations,
-				tooltipTotal: catalog.locations.length,
+				tooltipTotal: catalogOverview.locationCount,
 				color: "#34d399",
 			},
 			{
@@ -110,9 +79,9 @@ export function OverviewView() {
 	});
 
 	return (
-		<div class="space-y-5">
+		<div class="space-y-4 sm:space-y-5">
 			{/* Hero / Quick Import Callout */}
-			<section class="rounded-xl border border-amber-400/25 bg-linear-to-br from-[#11192b] via-[#0d1424] to-[#0a0f1c] p-5 shadow-lg">
+			<section class="rounded-xl border border-amber-400/25 bg-linear-to-br from-[#11192b] via-[#0d1424] to-[#0a0f1c] p-4 shadow-lg sm:p-5">
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<div class="max-w-2xl space-y-1.5">
 						<div class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
@@ -128,7 +97,7 @@ export function OverviewView() {
 						</h1>
 						<p class="text-xs leading-relaxed text-slate-300 sm:text-sm">
 							Inspect every unlocked and locked Skill, Action, Item, Location, and
-							drop table in Archmage Idle v{catalog.version} — or import your{" "}
+							drop table in Archmage Idle v{catalogOverview.version} — or import your{" "}
 							<code class="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-amber-200">
 								Save Data
 							</code>{" "}
@@ -143,41 +112,41 @@ export function OverviewView() {
 				{(save) => (
 					<>
 						{/* Currencies & Progression Metrics */}
-						<section class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+						<section class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Gold</div>
 								<div
 									data-testid="overview-gold"
-									class="mt-1 inline-flex items-center gap-1.5 font-mono text-lg font-semibold text-amber-300 tabular-nums"
+									class="mt-1 inline-flex max-w-full items-center gap-1.5 font-mono text-base font-semibold text-amber-300 tabular-nums sm:text-lg"
 								>
-									<span>{save().gold.toLocaleString()}</span>
+									<span class="truncate">{save().gold.toLocaleString()}</span>
 									<Icon name="coins" class="h-4 w-4 shrink-0" />
 								</div>
 							</div>
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Guild Rank &amp; Marks</div>
-								<div class="mt-1 font-mono text-lg font-semibold text-slate-100 tabular-nums">
-									Rank {save().guildRank}{" "}
+								<div class="mt-1 flex flex-wrap items-baseline gap-x-1 font-mono text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
+									<span>Rank {save().guildRank}</span>
 									<span class="text-xs text-cyan-300">
 										({save().guildMarks.toLocaleString()} marks)
 									</span>
 								</div>
 							</div>
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Conquered Locations</div>
-								<div class="mt-1 font-mono text-lg font-semibold text-emerald-300 tabular-nums">
+								<div class="mt-1 font-mono text-base font-semibold text-emerald-300 tabular-nums sm:text-lg">
 									{save().completion.conqueredLocations}/
-									{catalog.locations.length}
+									{catalogOverview.locationCount}
 								</div>
 							</div>
-							<div class="rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
+							<div class="min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3">
 								<div class="text-[11px] text-slate-400">Discovered Items</div>
-								<div class="mt-1 font-mono text-lg font-semibold text-sky-300 tabular-nums">
+								<div class="mt-1 font-mono text-base font-semibold text-sky-300 tabular-nums sm:text-lg">
 									{save().completion.discoveredItems}/
 									{save().completion.totalItems}
 								</div>
 							</div>
-							<div class="col-span-2 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3 sm:col-span-1">
+							<div class="col-span-2 min-w-0 rounded-lg border border-slate-800 bg-[#0d1422]/90 p-3 lg:col-span-1">
 								<div class="text-[11px] text-slate-400">World / Mode</div>
 								<div class="mt-1 truncate font-mono text-sm font-semibold text-purple-300 tabular-nums">
 									{save().ngPlusTier > 0 ? `NG+${save().ngPlusTier} · ` : ""}
@@ -244,118 +213,34 @@ export function OverviewView() {
 								</div>
 							</div>
 
-							{/* Compare vs. Snapshot Diff Card */}
-							<div
-								data-testid="snapshot-diff-card"
-								class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4"
+							{/* Absolute 0-100% Multi-Line Snapshot Progress Graph */}
+							<Loading
+								fallback={
+									<div class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4" />
+								}
 							>
-								<div class="flex flex-wrap items-center justify-between gap-2">
-									<h2 class="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
-										<Icon name="history" class="h-3.5 w-3.5 text-sky-400" />
-										<span>Compare vs. Snapshot</span>
-									</h2>
-									<Show when={otherSnapshots().length > 0}>
-										<select
-											aria-label="Baseline Save Snapshot"
-											value={baselineSnapshot()?.id ?? ""}
-											onChange={(e) =>
-												setSelectedBaselineId(e.currentTarget.value)
-											}
-											class="max-w-56 truncate rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
-										>
-											<For each={otherSnapshots()}>
-												{(snap) => (
-													<option value={snap.id}>{snap.name}</option>
-												)}
-											</For>
-										</select>
-									</Show>
-								</div>
-
-								<Show
-									when={snapshotDiff()}
-									fallback={
-										<div class="mt-6 rounded-lg border border-slate-800/80 bg-slate-900/40 p-4 text-center text-xs text-slate-400">
-											Import a second save export later to see live deltas
-											across Completion %, Skill Levels, Conquered Locations,
-											Gold, and Owned Items.
-										</div>
-									}
-								>
-									{(diff) => (
-										<div class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">
-													Completion %
-												</div>
-												<div
-													data-testid="diff-completion"
-													class="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums"
-												>
-													{formatSigned(diff().completionPercentDelta, 2)}
-													%
-												</div>
-											</div>
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">
-													Skill Levels Σ
-												</div>
-												<div
-													data-testid="diff-skills"
-													class="mt-0.5 font-mono text-sm font-semibold text-indigo-300 tabular-nums"
-												>
-													{formatSigned(diff().sumSkillLevelsDelta)}
-												</div>
-											</div>
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">
-													Locations
-												</div>
-												<div
-													data-testid="diff-locations"
-													class="mt-0.5 font-mono text-sm font-semibold text-emerald-300 tabular-nums"
-												>
-													{formatSigned(diff().conqueredLocationsDelta)}
-												</div>
-											</div>
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">Gold</div>
-												<div
-													data-testid="diff-gold"
-													class="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold text-amber-200 tabular-nums"
-												>
-													<span>{formatSigned(diff().goldDelta)}</span>
-													<Icon
-														name="coins"
-														class="h-3.5 w-3.5 shrink-0"
-													/>
-												</div>
-											</div>
-											<div class="col-span-2 rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5 sm:col-span-2">
-												<div class="text-[11px] text-slate-400">
-													Owned Items
-												</div>
-												<div
-													data-testid="diff-items"
-													class="mt-0.5 font-mono text-sm font-semibold text-sky-300 tabular-nums"
-												>
-													{formatSigned(diff().ownedDistinctItemsDelta)}{" "}
-													types (
-													{formatSigned(diff().totalItemUnitsDelta)}{" "}
-													units)
-												</div>
-											</div>
-										</div>
-									)}
-								</Show>
-							</div>
+								<SnapshotHistoryChart
+									snapshots={session.snapshots()}
+									activeSnapshotId={session.activeSnapshotId()}
+									totals={{
+										maxSkillLevels: catalogOverview.skills.length * 100,
+										totalLocations: catalogOverview.locationCount,
+										totalItems: save().completion.totalItems,
+									}}
+								/>
+							</Loading>
 						</section>
 					</>
 				)}
 			</Show>
 
-			{/* Catalog Summary Tiles */}
-			<section aria-label="Catalog Summary" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+			{/* Catalog Summary Tiles (Codex Mode Only) */}
+			<Show when={session.activeSave() === null}>
+				<section
+					aria-label="Catalog Summary"
+					data-testid="catalog-summary-section"
+					class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
+				>
 				<a
 					href="/skills"
 					data-testid="summary-skills"
@@ -366,12 +251,11 @@ export function OverviewView() {
 						<Icon name="skills" class="h-4 w-4 text-indigo-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{catalog.skills.length}
+						{catalogOverview.skills.length}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-indigo-300">
-						{catalog.actions.filter((a) => !a.hiddenFromActionLists).length} Actions
-						&amp; {catalog.skills.reduce((sum, s) => sum + s.milestones.length, 0)}{" "}
-						Milestones →
+						{catalogOverview.visibleActionCount} Actions &amp;{" "}
+						{catalogOverview.totalMilestones} Milestones →
 					</div>
 				</a>
 
@@ -385,7 +269,7 @@ export function OverviewView() {
 						<Icon name="items" class="h-4 w-4 text-amber-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{catalog.items.length}
+						{catalogOverview.itemCount}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-amber-200">
 						Complete Acquisition Sources →
@@ -402,7 +286,7 @@ export function OverviewView() {
 						<Icon name="locations" class="h-4 w-4 text-sky-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{catalog.locations.length}
+						{catalogOverview.locationCount}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-sky-300">
 						4 Elemental Regions &amp; Drops →
@@ -419,26 +303,27 @@ export function OverviewView() {
 						<Icon name="skull" class="h-4 w-4 text-rose-400" />
 					</div>
 					<div class="mt-1.5 font-mono text-2xl font-semibold text-slate-50 tabular-nums">
-						{dungeonCount}
+						{catalogOverview.dungeonCount}
 					</div>
 					<div class="mt-1 text-[11px] text-slate-400 group-hover:text-rose-300">
 						Aspect Boss Materials →
 					</div>
 				</a>
 			</section>
+			</Show>
 
 			{/* 13 Skills Grid (reconstructed levels & SP bars when save-loaded, Codex tiers otherwise) */}
 			<section class="rounded-xl border border-slate-800/90 bg-[#0c1220]/90 p-4">
 				<div class="mb-3 flex items-center justify-between">
 					<h2 class="text-xs font-semibold tracking-wider text-slate-300 uppercase">
-						{catalog.skills.length} Core Magical Disciplines
+						{catalogOverview.skills.length} Core Magical Disciplines
 					</h2>
 					<a href="/skills" class="text-xs text-amber-300 hover:underline">
 						Explore Skills Codex →
 					</a>
 				</div>
 				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-					<For each={catalog.skills}>
+					<For each={catalogOverview.skills}>
 						{(skill) => {
 							const skillState = () =>
 								session.activeSave()?.skills.get(skill.id) ?? null;

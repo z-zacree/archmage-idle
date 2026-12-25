@@ -15,13 +15,27 @@ import type {
 	StatBreakdown,
 } from "../types";
 
+const NON_ARTIFACT_OUTPUT_SCALE = 0.2;
+const STOCKPILE_PENALTY_BASE = 0.9;
+const ADJACENT_ARTIFACT_BASE_SCALE = 0.25;
+
+function computeStockpilePenalty(ownedQty: number, stockpileAllowance: number): number {
+	const excess = Math.max(0, ownedQty - stockpileAllowance);
+	return excess > 0 ? Math.pow(STOCKPILE_PENALTY_BASE, excess) : 1;
+}
+
+function computeDampedNonArtifactOutput(artifactOutputMult: number): number {
+	return 1 + (Math.max(0, artifactOutputMult) - 1) * NON_ARTIFACT_OUTPUT_SCALE;
+}
+
 export function evaluateScavengingData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): ScavengingData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
-	const scavState = save?.skills.get(SKILL_IDS.SCAVENGING);
-	const skillUnlocked = save ? Boolean(scavState?.unlocked) : true;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
+	const scavState = realSave?.skills.get(SKILL_IDS.SCAVENGING);
+	const skillUnlocked = realSave ? Boolean(scavState?.unlocked) : true;
 	const scavengingSkillLevel = scavState?.unlocked ? scavState.level : 1;
 	const stockpileAllowance =
 		1 +
@@ -29,7 +43,7 @@ export function evaluateScavengingData(
 			? Math.round(engine.evaluateGlobal(BONUS_IDS.ARTIFACT_STOCKPILES, "archmage").effectiveValue)
 			: 0);
 	const lensOfFortuneEquipped =
-		save?.raw.battle?.loadout?.skillingArtifactId === ITEM_IDS.LENS_OF_FORTUNE;
+		realSave?.raw.battle?.loadout?.skillingArtifactId === ITEM_IDS.LENS_OF_FORTUNE;
 	const artifactStrength = getArtifactStrength(engine);
 	const lensOfFortuneExtraChance = lensOfFortuneEquipped ? 0.15 * artifactStrength : 0;
 
@@ -42,12 +56,28 @@ export function evaluateScavengingData(
 		: 1;
 
 	const locations = catalog.locations.map((loc) => {
-		const conquered = save ? save.conqueredLocations.has(loc.id) : loc.id === 1;
-		const unlocked = save ? Boolean(skillUnlocked && conquered) : loc.id === 1;
-		const scavLevel = save ? (save.locationLevels.get(`${SKILL_IDS.SCAVENGING}:${loc.id}`) ?? 1) : 1;
+		const conquered = realSave ? realSave.conqueredLocations.has(loc.id) : loc.id === 1;
+		const unlocked = realSave ? Boolean(skillUnlocked && conquered) : loc.id === 1;
+		const scavLevel = realSave
+			? (realSave.locationLevels.get(`${SKILL_IDS.SCAVENGING}:${loc.id}`) ?? 1)
+			: 1;
 		const stats = evaluateActionStats(catalog, save, ACTION_IDS.SCAVENGING_SEARCH, {
 			actionLevel: scavLevel,
 		});
+
+		const locScale = 1 + 0.1 * ((scavLevel - 1) / 99);
+		const al100ArtifactMult = scavLevel >= 100 ? 1.5 : 1;
+		const currentTileArtMult = (artRateBd?.effectiveValue ?? 1) * locScale * al100ArtifactMult;
+
+		const ownedArtifactQty =
+			realSave && loc.mysteriousArtifactId != null
+				? (realSave.inventory.get(loc.mysteriousArtifactId) ?? 0)
+				: null;
+		const stockpileExcess =
+			ownedArtifactQty !== null ? Math.max(0, ownedArtifactQty - stockpileAllowance) : 0;
+		const overStockpileCap = stockpileExcess > 0;
+		const stockpilePenalty =
+			ownedArtifactQty !== null ? computeStockpilePenalty(ownedArtifactQty, stockpileAllowance) : 1;
 
 		let adjacentLevelSum = 0;
 		const adjacentConqueredSearches: ScavengingData["locations"][number]["adjacentConqueredSearches"] =
@@ -55,11 +85,26 @@ export function evaluateScavengingData(
 		for (const adjId of loc.adjacentIds) {
 			const adjLoc = catalog.locationById.get(adjId);
 			if (!adjLoc) continue;
-			if (save) {
-				adjacentLevelSum += save.locationLevels.get(`${SKILL_IDS.SCAVENGING}:${adjId}`) ?? 0;
-				if (save.conqueredLocations.has(adjId)) {
+			if (realSave) {
+				// Every Location initializes to Lv 1 in-game; save export omits Lv 1 / 0-XP entries
+				adjacentLevelSum += realSave.locationLevels.get(`${SKILL_IDS.SCAVENGING}:${adjId}`) ?? 1;
+				if (realSave.conqueredLocations.has(adjId)) {
+					const neighborOwned =
+						adjLoc.mysteriousArtifactId != null
+							? (realSave.inventory.get(adjLoc.mysteriousArtifactId) ?? 0)
+							: 0;
+					const neighborPenalty = computeStockpilePenalty(neighborOwned, stockpileAllowance);
+					const singleRollChance = clamp(
+						adjLoc.artifactDropChance *
+							ADJACENT_ARTIFACT_BASE_SCALE *
+							currentTileArtMult *
+							adjArtMult *
+							neighborPenalty,
+						0,
+						1,
+					);
 					const effAdjChance = clamp(
-						adjLoc.artifactDropChance * (artRateBd?.effectiveValue ?? 1) * adjArtMult,
+						singleRollChance * (1 + lensOfFortuneExtraChance * (1 - singleRollChance)),
 						0,
 						1,
 					);
@@ -68,20 +113,72 @@ export function evaluateScavengingData(
 						locationName: adjLoc.name,
 						mysteriousArtifactId: adjLoc.mysteriousArtifactId,
 						artifactDropChance: effAdjChance,
+						ownedArtifactQty: neighborOwned,
+						overStockpileCap: neighborOwned > stockpileAllowance,
 					});
 				}
 			}
 		}
+		adjacentConqueredSearches.sort((a, b) => a.locationName.localeCompare(b.locationName));
 
 		const locBaseXp = loc.scavengingBaseXp;
 		const adjacentXpSynergyPct = adjacentLevelSum * 0.01;
 		let xpBreakdown: StatBreakdown;
 		let outputBreakdown: StatBreakdown;
+		let materialOutputBreakdown: StatBreakdown;
 		let artifactChance: StatBreakdown;
 
-		if (!save || !artRateBd || !matQtyBd) {
-			xpBreakdown = createBaseBreakdown("Scavenging XP", locBaseXp, "xp");
-			outputBreakdown = stats.output;
+		if (!realSave || !artRateBd || !matQtyBd) {
+			if (stats.xp.factors.length > 0) {
+				const rawXp = combineBreakdown("Scavenging XP", locBaseXp, [stats.xp], [], "xp");
+				const preCompressionXpMult =
+					stats.compression > 0
+						? stats.xp.combinedMultiplier / stats.compression
+						: stats.xp.combinedMultiplier;
+				const singleCompletionXp = Math.floor(locBaseXp * preCompressionXpMult);
+				xpBreakdown = {
+					...rawXp,
+					effectiveValue: Math.floor(singleCompletionXp * stats.compression),
+				};
+			} else {
+				xpBreakdown = createBaseBreakdown("Scavenging XP", locBaseXp, "xp");
+			}
+			if (stats.output.factors.length > 0) {
+				outputBreakdown = {
+					...stats.output,
+					label: "Artifact Output Multiplier",
+				};
+				const dampedOutput = computeDampedNonArtifactOutput(outputBreakdown.effectiveValue);
+				const matOutExtra: BonusFactor[] =
+					dampedOutput !== 1
+						? [
+								{
+									id: `scavenging:dampedOutput:${loc.id}`,
+									bonusId: BONUS_IDS.GLOBAL_OUTPUT,
+									label: `Damped Output (20% of ×${outputBreakdown.effectiveValue.toFixed(2)})`,
+									sourceCategory: "skill",
+									channel: "multiplicative",
+									value: dampedOutput,
+									actorScope: "all",
+								},
+							]
+						: [];
+				materialOutputBreakdown = combineBreakdown(
+					"Material Output Multiplier",
+					1,
+					[],
+					matOutExtra,
+					"multiplier",
+					"Non-artifact drops gain 20% of bonus Artifact Output Multiplier, then multiply by Scavenging Material Output",
+				);
+			} else {
+				outputBreakdown = createBaseBreakdown("Artifact Output Multiplier", 1, "multiplier");
+				materialOutputBreakdown = createBaseBreakdown(
+					"Material Output Multiplier",
+					1,
+					"multiplier",
+				);
+			}
 			artifactChance = createBaseBreakdown(
 				"Mysterious Artifact Chance",
 				loc.artifactDropChance,
@@ -103,20 +200,45 @@ export function evaluateScavengingData(
 						]
 					: [];
 			const rawXp = combineBreakdown("Scavenging XP", locBaseXp, [stats.xp], xpExtra, "xp");
+			// Match game flooring: floor(baseLocXp * (1 + adjSynergy)) -> floor(* xpMult) -> floor(* compression)
+			const baseWithSynergy = Math.floor(locBaseXp * (1 + adjacentXpSynergyPct));
+			const preCompressionXpMult =
+				stats.compression > 0 ? stats.xp.combinedMultiplier / stats.compression : stats.xp.combinedMultiplier;
+			const singleCompletionXp = Math.floor(baseWithSynergy * preCompressionXpMult);
 			xpBreakdown = {
 				...rawXp,
-				effectiveValue: Math.floor(rawXp.effectiveValue),
+				effectiveValue: Math.floor(singleCompletionXp * stats.compression),
 			};
 
-			outputBreakdown = combineBreakdown(
-				"Scavenging Material Output",
+			outputBreakdown = {
+				...stats.output,
+				label: "Artifact Output Multiplier",
+			};
+
+			const dampedOutput = computeDampedNonArtifactOutput(outputBreakdown.effectiveValue);
+			const matOutExtra: BonusFactor[] =
+				dampedOutput !== 1
+					? [
+							{
+								id: `scavenging:dampedOutput:${loc.id}`,
+								bonusId: BONUS_IDS.GLOBAL_OUTPUT,
+								label: `Damped Output (20% of ×${outputBreakdown.effectiveValue.toFixed(2)})`,
+								sourceCategory: "skill",
+								channel: "multiplicative",
+								value: dampedOutput,
+								actorScope: "all",
+							},
+						]
+					: [];
+			materialOutputBreakdown = combineBreakdown(
+				"Material Output Multiplier",
 				1,
-				[stats.output, matQtyBd],
-				[],
+				[matQtyBd],
+				matOutExtra,
 				"multiplier",
+				"Non-artifact drops gain 20% of bonus Artifact Output Multiplier, then multiply by Scavenging Material Output",
 			);
 
-			const locScale = 1 + 0.1 * ((scavLevel - 1) / 99);
 			const artExtra: BonusFactor[] = [];
 			if (scavLevel > 1) {
 				artExtra.push({
@@ -140,6 +262,17 @@ export function evaluateScavengingData(
 					actorScope: "all",
 				});
 			}
+			if (overStockpileCap) {
+				artExtra.push({
+					id: `${BONUS_IDS.ARTIFACT_DROP_RATE}:stockpilePenalty:${loc.id}`,
+					bonusId: BONUS_IDS.ARTIFACT_DROP_RATE,
+					label: `Stockpile Penalty (${ownedArtifactQty} owned / ${stockpileAllowance} cap, 0.9^${stockpileExcess})`,
+					sourceCategory: "skill",
+					channel: "multiplicative",
+					value: stockpilePenalty,
+					actorScope: "all",
+				});
+			}
 			const rawArt = combineBreakdown(
 				"Mysterious Artifact Chance",
 				loc.artifactDropChance,
@@ -153,21 +286,17 @@ export function evaluateScavengingData(
 			};
 		}
 
-		// Dungeons do not drop combat boss materials during Scavenging
-		const materialDrops: ScavengingDropEntryView[] = loc.isDungeon
-			? []
-			: loc.dropTable.map((d) => ({
-					itemId: d.itemId,
-					chance: d.chance,
-					baseAmount: d.amount,
-					effectiveAmount: Number((d.amount * outputBreakdown.effectiveValue).toFixed(2)),
-				}));
-
-		const ownedArtifactQty =
-			save && loc.mysteriousArtifactId != null
-				? (save.inventory.get(loc.mysteriousArtifactId) ?? 0)
-				: null;
-		const overStockpileCap = ownedArtifactQty !== null && ownedArtifactQty >= stockpileAllowance;
+		// All Locations (including Dungeons) roll their derived scavengingDropTable;
+		// only Souls and Dungeon boss Aspect materials are excluded by the game.
+		const materialDrops: ScavengingDropEntryView[] = loc.scavengingDropTable.map((d) => ({
+			itemId: d.itemId,
+			chance: d.chance,
+			baseAmount: d.amount,
+			effectiveAmount:
+				realSave || materialOutputBreakdown.factors.length > 0
+					? Math.max(1, Math.round(d.amount * materialOutputBreakdown.effectiveValue))
+					: d.amount,
+		}));
 
 		return {
 			location: loc,
@@ -177,6 +306,7 @@ export function evaluateScavengingData(
 			stats,
 			xpBreakdown,
 			outputBreakdown,
+			materialOutputBreakdown,
 			adjacentLevelSum,
 			adjacentXpSynergyPct,
 			materialDrops,
@@ -185,7 +315,7 @@ export function evaluateScavengingData(
 			overStockpileCap,
 			adjacentConqueredSearches,
 			lensOfFortuneActive: Boolean(
-				save && lensOfFortuneEquipped && adjacentConqueredSearches.length > 0,
+				realSave && lensOfFortuneEquipped && adjacentConqueredSearches.length > 0,
 			),
 			lensOfFortuneExtraChance,
 		};
@@ -194,7 +324,7 @@ export function evaluateScavengingData(
 	const lockedCount = locations.filter((l) => !l.unlocked).length;
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		skillUnlocked,
 		scavengingSkillLevel,
 		stockpileAllowance,

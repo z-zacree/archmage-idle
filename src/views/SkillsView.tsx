@@ -1,18 +1,19 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { useSearchParams } from "@solidjs/router";
-import { type Component, createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	type Component,
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	lazy,
+	Loading,
+	Show,
+} from "solid-js";
 import { dynamic } from "@solidjs/web";
 import { ActionCard, SKILL_CATEGORY_LABELS } from "../components/skills/ActionCard";
-import { AppraisalStation } from "../components/skills/AppraisalStation";
-import { ChronomancyStation } from "../components/skills/ChronomancyStation";
-import { DiplomacyStation } from "../components/skills/DiplomacyStation";
-import { MeditationStation } from "../components/skills/MeditationStation";
-import { MercantileStation } from "../components/skills/MercantileStation";
-import { ScavengingStation } from "../components/skills/ScavengingStation";
-import { SigilryStation } from "../components/skills/SigilryStation";
 import { SkillHeader } from "../components/skills/SkillHeader";
 import { SkillRail } from "../components/skills/SkillRail";
-import { SummoningStation } from "../components/skills/SummoningStation";
 import { EmptyState } from "../components/ui/EmptyState";
 import { LoadMoreSentinel } from "../components/ui/LoadMoreSentinel";
 import { evaluateSkillBonusSummary, getBonusEngine } from "../domain/bonusEngine";
@@ -21,6 +22,31 @@ import { SPECIALIZED_SKILL_EVALUATORS } from "../domain/skills";
 import type { ActionDef, EvaluatedSave, SkillDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
 import { createInfiniteScroll } from "../ui/useInfiniteScroll";
+
+const MeditationStation = lazy(() => import("../components/skills/MeditationStation"), {
+	export: "MeditationStation",
+});
+const SummoningStation = lazy(() => import("../components/skills/SummoningStation"), {
+	export: "SummoningStation",
+});
+const ChronomancyStation = lazy(() => import("../components/skills/ChronomancyStation"), {
+	export: "ChronomancyStation",
+});
+const SigilryStation = lazy(() => import("../components/skills/SigilryStation"), {
+	export: "SigilryStation",
+});
+const ScavengingStation = lazy(() => import("../components/skills/ScavengingStation"), {
+	export: "ScavengingStation",
+});
+const AppraisalStation = lazy(() => import("../components/skills/AppraisalStation"), {
+	export: "AppraisalStation",
+});
+const MercantileStation = lazy(() => import("../components/skills/MercantileStation"), {
+	export: "MercantileStation",
+});
+const DiplomacyStation = lazy(() => import("../components/skills/DiplomacyStation"), {
+	export: "DiplomacyStation",
+});
 
 function isActionUnlocked(action: ActionDef, save: EvaluatedSave | null): boolean {
 	if (!save) return action.progressionLevel <= 1;
@@ -87,7 +113,7 @@ export function SkillsView() {
 	});
 
 	const bonusSummary = createMemo(() =>
-		evaluateSkillBonusSummary(catalog, session.activeSave(), selectedSkillId()),
+		evaluateSkillBonusSummary(catalog, session.effectiveSave(), selectedSkillId()),
 	);
 
 	const activeStation = createMemo(() => SPECIALIZED_STATIONS[selectedSkillId()]);
@@ -230,7 +256,7 @@ export function SkillsView() {
 							>
 								<div
 									data-testid="action-cards-grid"
-									class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+									class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
 								>
 									<For each={actionScroll.visibleItems()}>
 										{(action) => (
@@ -255,10 +281,18 @@ export function SkillsView() {
 						</>
 					}
 				>
-					<ActiveStation
-						hideLocked={hideLocked()}
-						highlightedActionId={deepLinkedActionId()}
-					/>
+					<Loading
+						fallback={
+							<div class="py-10 text-center text-xs text-slate-400">
+								Loading station...
+							</div>
+						}
+					>
+						<ActiveStation
+							hideLocked={hideLocked()}
+							highlightedActionId={deepLinkedActionId()}
+						/>
+					</Loading>
 				</Show>
 			</section>
 		</div>

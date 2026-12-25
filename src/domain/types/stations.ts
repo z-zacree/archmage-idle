@@ -260,6 +260,8 @@ export interface ScavengingAdjacentSearchView {
 	locationName: string;
 	mysteriousArtifactId: number | null;
 	artifactDropChance: number;
+	ownedArtifactQty: number;
+	overStockpileCap: boolean;
 }
 
 export interface ScavengingDropEntryView {
@@ -277,6 +279,7 @@ export interface ScavengingLocationView {
 	stats: ActionStats;
 	xpBreakdown: StatBreakdown;
 	outputBreakdown: StatBreakdown;
+	materialOutputBreakdown: StatBreakdown;
 	adjacentLevelSum: number;
 	adjacentXpSynergyPct: number;
 	materialDrops: ScavengingDropEntryView[];

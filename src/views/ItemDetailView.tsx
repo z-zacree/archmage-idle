@@ -82,7 +82,7 @@ function AcquisitionSourceRow(props: { source: DescribedAcquisitionSource }) {
 		<Show
 			when={props.source.route}
 			fallback={
-				<div class="flex items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-slate-900/50 px-3 py-2 text-xs">
+				<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-800/90 bg-slate-900/50 px-3 py-2 text-xs sm:flex-nowrap">
 					{inner(false)}
 				</div>
 			}
@@ -90,7 +90,7 @@ function AcquisitionSourceRow(props: { source: DescribedAcquisitionSource }) {
 			{(route) => (
 				<a
 					href={route()}
-					class="group flex items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-slate-900/55 px-3 py-2 text-xs transition hover:border-amber-400/40 hover:bg-slate-800/70"
+					class="group flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-800/90 bg-slate-900/55 px-3 py-2 text-xs transition hover:border-amber-400/40 hover:bg-slate-800/70 sm:flex-nowrap"
 				>
 					{inner(true)}
 				</a>
@@ -177,7 +177,7 @@ export function ItemDetailView() {
 			{(currentItem) => (
 				<div class="space-y-4">
 					{/* Breadcrumb & Metadata Header */}
-					<section class="rounded-xl border border-slate-800 bg-linear-to-br from-[#11192b] via-[#0d1424] to-[#0a0f1c] p-5 shadow-lg">
+					<section class="rounded-xl border border-slate-800 bg-linear-to-br from-[#11192b] via-[#0d1424] to-[#0a0f1c] p-4 shadow-lg sm:p-5">
 						<nav
 							aria-label="Breadcrumb"
 							class="flex flex-wrap items-center gap-1.5 text-xs text-slate-400"
@@ -209,9 +209,11 @@ export function ItemDetailView() {
 									<span class="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
 										{formatRawItemCategory(currentItem().category)}
 									</span>
-									<span class="rounded-md border border-slate-700/70 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-400">
-										{currentItem().stackable ? "Stackable" : "Non-stackable"}
-									</span>
+									<Show when={!currentItem().stackable}>
+										<span class="rounded-md border border-slate-700/70 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-400">
+											Unique
+										</span>
+									</Show>
 									<Show when={currentItem().tier != null}>
 										<span class="rounded-md border border-indigo-400/35 bg-indigo-500/10 px-2 py-0.5 font-mono text-[11px] text-indigo-200 tabular-nums">
 											Tier {currentItem().tier}
@@ -302,16 +304,18 @@ export function ItemDetailView() {
 											>
 												Owned: {ownedQty().toLocaleString()}
 											</span>
-											<span
-												class={[
-													"rounded px-1.5 py-0.5 text-[10px] font-semibold",
-													discovered()
-														? "border border-sky-500/35 bg-sky-500/12 text-sky-300"
-														: "border border-slate-800 bg-slate-900 text-slate-500",
-												]}
-											>
-												{discovered() ? "Discovered" : "Undiscovered"}
-											</span>
+											<Show when={ownedQty() === 0 || !discovered()}>
+												<span
+													class={[
+														"rounded px-1.5 py-0.5 text-[10px] font-semibold",
+														discovered()
+															? "border border-sky-500/35 bg-sky-500/12 text-sky-300"
+															: "border border-slate-800 bg-slate-900 text-slate-500",
+													]}
+												>
+													{discovered() ? "Discovered" : "Undiscovered"}
+												</span>
+											</Show>
 											<Show when={isSaveOne()}>
 												<span class="rounded border border-amber-400/35 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
 													Save-One
@@ -334,15 +338,9 @@ export function ItemDetailView() {
 							class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4 lg:col-span-7"
 						>
 							<div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-								<div>
-									<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
-										Acquisition Graph
-									</h2>
-									<p class="mt-0.5 text-[11px] text-slate-400">
-										Upstream Actions, Locations, transforms, and ingredient
-										sources for {currentItem().name}.
-									</p>
-								</div>
+								<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+									Acquisition Graph
+								</h2>
 								<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
 									{describedSources().length} Sources
 								</span>
@@ -370,15 +368,9 @@ export function ItemDetailView() {
 							class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4 lg:col-span-5"
 						>
 							<div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-								<div>
-									<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
-										Used In
-									</h2>
-									<p class="mt-0.5 text-[11px] text-slate-400">
-										Downstream Actions, Aspects, Transforms, Spirits, and
-										Tributes.
-									</p>
-								</div>
+								<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+									Used In
+								</h2>
 								<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
 									{usedInConsumers().length}
 								</span>

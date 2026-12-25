@@ -7,6 +7,7 @@ import { formatChancePct, formatDuration } from "../../ui/format";
 import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
+import { StructuredItemRow } from "../ui/StructuredItemRow";
 
 const SUBSTRATE_IDS = new Set<string>(SIGILRY_SUBSTRATES.map((s) => s.id));
 
@@ -43,8 +44,6 @@ export function SigilryStation(props: {
 		},
 	);
 
-	const ownedQty = (itemId: number) => session.ownedQty(itemId);
-
 	const visibleShapesFor = (sub: SigilrySubstrate) => {
 		const shapes = data().shapes;
 		if (!props.hideLocked) return shapes;
@@ -62,14 +61,14 @@ export function SigilryStation(props: {
 				class="space-y-4"
 			>
 				<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-obsidian-900/95 p-3.5">
-					<Tabs.List class="flex flex-wrap gap-1.5">
+					<Tabs.List class="flex max-w-full flex-nowrap gap-1.5 overflow-x-auto sm:flex-wrap">
 						<For each={SIGILRY_SUBSTRATES}>
 							{(sub) => (
 								<Tabs.Trigger
 									value={sub.id}
 									data-testid={`sigilry-substrate-${sub.id}`}
 									class={[
-										"cursor-pointer rounded-md border px-3 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
+										"shrink-0 cursor-pointer rounded-md border px-3 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
 										substrate() === sub.id
 											? "border-amber-400/50 bg-amber-400/15 text-amber-200"
 											: "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-slate-100",
@@ -127,7 +126,7 @@ export function SigilryStation(props: {
 							>
 								<div class="space-y-3">
 									<div class="flex items-start justify-between gap-2">
-										<div>
+										<div class="min-w-0">
 											<div class="flex flex-wrap items-center gap-2">
 												<h3 class="text-sm font-semibold text-slate-100">
 													{scribingAction().action.name}
@@ -136,9 +135,6 @@ export function SigilryStation(props: {
 													Difficulty {scribingAction().difficulty}
 												</span>
 											</div>
-											<p class="mt-0.5 text-[11px] text-slate-400">
-												{scribingAction().action.description}
-											</p>
 										</div>
 
 										<Show
@@ -203,43 +199,38 @@ export function SigilryStation(props: {
 										</span>
 									</div>
 
-									<div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-										<span class="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-											Cost:
-										</span>
-										<Show when={scribingAction().goldCost > 0}>
-											<span class="inline-flex items-center rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-[10px] text-amber-200 tabular-nums">
-												<GoldAmount
-													amount={scribingAction().goldCost}
-													iconClass="h-3 w-3 shrink-0"
-												/>
-											</span>
-										</Show>
-										<For each={scribingAction().action.itemInputs}>
-											{(inp) => {
-												const item = () => catalog.itemById.get(inp.itemId);
-												const qty = () => ownedQty(inp.itemId);
-												return (
-													<a
-														href={`/items/${inp.itemId}`}
-														class="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
-													>
-														<span>
-															{item()?.name ?? `Item #${inp.itemId}`}
-														</span>
-														<span class="font-mono text-[10px] text-amber-300 tabular-nums">
-															×{inp.amount}
-														</span>
-														<Show when={qty() !== null}>
-															<span class="rounded bg-slate-950 px-1 font-mono text-[10px] text-slate-400 tabular-nums">
-																{qty()!.toLocaleString()}
-															</span>
-														</Show>
-													</a>
-												);
-											}}
-										</For>
-									</div>
+									<Show
+										when={
+											scribingAction().goldCost > 0 ||
+											scribingAction().action.itemInputs.length > 0
+										}
+									>
+										<div class="space-y-1.5 border-t border-slate-800/80 pt-2.5">
+											<div class="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+												<span>Cost</span>
+												<Show when={scribingAction().goldCost > 0}>
+													<span class="inline-flex items-center rounded border border-amber-400/25 bg-amber-400/8 px-1.5 py-0.5 font-mono text-[10px] font-normal text-amber-200 normal-case tabular-nums">
+														<GoldAmount
+															amount={scribingAction().goldCost}
+															iconClass="h-3 w-3 shrink-0"
+														/>
+													</span>
+												</Show>
+											</div>
+											<Show when={scribingAction().action.itemInputs.length > 0}>
+												<div class="space-y-1">
+													<For each={scribingAction().action.itemInputs}>
+														{(inp) => (
+															<StructuredItemRow
+																itemId={inp.itemId}
+																amount={inp.amount}
+															/>
+														)}
+													</For>
+												</div>
+											</Show>
+										</div>
+									</Show>
 
 									<div class="border-t border-slate-800/80 pt-2.5">
 										<div class="mb-1.5 flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
@@ -294,7 +285,7 @@ export function SigilryStation(props: {
 																			`Item #${o.itemId}`}
 																	</a>
 																	<Show when={o.weightBoosted}>
-																		<span class="rounded border border-amber-400/35 bg-amber-400/12 px-1 text-[9px] font-semibold text-amber-200">
+																		<span class="shrink-0 rounded border border-amber-400/35 bg-amber-400/12 px-1 text-[9px] font-semibold text-amber-200">
 																			×2 Unowned
 																		</span>
 																	</Show>

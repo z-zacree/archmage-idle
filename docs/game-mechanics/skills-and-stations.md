@@ -131,13 +131,15 @@ Exact formulas, inputs, outputs, Action-Level rules, and inter-system links for 
 Both are manager-driven skills tracked via per-location `locationExperience` (`1..100` per map hex).
 
 ### Scavenging
-- **Base Time**: `10,000 ms`. Requires target map tile to be **conquered**.
-- **Per-Location Base XP & Adjacent XP Synergy**: Base location XP is `h9e(loc) = floor(10 + nV(loc) * 0.9)` (where `nV(loc)` maps location difficulty onto `1..100`), multiplied by `1 + 0.01 * sum(scavLevel of geometrically adjacent hexes)` and floored before XP multipliers.
-- **Outputs**:
-  - Location-level output bonus: `1 + floor(L / 5) * 0.01` (`×1.20` at Lv100). Materials additionally multiply by `scavengingMaterialOutput`.
-  - **Mysterious Artifacts**: Penalty-free stockpile allowance = `1 + artifactStockpileAllowance` (`+10` via Astral Web `61046`). Location artifact rate scales `1.0× → 1.1×` (Lv 1→100), and Scavenging AL 100 grants `×1.5`!
-  - **Adjacent Conquered Searches**: Every conquered neighbor rolls an independent artifact drop (boosted by `adjacentArtifactChance`); `Lens of Fortune` (`1215`) adds a second `15% × artifactStrength` roll per conquered neighbor!
-- **Action-Level Rules**: `+1%` Output / 5 AL; `×1.5` Mysterious Artifact Drop Rate / 100 AL.
+- **Base Time**: `10,000 ms`. Requires target map tile to be **conquered**. Location Level grants a supplemental rate multiplier `1 + min(0.25, max(0, L - 1) * 0.005)` (`+0.5%/Lv` across Lv 2–51, capped at `×1.25`).
+- **Per-Location Base XP & Adjacent XP Synergy**: Base location XP is `TBe(loc) = floor(10 + KH(loc) * 0.9)` (where `KH(loc)` maps location difficulty onto `1..100`). Every map Location initializes to Lv `1` (even unconquered tiles), so `baseScavXp = floor(TBe(loc) * (1 + 0.01 * sum(scavLevel of all adjacent hexes)))` before XP multipliers (`floor(baseScavXp * xpMult)` then `floor(* compression)`).
+- **Outputs & Derived Drop Table**:
+  - **Artifact Output Multiplier**: `globalOutput * skillOutput * (1 + floor(L / 5) * 0.01) * yieldElixir * compression` (`×1.20` Location Level output at Lv 100, multiplicative).
+  - **Non-Artifact (Material) Output Multiplier**: `(1 + (max(0, artifactOutputMult) - 1) * 0.2) * scavengingMaterialOutput` (`20%` of bonus Artifact Output Multiplier, then multiplied by `scavengingMaterialOutput`).
+  - **Scavenging Drop Table (`YH` / `XH`)**: Separate from Combat drops; runs on **all 64 Locations including Dungeons**, filtering out only **Souls** (`3`) and the 15 legendary **Dungeon** boss Aspect materials (`1300–1304, 1310–1314, 1320–1324`). Each item receives a deterministic hash-derived chance in `5%–50%` and a PAR-budgeted integer base quantity scaled by the Non-Artifact Output Multiplier (`max(1, round(baseQty * nonArtifactOutputMult))`).
+  - **Mysterious Artifacts**: Penalty-free stockpile allowance = `1 + artifactStockpileAllowance` (`+10` via Astral Web `61046`); excess above cap penalizes drop chance by `0.9 ^ max(0, owned - allowance)`. Location artifact rate scales `1.0× → 1.1×` (Lv 1→100), and Scavenging AL 100 grants `×1.5`.
+  - **Adjacent Conquered Searches**: Every conquered neighbor rolls an independent artifact drop at `25%` of that neighbor's base rate, multiplied by the current Location's artifact drop-rate multiplier, `adjacentArtifactChance`, and the neighbor's own stockpile penalty (`0.9 ^ max(0, neighborOwned - allowance)`); `Lens of Fortune` (`1215`) adds a second `15% × artifactStrength` roll per conquered neighbor, yielding combined chance `h * (1 + extra * (1 - h))`.
+- **Action-Level Rules**: `+0.5%` Rate / Lv (Lv 2–51, cap `+25%`); `+1%` Output / 5 AL (multiplicative); `×1.5` Mysterious Artifact Drop Rate / 100 AL.
 
 ### Diplomacy
 - **Base Time**: `8,000 ms`. Auto-stops at Location Level 100.

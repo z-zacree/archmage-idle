@@ -43,6 +43,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await page.getByTestId('save-import-submit').click();
 
     await expect(page.getByTestId('active-save-badge')).toBeVisible();
+    await expect(page.getByTestId('catalog-summary-section')).toHaveCount(0);
     await expect(page.getByTestId('overview-gold')).toContainText('12,500');
     await expect(page.getByTestId('completion-total')).toBeVisible();
 
@@ -129,11 +130,28 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await page.getByTestId('dismiss-version-banner').click();
     await expect(banner).toBeHidden();
 
-    // 5. Overview dashboard reflects newer save AND Compare vs. Snapshot diff card shows positive deltas!
+    // 5. Overview dashboard reflects newer save AND Snapshot Progress multi-line chart plots all progression metrics (excluding Gold)
     await expect(page.getByTestId('overview-gold')).toContainText('48,000');
     await expect(page.getByTestId('snapshot-diff-card')).toBeVisible();
-    await expect(page.getByTestId('diff-gold')).toContainText('+35,500');
-    await expect(page.getByTestId('diff-locations')).toContainText('+1');
+    await expect(page.getByTestId('snapshot-history-chart')).toBeVisible();
+    await expect(page.getByTestId('snapshot-line-completion')).toBeVisible();
+    await expect(page.getByTestId('snapshot-line-skills')).toBeVisible();
+    await expect(page.getByTestId('snapshot-line-locations')).toBeVisible();
+    await expect(page.getByTestId('snapshot-line-items')).toBeVisible();
+    await expect(page.getByTestId('snapshot-toggle-gold')).toHaveCount(0);
+    await expect(page.getByTestId('diff-locations')).toContainText('1 → 2');
+    await expect(page.getByTestId('diff-items')).toContainText('1 → 2');
+
+    // Legend toggle hides and re-shows a metric line
+    await page.getByTestId('snapshot-toggle-locations').click();
+    await expect(page.getByTestId('snapshot-line-locations')).toHaveCount(0);
+    await page.getByTestId('snapshot-toggle-locations').click();
+    await expect(page.getByTestId('snapshot-line-locations')).toBeVisible();
+
+    // Focusing a snapshot point opens the inspector tooltip with exact values & delta vs prev
+    await page.getByTestId('snapshot-point-1').focus();
+    await expect(page.getByTestId('snapshot-tooltip')).toBeVisible();
+    await expect(page.getByTestId('snapshot-tooltip')).toContainText('2/64 (+1)');
 
     // 6. Skill grid tile navigates to /skills?skill=1
     await page.getByTestId('overview-skill-1').click();
@@ -147,6 +165,7 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
 
     await page.getByTestId('clear-active-save-btn').click();
     await expect(page.getByTestId('codex-mode-badge')).toContainText(/Codex/i);
+    await expect(page.getByTestId('catalog-summary-section')).toBeVisible();
   });
 
   test('blocks new imports at 20 snapshots and lets the user delete the last save from the warning box', async ({
@@ -187,6 +206,36 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     }, { activeSnapshotId: seededSnapshots[0].id, snapshots: seededSnapshots });
 
     await page.goto('/');
+
+    // Hovering directly over a snapshot hit target accurately selects that exact snapshot (no SVG aspect-ratio offset)
+    const pt5 = page.getByTestId('snapshot-point-5');
+    const pt5Box = await pt5.boundingBox();
+    expect(pt5Box).not.toBeNull();
+    await page.mouse.move(pt5Box!.x + pt5Box!.width / 2, pt5Box!.y + pt5Box!.height / 2);
+    await expect(page.getByTestId('snapshot-tooltip')).toBeVisible();
+    await expect(page.getByTestId('snapshot-tooltip')).toContainText('Seeded Save #6');
+
+    // Brush-zoom into the first half of the 20 seeded snapshots via mouse drag on the SVG chart
+    const chart = page.getByTestId('snapshot-history-chart');
+    await expect(chart).toBeVisible();
+    await expect(page.getByTestId('snapshot-visible-count')).toContainText('20 saves');
+    const pt0Box = await page.getByTestId('snapshot-point-0').boundingBox();
+    const pt8Box = await page.getByTestId('snapshot-point-8').boundingBox();
+    expect(pt0Box).not.toBeNull();
+    expect(pt8Box).not.toBeNull();
+    const yMid = pt0Box!.y + pt0Box!.height * 0.5;
+    await page.mouse.move(pt0Box!.x + pt0Box!.width / 2, yMid);
+    await page.mouse.down();
+    await page.mouse.move(pt8Box!.x + pt8Box!.width / 2, yMid, { steps: 6 });
+    await page.mouse.up();
+
+    // Zoomed view shows exact brushed subset (9/20 saves: indices 0..8) and Reset Zoom restores all 20 saves
+    await expect(page.getByTestId('snapshot-reset-zoom')).toBeVisible();
+    await expect(page.getByTestId('snapshot-visible-count')).toContainText('9/20 saves');
+    await page.getByTestId('snapshot-reset-zoom').click();
+    await expect(page.getByTestId('snapshot-reset-zoom')).toHaveCount(0);
+    await expect(page.getByTestId('snapshot-visible-count')).toContainText('20 saves');
+
     await page.getByTestId('open-import-dialog').first().click();
 
     // At 20/20 snapshots: warning box is visible with Delete Last Save button and submit is disabled

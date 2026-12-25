@@ -15,26 +15,31 @@ import {
 	GUILD_RANK_QUEST_THRESHOLDS,
 	parseMajorVersion,
 } from "./saveEvaluator";
-import { type PersistedSessionData, parsePersistedSession } from "./schemas/session";
-import type { EvaluatedSave, SaveSnapshot, SaveSnapshotSummary, SnapshotDiff } from "./types";
+import {
+	computeSnapshotDiff,
+	MAX_SNAPSHOTS,
+	type PersistedSessionData,
+	parsePersistedSession,
+	STORAGE_KEY,
+} from "./sessionStorage";
+import type { EvaluatedSave, SaveSnapshot, SaveSnapshotSummary } from "./types";
 
 export {
 	AT1_PREFIX,
 	AT1_XOR_KEY,
 	computeGuildRankFromQuests,
 	computeSkillLevelFromPoints,
+	computeSnapshotDiff,
 	decodeSaveString,
 	encodeSaveString,
 	evaluateSaveState,
 	GUILD_RANK_QUEST_THRESHOLDS,
+	MAX_SNAPSHOTS,
 	parseMajorVersion,
 	readMapEntries,
 	SaveDecodeError,
 	type SaveDecodeErrorCode,
 };
-
-export const MAX_SNAPSHOTS = 20;
-const STORAGE_KEY = "archmage-idle-companion:v1:session";
 
 export class SnapshotLimitError extends Error {
 	readonly code = "SNAPSHOT_LIMIT_REACHED" as const;
@@ -63,22 +68,6 @@ export interface CompanionSession {
 	renameSnapshot(snapshotId: string, name: string): void;
 	deleteSnapshot(snapshotId: string): void;
 	clearActiveSave(): void;
-}
-
-export function computeSnapshotDiff(
-	current: SaveSnapshotSummary,
-	baseline: SaveSnapshotSummary,
-): SnapshotDiff {
-	return {
-		completionPercentDelta: Number(
-			(current.completionPercent - baseline.completionPercent).toFixed(2),
-		),
-		sumSkillLevelsDelta: current.sumSkillLevels - baseline.sumSkillLevels,
-		conqueredLocationsDelta: current.conqueredLocations - baseline.conqueredLocations,
-		goldDelta: current.gold - baseline.gold,
-		ownedDistinctItemsDelta: current.ownedDistinctItems - baseline.ownedDistinctItems,
-		totalItemUnitsDelta: current.totalItemUnits - baseline.totalItemUnits,
-	};
 }
 
 function summarizeEvaluatedSave(evaluated: EvaluatedSave): SaveSnapshotSummary {

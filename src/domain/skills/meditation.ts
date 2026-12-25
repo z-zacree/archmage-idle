@@ -14,7 +14,8 @@ export function evaluateMeditationData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): MeditationData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
 
 	let totalUpgradeRanks = 0;
 	let maxUpgradeRanks = 0;
@@ -36,7 +37,7 @@ export function evaluateMeditationData(
 		let silverStoneChance: StatBreakdown;
 		let goldStoneChance: StatBreakdown;
 
-		if (!save || !engine) {
+		if (!realSave || !engine) {
 			silverStoneChance = createBaseBreakdown("Silver Stone Chance", silverBase, "percent");
 			goldStoneChance = createBaseBreakdown("Gold Stone Chance", goldBase, "percent");
 		} else {
@@ -76,10 +77,10 @@ export function evaluateMeditationData(
 		}
 
 		const upgrades = concept.upgrades.map((u) => {
-			const rank = save ? (save.conceptLevels.get(u.id) ?? 0) : 0;
+			const rank = realSave ? (realSave.conceptLevels.get(u.id) ?? 0) : 0;
 			totalUpgradeRanks += rank;
 			maxUpgradeRanks += u.maxLevel;
-			const unlocked = save
+			const unlocked = realSave
 				? stats.unlocked && conceptActionLevel >= u.requiredActionLevel
 				: u.requiredActionLevel <= 1 && stats.unlocked;
 			return {
@@ -117,7 +118,7 @@ export function evaluateMeditationData(
 		concepts.reduce((sum, c) => sum + c.upgrades.filter((u) => !u.unlocked).length, 0);
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		concepts,
 		totalUpgradeRanks,
 		maxUpgradeRanks,

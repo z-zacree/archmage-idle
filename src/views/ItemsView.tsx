@@ -1,25 +1,25 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { Icon, type IconName } from "../components/Icons";
-import { GoldAmount } from "../components/ui/GoldAmount";
+import { Icon } from "../components/Icons";
+import { ItemDirectoryCard } from "../components/items/ItemDirectoryCard";
 import { LoadMoreSentinel } from "../components/ui/LoadMoreSentinel";
 import { SearchInput } from "../components/ui/SearchInput";
 import {
+	computeEffectiveItemSellValue,
+	countDiscoveredByCategory,
 	countItemsByCategoryTab,
 	filterAndSortItems,
-	formatRawItemCategory,
 	getItemSellValueMultipliers,
-	getOwnedQuantity,
-	isItemDiscovered,
+	groupItemsByCategory,
+	ITEM_CATEGORY_GROUPS,
 	ITEM_CATEGORY_TABS,
+	type ItemCategoryGroupId,
 	type ItemCategoryTab,
 	type ItemSortMode,
 	type ItemStatusFilter,
 } from "../domain/itemsDirectory";
-import type { EvaluatedSave, ItemDef } from "../domain/types";
+import type { ItemDef } from "../domain/types";
 import { useSession } from "../state/sessionContext";
-import { capitalize } from "../ui/format";
-import { getRarityTheme } from "../ui/themes";
 import { createInfiniteScroll } from "../ui/useInfiniteScroll";
 
 const CATEGORY_TAB_IDS = new Set<string>(ITEM_CATEGORY_TABS.map((t) => t.id));
@@ -46,160 +46,6 @@ function isItemSortMode(v: string): v is ItemSortMode {
 	return ITEM_SORT_SET.has(v);
 }
 
-function getCategoryIcon(category: string): IconName {
-	switch (category) {
-		case "rune":
-		case "spellTome":
-			return "flame";
-		case "sigil":
-		case "aspect":
-			return "sparkle";
-		case "potion":
-		case "tonic":
-		case "elixir":
-			return "bolt";
-		default:
-			return "items";
-	}
-}
-
-function ItemDirectoryEntry(props: {
-	item: ItemDef;
-	layout: "grid" | "list";
-	save: EvaluatedSave | null;
-	sellValue: number;
-}) {
-	const rarity = () => getRarityTheme(props.item.rarity);
-	const ownedQty = () => getOwnedQuantity(props.item.id, props.save);
-	const discovered = () => isItemDiscovered(props.item.id, props.save);
-	const saveOne = () => props.save?.saveOneItems.has(props.item.id) ?? false;
-
-	return (
-		<a
-			href={`/items/${props.item.id}`}
-			data-testid={`item-entry-${props.item.id}`}
-			class={[
-				"cv-item-card group rounded-xl border bg-obsidian-900/90 transition hover:bg-obsidian-800",
-				rarity().border,
-				props.layout === "grid"
-					? "flex flex-col justify-between p-3.5"
-					: "flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 sm:flex-nowrap",
-			]}
-		>
-			<div class="min-w-0 flex-1">
-				<div class="flex items-start justify-between gap-2">
-					<div class="flex min-w-0 items-center gap-2">
-						<span
-							class={[
-								"flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-700/80 bg-slate-900/90 text-slate-300 group-hover:text-amber-200",
-							]}
-						>
-							<Icon name={getCategoryIcon(props.item.category)} class="h-3.5 w-3.5" />
-						</span>
-						<span class="truncate text-sm font-semibold text-slate-100 group-hover:text-amber-100">
-							{props.item.name}
-						</span>
-					</div>
-
-					<Show when={props.layout === "grid"}>
-						<span
-							class={[
-								"shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase",
-								rarity().badge,
-							]}
-						>
-							{capitalize(props.item.rarity)}
-						</span>
-					</Show>
-				</div>
-
-				<Show when={props.layout === "grid"}>
-					<p class="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-400">
-						{props.item.description}
-					</p>
-				</Show>
-
-				<div class="mt-2 flex flex-wrap items-center gap-1.5">
-					<span class="rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
-						{formatRawItemCategory(props.item.category)}
-					</span>
-					<Show when={props.layout === "list"}>
-						<span
-							class={[
-								"rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase",
-								rarity().badge,
-							]}
-						>
-							{capitalize(props.item.rarity)}
-						</span>
-					</Show>
-					<Show when={props.item.isLegacy}>
-						<span class="rounded border border-rose-500/40 bg-rose-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
-							Legacy Item
-						</span>
-					</Show>
-					<Show when={!props.item.stackable}>
-						<span class="rounded border border-slate-700/70 bg-slate-900/60 px-1.5 py-0.5 text-[10px] text-slate-400">
-							Unique
-						</span>
-					</Show>
-					<Show when={saveOne()}>
-						<span class="rounded border border-amber-400/35 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-							Save-One
-						</span>
-					</Show>
-				</div>
-			</div>
-
-			<div
-				class={[
-					"flex items-center gap-2.5 text-xs",
-					props.layout === "grid"
-						? "mt-3 justify-between border-t border-slate-800/80 pt-2.5"
-						: "shrink-0 justify-end",
-				]}
-			>
-				<GoldAmount
-					amount={props.sellValue}
-					class="font-mono text-xs font-medium text-amber-300"
-				/>
-
-				<Show
-					when={props.save !== null}
-					fallback={
-						<span class="font-mono text-[11px] text-slate-500 tabular-nums">
-							#{props.item.id}
-						</span>
-					}
-				>
-					<div class="flex items-center gap-1.5">
-						<span
-							class={[
-								"rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
-								ownedQty() > 0
-									? "border border-emerald-500/35 bg-emerald-500/12 text-emerald-200"
-									: "border border-slate-800 bg-slate-900/70 text-slate-400",
-							]}
-						>
-							Owned: {ownedQty().toLocaleString()}
-						</span>
-						<span
-							class={[
-								"rounded px-1.5 py-0.5 text-[10px] font-medium",
-								discovered()
-									? "border border-sky-500/30 bg-sky-500/10 text-sky-300"
-									: "border border-slate-800 bg-slate-950/80 text-slate-500",
-							]}
-						>
-							{discovered() ? "Discovered" : "Undiscovered"}
-						</span>
-					</div>
-				</Show>
-			</div>
-		</a>
-	);
-}
-
 const ITEMS_PAGE_SIZE = 48;
 
 export function ItemsView() {
@@ -218,6 +64,12 @@ export function ItemsView() {
 	const sellMultipliers = createMemo(() =>
 		getItemSellValueMultipliers(catalog, session.activeSave()),
 	);
+	const discoveredCounts = createMemo(() =>
+		countDiscoveredByCategory(catalog.items, session.activeSave()),
+	);
+	const discoveredTotal = () => discoveredCounts().all;
+	const discoveredPct = () =>
+		catalog.items.length > 0 ? (discoveredTotal() / catalog.items.length) * 100 : 0;
 
 	createEffect(
 		() => isSaveMode(),
@@ -242,12 +94,37 @@ export function ItemsView() {
 		),
 	);
 
+	const isGrouped = createMemo(() => category() === "all" && sortMode() === "default");
+
+	const categoryGroups = createMemo(() =>
+		isGrouped() ? groupItemsByCategory(filteredItems()) : [],
+	);
+
+	const fullGroupMap = createMemo(
+		() => new Map<ItemCategoryGroupId, ItemDef[]>(categoryGroups().map((g) => [g.id, g.items])),
+	);
+
+	const orderedItems = createMemo(() =>
+		isGrouped() ? categoryGroups().flatMap((group) => group.items) : filteredItems(),
+	);
+
 	const itemScroll = createInfiniteScroll({
-		items: filteredItems,
+		items: orderedItems,
 		resetKey: () => `${category()}:${search()}:${statusFilter()}:${sortMode()}`,
 		pageSize: ITEMS_PAGE_SIZE,
 	});
 	const visibleItems = itemScroll.visibleItems;
+
+	const visibleByCategory = createMemo(() =>
+		isGrouped()
+			? new Map<ItemCategoryGroupId, ItemDef[]>(
+					groupItemsByCategory(visibleItems()).map((g) => [g.id, g.items]),
+				)
+			: new Map<ItemCategoryGroupId, ItemDef[]>(),
+	);
+
+	const sellValueFor = (item: ItemDef): number =>
+		computeEffectiveItemSellValue(item, catalog, sellMultipliers());
 
 	const hasActiveFilters = createMemo(
 		() =>
@@ -264,20 +141,19 @@ export function ItemsView() {
 		setSortMode("default");
 	};
 
+	const listContainerClass = () =>
+		layout() === "grid"
+			? "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+			: "flex flex-col gap-2";
+
 	return (
-		<div class="space-y-4">
-			{/* Header & Search / Filter / Sort Bar */}
-			<section class="rounded-xl border border-slate-800 bg-[#0d1422]/95 p-4 shadow-md">
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div>
-						<h1 class="font-display text-lg font-bold tracking-wide text-slate-50 sm:text-xl">
-							Items Codex
-						</h1>
-						<p class="mt-0.5 text-xs text-slate-400">
-							Inspect every Catalog item, Sigil Passive, Aspect multiplier, upstream
-							Acquisition source, and downstream consumer.
-						</p>
-					</div>
+		<div class="min-w-0 space-y-4">
+			{/* Compact Toolbar */}
+			<section class="min-w-0 space-y-3 border-b border-slate-800/80 pb-3.5">
+				<div class="flex flex-wrap items-center justify-between gap-2.5">
+					<h1 class="font-display text-lg font-bold tracking-wide text-slate-50 sm:text-xl">
+						Items
+					</h1>
 
 					{/* Grid / List Layout Toggle */}
 					<div class="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950/80 p-0.5">
@@ -314,8 +190,32 @@ export function ItemsView() {
 					</div>
 				</div>
 
+				{/* Save-Mode Discovery Progress Strip */}
+				<Show when={isSaveMode()}>
+					<div
+						data-testid="items-discovery-progress"
+						class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800/80 bg-slate-900/50 px-3 py-2"
+					>
+						<div class="flex items-center gap-2 text-xs">
+							<span class="font-medium text-slate-300">Items Discovered</span>
+							<span class="font-mono font-semibold text-amber-200 tabular-nums">
+								{discoveredTotal()} / {catalog.items.length}
+							</span>
+							<span class="font-mono text-[11px] text-slate-400 tabular-nums">
+								({discoveredPct().toFixed(1)}%)
+							</span>
+						</div>
+						<div class="h-1.5 min-w-[120px] flex-1 overflow-hidden rounded-full bg-slate-800">
+							<div
+								class="h-full rounded-full bg-amber-400/80 transition-[width] duration-300"
+								style={{ width: `${Math.min(100, discoveredPct())}%` }}
+							/>
+						</div>
+					</div>
+				</Show>
+
 				{/* Search + Status Filter + Sort Controls */}
-				<div class="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+				<div class="grid grid-cols-1 gap-2 sm:grid-cols-12">
 					<SearchInput
 						value={search()}
 						onInput={setSearch}
@@ -374,16 +274,16 @@ export function ItemsView() {
 					</div>
 				</div>
 
-				{/* 11 Category Tabs (Kobalte Tabs for keyboard navigation) */}
+				{/* 14 Category Tabs (All + 13 in-game categories in exact in-game order) */}
 				<Tabs
 					value={category()}
 					onChange={(v) => {
 						if (isCategoryTab(v)) setCategory(v);
 					}}
 					aria-label="Item Categories"
-					class="mt-3.5 border-t border-slate-800/80 pt-3"
+					class="min-w-0 max-w-full"
 				>
-					<Tabs.List class="flex flex-wrap gap-1.5">
+					<Tabs.List class="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
 						<For each={ITEM_CATEGORY_TABS}>
 							{(tab) => {
 								const active = () => category() === tab.id;
@@ -392,7 +292,7 @@ export function ItemsView() {
 										value={tab.id}
 										data-testid={`items-cat-${tab.id}`}
 										class={[
-											"inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
+											"inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:ring-1 focus-visible:ring-amber-400/60 focus-visible:outline-none",
 											active()
 												? "border-amber-400/40 bg-amber-400/15 text-amber-200"
 												: "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-slate-100",
@@ -415,7 +315,7 @@ export function ItemsView() {
 				</Tabs>
 
 				{/* Result Counter + Reset Filters */}
-				<div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+				<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
 					<span data-testid="items-result-count" class="font-mono tabular-nums">
 						Showing {filteredItems().length} of {catalog.items.length} Items
 					</span>
@@ -433,19 +333,11 @@ export function ItemsView() {
 			</section>
 
 			{/* Results Container */}
-			<section
-				data-testid="items-results"
-				data-layout={layout()}
-				class={[
-					layout() === "grid"
-						? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-						: "flex flex-col gap-2",
-				]}
-			>
+			<section data-testid="items-results" data-layout={layout()}>
 				<Show
 					when={filteredItems().length > 0}
 					fallback={
-						<div class="col-span-full rounded-xl border border-slate-800/80 bg-[#0d1422]/80 p-8 text-center">
+						<div class="rounded-xl border border-slate-800/80 bg-[#0d1422]/80 p-8 text-center">
 							<p class="text-sm font-medium text-slate-300">
 								No items match the current filters.
 							</p>
@@ -458,30 +350,90 @@ export function ItemsView() {
 						</div>
 					}
 				>
-					<For each={visibleItems()}>
-						{(item) => (
-							<ItemDirectoryEntry
-								item={item}
-								layout={layout()}
-								save={session.activeSave()}
-								sellValue={
-									item.sellValue > 0
-										? item.sellValue *
-											(catalog.tomeByItemId.has(item.id)
-												? sellMultipliers().tome
-												: sellMultipliers().base)
-										: item.sellValue
-								}
-							/>
-						)}
-					</For>
+					<Show
+						when={isGrouped()}
+						fallback={
+							<div class={listContainerClass()}>
+								<For each={visibleItems()}>
+									{(item) => (
+										<ItemDirectoryCard
+											item={item}
+											layout={layout()}
+											save={session.activeSave()}
+											sellValue={sellValueFor(item)}
+											showCategoryBadge={category() === "all"}
+										/>
+									)}
+								</For>
+							</div>
+						}
+					>
+						<div class="space-y-5">
+							<For each={ITEM_CATEGORY_GROUPS}>
+								{(group) => {
+									const groupVisible = createMemo(
+										() => visibleByCategory().get(group.id) ?? [],
+									);
+									const groupFull = createMemo(
+										() => fullGroupMap().get(group.id) ?? [],
+									);
+									return (
+										<Show when={groupVisible().length > 0}>
+											<section
+												data-testid={`items-section-${group.id}`}
+												class="space-y-2.5"
+											>
+												<div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+													<h2 class="font-display text-sm font-bold tracking-wide text-slate-200 uppercase">
+														{group.label}
+													</h2>
+													<span class="font-mono text-xs text-slate-400 tabular-nums">
+														<Show
+															when={isSaveMode()}
+															fallback={groupFull().length}
+														>
+															<Show
+																when={
+																	groupFull().length !==
+																	categoryCounts[group.id]
+																}
+																fallback={`${discoveredCounts()[group.id]} / ${categoryCounts[group.id]}`}
+															>
+																{groupFull().length} shown ·{" "}
+																{discoveredCounts()[group.id]} /{" "}
+																{categoryCounts[group.id]}
+															</Show>
+														</Show>
+													</span>
+												</div>
+
+												<div class={listContainerClass()}>
+													<For each={groupVisible()}>
+														{(item) => (
+															<ItemDirectoryCard
+																item={item}
+																layout={layout()}
+																save={session.activeSave()}
+																sellValue={sellValueFor(item)}
+																showCategoryBadge={false}
+															/>
+														)}
+													</For>
+												</div>
+											</section>
+										</Show>
+									);
+								}}
+							</For>
+						</div>
+					</Show>
 				</Show>
 			</section>
 
 			<LoadMoreSentinel
 				hasMore={itemScroll.hasMore()}
 				loadedCount={visibleItems().length}
-				totalCount={filteredItems().length}
+				totalCount={orderedItems().length}
 				onLoadMore={itemScroll.loadMore}
 				sentinelRef={itemScroll.setSentinelEl}
 				testId="items-load-more-sentinel"
