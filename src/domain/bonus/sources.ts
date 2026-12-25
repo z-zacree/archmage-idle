@@ -539,6 +539,10 @@ function registerLoadout(engine: BonusEngine, catalog: Catalog, save: EvaluatedS
 
 export function buildBonusEngine(catalog: Catalog, save: EvaluatedSave): BonusEngine {
 	const engine = new BonusEngine(catalog, save.activeWorldId);
+	if (save.isCodexSimulation) {
+		registerCauldron(engine, catalog, save);
+		return engine;
+	}
 	// Astral Web registers first so downstream strength multipliers (2934, 2942) are ready
 	registerAstralWeb(engine, catalog, save);
 	registerVipAndIap(engine, catalog, save);

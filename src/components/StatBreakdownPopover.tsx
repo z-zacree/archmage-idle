@@ -242,7 +242,7 @@ function ActiveStatBreakdownPopover(props: StatBreakdownPopoverProps) {
 
 						<div class="flex items-center justify-between border-t border-slate-800 pt-1.5 text-xs font-semibold">
 							<span class="text-slate-200">
-								{props.isCodexMode ? "Base Value" : "Effective Value"}
+								{props.isCodexMode && !hasFactors() ? "Base Value" : "Effective Value"}
 							</span>
 							<span class="font-mono text-amber-300 tabular-nums">{valueText()}</span>
 						</div>

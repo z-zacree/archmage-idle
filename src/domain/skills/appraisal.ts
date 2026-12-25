@@ -19,9 +19,10 @@ export function evaluateAppraisalData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): AppraisalData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
-	const appraisalState = save?.skills.get(SKILL_IDS.APPRAISAL);
-	const skillUnlocked = save ? Boolean(appraisalState?.unlocked) : true;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
+	const appraisalState = realSave?.skills.get(SKILL_IDS.APPRAISAL);
+	const skillUnlocked = realSave ? Boolean(appraisalState?.unlocked) : true;
 	const appraisalSkillLevel = appraisalState?.unlocked ? appraisalState.level : 1;
 
 	const identifyAction = catalog.actionById.get(ACTION_IDS.IDENTIFY_ARTIFACT);
@@ -38,13 +39,13 @@ export function evaluateAppraisalData(
 		? engine.evaluateGlobal(BONUS_IDS.CURIO_STUDY_XP, "archmage")
 		: createBaseBreakdown("Curio Study XP", 1, "multiplier");
 	const artifactStrength = getArtifactStrength(engine);
-	const equippedSkillingArtifactId = save?.raw.battle?.loadout?.skillingArtifactId ?? null;
+	const equippedSkillingArtifactId = realSave?.raw.battle?.loadout?.skillingArtifactId ?? null;
 	const sagesMonocleActive = Boolean(
-		save && equippedSkillingArtifactId === ITEM_IDS.SAGES_MONOCLE,
+		realSave && equippedSkillingArtifactId === ITEM_IDS.SAGES_MONOCLE,
 	);
 	const sagesMonocleXpBonus = sagesMonocleActive ? 0.25 * artifactStrength : 0;
 	const relicOfPreservationActive = Boolean(
-		save && equippedSkillingArtifactId === ITEM_IDS.RELIC_OF_PRESERVATION,
+		realSave && equippedSkillingArtifactId === ITEM_IDS.RELIC_OF_PRESERVATION,
 	);
 	const relicOfPreservationXpBonus = relicOfPreservationActive ? 0.25 * artifactStrength : 0;
 
@@ -55,7 +56,7 @@ export function evaluateAppraisalData(
 			const isCurioStudy = action.id === ACTION_IDS.STUDY_ARTIFACTS;
 			let stats = baseStats;
 
-			if (save && isCurioStudy) {
+			if (realSave && isCurioStudy) {
 				const extraParts: StatBreakdown[] = [baseStats.xp];
 				if (curioStudyXpBonus.factors.length > 0) extraParts.push(curioStudyXpBonus);
 				const extraFactors: BonusFactor[] = sagesMonocleActive
@@ -105,7 +106,7 @@ export function evaluateAppraisalData(
 		.sort((a, b) => (a.artifactLevel ?? 1) - (b.artifactLevel ?? 1) || a.id - b.id)
 		.map((loc) => {
 			const artifactLevel = loc.artifactLevel ?? 1;
-			const unlocked = save
+			const unlocked = realSave
 				? Boolean(skillUnlocked && appraisalSkillLevel >= artifactLevel)
 				: artifactLevel <= 1;
 			return {
@@ -116,7 +117,9 @@ export function evaluateAppraisalData(
 				curioId: loc.curioId,
 				uniqueArtifactPool: loc.uniqueArtifactPool,
 				unlocked,
-				ownedArtifactQty: save ? (save.inventory.get(loc.mysteriousArtifactId) ?? 0) : null,
+				ownedArtifactQty: realSave
+					? (realSave.inventory.get(loc.mysteriousArtifactId) ?? 0)
+					: null,
 			};
 		});
 
@@ -125,7 +128,7 @@ export function evaluateAppraisalData(
 		artifacts.filter((a) => !a.unlocked).length;
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		skillUnlocked,
 		appraisalSkillLevel,
 		identifyAction,

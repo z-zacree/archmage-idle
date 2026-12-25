@@ -15,7 +15,8 @@ export function evaluateSummoningData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): SummoningData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
 	const anchoringStats = evaluateActionStats(catalog, save, ANCHORING_ACTION_ID);
 	const spiritStrength = engine?.getSourceStrength("spirit") ?? 1;
 
@@ -29,8 +30,8 @@ export function evaluateSummoningData(
 		? engine.evaluateGlobal(BONUS_IDS.SPIRIT_ITEM_DISCOUNT, "archmage")
 		: createBaseBreakdown("Spirit Slotting Item Discount", 1, "multiplier");
 
-	const selectedMap = save?.raw.spirits?.selectedSpirits ?? {};
-	const unlockedSlotIds = new Set<number>(save?.raw.spirits?.unlockedSlotIds ?? [1]);
+	const selectedMap = realSave?.raw.spirits?.selectedSpirits ?? {};
+	const unlockedSlotIds = new Set<number>(realSave?.raw.spirits?.unlockedSlotIds ?? [1]);
 	unlockedSlotIds.add(1);
 
 	let slottedCount = 0;
@@ -40,22 +41,22 @@ export function evaluateSummoningData(
 	const slots: SpiritSlotView[] = catalog.spiritSlots.map((slot, idx) => {
 		const prevSlotId = idx > 0 ? catalog.spiritSlots[idx - 1].id : null;
 		const prevHasSlotted = prevSlotId != null && selectedMap[String(prevSlotId)] != null;
-		const slotUnlocked = save
+		const slotUnlocked = realSave
 			? unlockedSlotIds.has(slot.id) || prevHasSlotted
 			: slot.id === 1;
-		const selectedSpiritId = save ? (selectedMap[String(slot.id)] ?? null) : null;
+		const selectedSpiritId = realSave ? (selectedMap[String(slot.id)] ?? null) : null;
 		if (selectedSpiritId != null) slottedCount += 1;
 
 		const spirits: SpiritView[] = slot.spiritIds
 			.map((id) => catalog.spiritById.get(id))
 			.filter((sp): sp is NonNullable<typeof sp> => sp != null)
 			.map((sp) => {
-				const unlocked = save ? save.unlockedSpirits.has(sp.id) : sp.progressionLevel <= 1;
-				if (save && unlocked) unlockedSpiritsCount += 1;
+				const unlocked = realSave ? realSave.unlockedSpirits.has(sp.id) : sp.progressionLevel <= 1;
+				if (realSave && unlocked) unlockedSpiritsCount += 1;
 				const slotted = selectedSpiritId === sp.id;
-				const level = save ? (save.actionLevels.get(sp.backendActionId) ?? 1) : 1;
+				const level = realSave ? (realSave.actionLevels.get(sp.backendActionId) ?? 1) : 1;
 
-				if (save && slotted && level < 100) {
+				if (realSave && slotted && level < 100) {
 					activeSoulCostPerCycle += Math.max(1, Math.round(sp.progressionLevel * 4));
 				}
 
@@ -81,7 +82,7 @@ export function evaluateSummoningData(
 					bonusId: sp.bonusId,
 					bonusMode: sp.bonusMode,
 					unlocked,
-					permanentlyActive: Boolean(save && unlocked),
+					permanentlyActive: Boolean(realSave && unlocked),
 					slotted,
 					level,
 					progress,
@@ -113,7 +114,7 @@ export function evaluateSummoningData(
 	const totalSpiritsCount = catalog.spirits.length;
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		anchoringStats,
 		passiveCycleSeconds: 300,
 		passiveAnchorXpMultiplier,

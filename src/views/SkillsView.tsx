@@ -113,7 +113,7 @@ export function SkillsView() {
 	});
 
 	const bonusSummary = createMemo(() =>
-		evaluateSkillBonusSummary(catalog, session.activeSave(), selectedSkillId()),
+		evaluateSkillBonusSummary(catalog, session.effectiveSave(), selectedSkillId()),
 	);
 
 	const activeStation = createMemo(() => SPECIALIZED_STATIONS[selectedSkillId()]);

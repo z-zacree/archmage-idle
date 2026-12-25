@@ -7,6 +7,7 @@ import { Icon } from "../Icons";
 import { StatBreakdownPopover } from "../StatBreakdownPopover";
 import { GoldAmount } from "../ui/GoldAmount";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { CauldronPickerChip, ElixirPickerChip } from "./ElixirCauldronPickers";
 import { SkillMilestonesBar } from "./SkillMilestonesBar";
 
 export interface SkillHeaderProps {
@@ -26,12 +27,6 @@ export function SkillHeader(props: SkillHeaderProps) {
 		if (!st) return 0;
 		return (st.skillPoints / Math.max(1, st.maxSkillPoints)) * 100;
 	};
-
-	const hasSummaryChips = () =>
-		props.bonusSummary.fieldResearch != null ||
-		props.bonusSummary.mana != null ||
-		props.bonusSummary.activeElixir != null ||
-		props.bonusSummary.cauldron.active;
 
 	const unlockInfo = createMemo(() => {
 		const u = props.skill.unlock;
@@ -202,94 +197,69 @@ export function SkillHeader(props: SkillHeaderProps) {
 				)}
 			</Show>
 
-			{/* Skill-Specific Summary Strip */}
-			<Show when={hasSummaryChips()}>
-				<div class="mt-2.5 flex flex-wrap gap-2">
-					<Show when={props.bonusSummary.fieldResearch}>
-						{(fr) => (
-							<div
-								data-testid="field-research-summary"
-								class="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-400/25 bg-indigo-500/8 px-2.5 py-1 text-xs"
-							>
-								<span class="font-medium text-indigo-200">Field Research</span>
-								<span class="font-mono text-slate-200 tabular-nums">
-									Stock: {fr().stock.toLocaleString()}
-								</span>
-								<span class="text-slate-600">·</span>
-								<span class="font-mono text-amber-200 tabular-nums">
-									{fr().unlocked
-										? `Rate ${fr().spendRate} (×${fr().rateMultiplier.toFixed(2)} speed, max ×${1 + fr().maxBoost})`
-										: `Locked (max ×${1 + fr().maxBoost})`}
-								</span>
-							</div>
-						)}
-					</Show>
-
-					<Show when={props.bonusSummary.mana}>
-						{(m) => (
-							<div
-								data-testid="attunement-mana-summary"
-								class="flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-400/25 bg-sky-500/8 px-2 py-1 text-xs"
-							>
-								<StatBreakdownPopover
-									testId="attunement-max-mana"
-									shortLabel="Mana Pool"
-									breakdown={m().maxMana}
-									displayValue={formatInt(m().maxMana.effectiveValue)}
-									isCodexMode={session.activeSave() === null}
-									tone="sky"
-								/>
-								<StatBreakdownPopover
-									testId="attunement-mana-regen"
-									shortLabel="Regen/s"
-									breakdown={m().manaRegen}
-									displayValue={`${Number(m().manaRegen.effectiveValue.toFixed(2))}/s`}
-									isCodexMode={session.activeSave() === null}
-									tone="sky"
-								/>
-								<StatBreakdownPopover
-									testId="attunement-pulse-dmg"
-									shortLabel="Arcane Pulse"
-									breakdown={m().arcanePulseFlatDamage}
-									displayValue={`+${Math.round(m().arcanePulseFlatDamage.effectiveValue)}`}
-									isCodexMode={session.activeSave() === null}
-									tone="amber"
-								/>
-							</div>
-						)}
-					</Show>
-
-					<Show when={props.bonusSummary.activeElixir}>
-						{(el) => (
-							<a
-								href={`/items/${el().itemId}`}
-								data-testid="active-elixir-badge"
-								class="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/30 bg-purple-500/10 px-2.5 py-1 text-xs text-purple-200 hover:border-purple-400/60"
-							>
-								<span class="font-medium">Elixir: {el().name}</span>
-								<span class="font-mono text-[11px] tabular-nums">
-									({el().ownedQty.toLocaleString()} owned)
-								</span>
-							</a>
-						)}
-					</Show>
-
-					<Show when={props.bonusSummary.cauldron.active}>
+			{/* Skill-Specific Summary Strip & Interactive Elixir / Cauldron Pickers */}
+			<div class="mt-2.5 flex flex-wrap gap-2">
+				<Show when={props.bonusSummary.fieldResearch}>
+					{(fr) => (
 						<div
-							data-testid="active-cauldron-badge"
-							class="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs text-amber-200"
+							data-testid="field-research-summary"
+							class="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-400/25 bg-indigo-500/8 px-2.5 py-1 text-xs"
 						>
-							<Icon name="flame" class="h-3.5 w-3.5" />
-							<span>
-								Cauldron T{props.bonusSummary.cauldron.tier + 1}:{" "}
-								<strong class="font-mono tabular-nums">
-									{props.bonusSummary.cauldron.buffLabel}
-								</strong>
+							<span class="font-medium text-indigo-200">Field Research</span>
+							<span class="font-mono text-slate-200 tabular-nums">
+								Stock: {fr().stock.toLocaleString()}
+							</span>
+							<span class="text-slate-600">·</span>
+							<span class="font-mono text-amber-200 tabular-nums">
+								{fr().unlocked
+									? `Rate ${fr().spendRate} (×${fr().rateMultiplier.toFixed(2)} speed, max ×${1 + fr().maxBoost})`
+									: `Locked (max ×${1 + fr().maxBoost})`}
 							</span>
 						</div>
-					</Show>
-				</div>
-			</Show>
+					)}
+				</Show>
+
+				<Show when={props.bonusSummary.mana}>
+					{(m) => (
+						<div
+							data-testid="attunement-mana-summary"
+							class="flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-400/25 bg-sky-500/8 px-2 py-1 text-xs"
+						>
+							<StatBreakdownPopover
+								testId="attunement-max-mana"
+								shortLabel="Mana Pool"
+								breakdown={m().maxMana}
+								displayValue={formatInt(m().maxMana.effectiveValue)}
+								isCodexMode={session.activeSave() === null}
+								tone="sky"
+							/>
+							<StatBreakdownPopover
+								testId="attunement-mana-regen"
+								shortLabel="Regen/s"
+								breakdown={m().manaRegen}
+								displayValue={`${Number(m().manaRegen.effectiveValue.toFixed(2))}/s`}
+								isCodexMode={session.activeSave() === null}
+								tone="sky"
+							/>
+							<StatBreakdownPopover
+								testId="attunement-pulse-dmg"
+								shortLabel="Arcane Pulse"
+								breakdown={m().arcanePulseFlatDamage}
+								displayValue={`+${Math.round(m().arcanePulseFlatDamage.effectiveValue)}`}
+								isCodexMode={session.activeSave() === null}
+								tone="amber"
+							/>
+						</div>
+					)}
+				</Show>
+
+				<ElixirPickerChip
+					skillId={props.skill.id}
+					activeElixir={props.bonusSummary.activeElixir}
+				/>
+
+				<CauldronPickerChip cauldron={props.bonusSummary.cauldron} />
+			</div>
 
 			{/* Collapsible Skill Milestones (Lv 10 -> 100) */}
 			<SkillMilestonesBar

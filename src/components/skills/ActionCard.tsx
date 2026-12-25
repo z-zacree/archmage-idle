@@ -59,7 +59,7 @@ export interface ActionCardProps {
 export function ActionCard(props: ActionCardProps) {
 	const session = useSession();
 	const stats = createMemo(() =>
-		evaluateActionStats(session.catalog, session.activeSave(), props.action.id),
+		evaluateActionStats(session.catalog, session.effectiveSave(), props.action.id),
 	);
 
 	const baseUnlockGold = () => getUnlockGold(props.action);

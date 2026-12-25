@@ -1,14 +1,36 @@
-import { createContext, createSignal, useContext } from "solid-js";
+import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Catalog } from "../domain/catalog";
 import { type CompanionSession, getLoadedRuntime } from "../domain/catalogLoader";
 import type { StorageAdapter } from "../domain/session";
 import { parsePersistedSession, STORAGE_KEY } from "../domain/sessionStorage";
+import {
+	applySimulationOverrides,
+	type CauldronConfig,
+	cauldronConfigsEqual,
+	EMPTY_SIMULATION_OVERRIDES,
+	getDefaultCauldronConfig,
+	getDefaultSkillElixirId,
+	type SimulationOverrides,
+} from "../domain/simulationOverrides";
 import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
 
 export interface SessionContextValue {
 	readonly catalog: Catalog;
+	/** The real loaded save (null in Codex mode). Never mutated by what-if overrides. */
 	activeSave: () => EvaluatedSave | null;
+	/**
+	 * Effective save used for skill/action calculations — reflects active Elixir & Cauldron
+	 * overrides on top of `activeSave()`, or a lightweight Codex simulation save when
+	 * overrides are active in Codex mode.
+	 */
+	effectiveSave: () => EvaluatedSave | null;
+	overrides: () => SimulationOverrides;
+	setSkillElixirOverride: (skillId: number, elixirId: number | null) => void;
+	resetSkillElixirOverride: (skillId: number) => void;
+	setCauldronOverride: (config: CauldronConfig) => void;
+	resetCauldronOverride: () => void;
+	resetAllOverrides: () => void;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
 	importDialogOpen: () => boolean;
@@ -25,7 +47,7 @@ export interface SessionContextValue {
 	clearActiveSave: () => void;
 	/** Reactive helper returning owned item count when a Save Snapshot is loaded, or null in Codex mode. */
 	ownedQty: (itemId: number) => number | null;
-	/** Reactive helper running any pure domain evaluator against `(catalog, activeSave())`. */
+	/** Reactive helper running any pure domain evaluator against `(catalog, effectiveSave())`. */
 	evaluate: <T>(fn: (catalog: Catalog, save: EvaluatedSave | null) => T) => T;
 }
 
@@ -84,16 +106,22 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 	}
 
 	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(initialActiveSave);
+	const [overrides, setOverrides] = createSignal<SimulationOverrides>(EMPTY_SIMULATION_OVERRIDES);
 	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(initialActiveId);
 	const [snapshots, setSnapshots] = createSignal<SaveSnapshot[]>(initialSnapshots);
 	const [importDialogOpen, setImportDialogOpen] = createSignal(false);
 	const [dismissedMismatchKey, setDismissedMismatchKey] = createSignal<string | null>(null);
 
-	const syncFromSession = () => {
+	const effectiveSave = createMemo(() => applySimulationOverrides(activeSave(), overrides()));
+
+	const syncFromSession = (resetOverrides = false) => {
 		const session = ensureSession();
 		setActiveSave(session.getActiveSave());
 		setActiveSnapshotId(session.getActiveSnapshotId());
 		setSnapshots([...session.getSnapshots()]);
+		if (resetOverrides) {
+			setOverrides(EMPTY_SIMULATION_OVERRIDES);
+		}
 	};
 
 	const getCatalogOrThrow = (): Catalog => {
@@ -109,6 +137,41 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			return getCatalogOrThrow();
 		},
 		activeSave,
+		effectiveSave,
+		overrides,
+		setSkillElixirOverride: (skillId: number, elixirId: number | null) => {
+			const defaultId = getDefaultSkillElixirId(getCatalogOrThrow(), activeSave(), skillId);
+			setOverrides((prev) => {
+				const nextMap = { ...prev.elixirsBySkill };
+				if (elixirId === defaultId) {
+					delete nextMap[skillId];
+				} else {
+					nextMap[skillId] = elixirId;
+				}
+				return { ...prev, elixirsBySkill: nextMap };
+			});
+		},
+		resetSkillElixirOverride: (skillId: number) => {
+			setOverrides((prev) => {
+				if (!(skillId in prev.elixirsBySkill)) return prev;
+				const nextMap = { ...prev.elixirsBySkill };
+				delete nextMap[skillId];
+				return { ...prev, elixirsBySkill: nextMap };
+			});
+		},
+		setCauldronOverride: (config: CauldronConfig) => {
+			const def = getDefaultCauldronConfig(activeSave());
+			setOverrides((prev) => ({
+				...prev,
+				cauldron: cauldronConfigsEqual(config, def) ? null : { ...config },
+			}));
+		},
+		resetCauldronOverride: () => {
+			setOverrides((prev) => (prev.cauldron === null ? prev : { ...prev, cauldron: null }));
+		},
+		resetAllOverrides: () => {
+			setOverrides(EMPTY_SIMULATION_OVERRIDES);
+		},
 		activeSnapshotId,
 		snapshots,
 		importDialogOpen,
@@ -125,7 +188,7 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			}
 			try {
 				ensureSession().importSave(rawText, customName);
-				syncFromSession();
+				syncFromSession(true);
 				setDismissedMismatchKey(null);
 				return { ok: true };
 			} catch (err) {
@@ -143,27 +206,28 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		},
 		restoreSnapshot: (snapshotId: string) => {
 			ensureSession().restoreSnapshot(snapshotId);
-			syncFromSession();
+			syncFromSession(true);
 			setDismissedMismatchKey(null);
 		},
 		renameSnapshot: (snapshotId: string, name: string) => {
 			ensureSession().renameSnapshot(snapshotId, name);
-			syncFromSession();
+			syncFromSession(false);
 		},
 		deleteSnapshot: (snapshotId: string) => {
+			const wasActive = activeSnapshotId() === snapshotId;
 			ensureSession().deleteSnapshot(snapshotId);
-			syncFromSession();
+			syncFromSession(wasActive);
 		},
 		clearActiveSave: () => {
 			ensureSession().clearActiveSave();
-			syncFromSession();
+			syncFromSession(true);
 		},
 		ownedQty: (itemId: number) => {
 			const save = activeSave();
 			return save ? (save.inventory.get(itemId) ?? 0) : null;
 		},
 		evaluate: <T,>(fn: (c: Catalog, save: EvaluatedSave | null) => T): T => {
-			const save = activeSave();
+			const save = effectiveSave();
 			const saveKey: object = save ?? CODEX_EVAL_KEY;
 			let byFn = evalCacheBySave.get(saveKey);
 			if (!byFn) {

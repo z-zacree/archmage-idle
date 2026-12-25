@@ -47,10 +47,11 @@ export function evaluateChronomancyData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): ChronomancyData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
 	const chronoActions = catalog.actionsBySkillId.get(SKILL_IDS.CHRONOMANCY) ?? [];
 
-	const rawLevels = CHRONO_ERAS.map((e) => (save ? (save.eraLevels[e.id] ?? 0) : 0));
+	const rawLevels = CHRONO_ERAS.map((e) => (realSave ? (realSave.eraLevels[e.id] ?? 0) : 0));
 	const minEraLevel = Math.min(...rawLevels);
 	const eras: ChronomancyEraView[] = CHRONO_ERAS.map((e, idx) => ({
 		id: e.id,
@@ -59,11 +60,11 @@ export function evaluateChronomancyData(
 		maxLevel: 100,
 		isLeastStable: rawLevels[idx] === minEraLevel,
 	}));
-	const totalStability = save ? save.totalEraStability : 0;
+	const totalStability = realSave ? realSave.totalEraStability : 0;
 
 	let expRatio = 0;
-	if (save) {
-		const sumAl = chronoActions.reduce((s, a) => s + (save.actionLevels.get(a.id) ?? 1), 0);
+	if (realSave) {
+		const sumAl = chronoActions.reduce((s, a) => s + (realSave.actionLevels.get(a.id) ?? 1), 0);
 		expRatio = clamp(sumAl / (Math.max(1, chronoActions.length) * 100), 0, 1);
 	}
 
@@ -77,7 +78,7 @@ export function evaluateChronomancyData(
 	const baseEcho = Math.min(oddLevels * 0.0015, 0.3);
 
 	const eraEchoBonus: StatBreakdown =
-		!save || !eraEchoMultBd
+		!realSave || !eraEchoMultBd
 			? createBaseBreakdown("Era Stability Echo", 0, "percent")
 			: {
 					label: "Era Stability Echo",
@@ -91,7 +92,7 @@ export function evaluateChronomancyData(
 					note: `${oddLevels} odd Stability levels × 0.15% (cap 30% base)`,
 				};
 
-	const eraCastSpeedBonus: StatBreakdown = !save
+	const eraCastSpeedBonus: StatBreakdown = !realSave
 		? createBaseBreakdown("Era Wizard Cast Speed", 0, "percent")
 		: {
 				...createBaseBreakdown("Era Wizard Cast Speed", castSpeedBonus, "percent"),
@@ -134,7 +135,7 @@ export function evaluateChronomancyData(
 				return { action, stats, targetLabel, warpMultiplier: null };
 			}
 			const { baseMult, maxMult } = action.warpSpec;
-			if (!save) {
+			if (!realSave) {
 				return {
 					action,
 					stats,
@@ -166,14 +167,30 @@ export function evaluateChronomancyData(
 			const timeCrystalCost =
 				action.itemInputs.find((i) => i.itemId === ITEM_IDS.TIME_CRYSTAL)?.amount ?? 0;
 
-			if (!save) {
+			if (!realSave) {
+				const stabilityPerCompletion =
+					stats.output.factors.length > 0
+						? {
+								...combineBreakdown(
+									"Stability / Completion",
+									100,
+									[stats.output],
+									[],
+									"flat",
+									targetEraIds.length > 1
+										? `Split evenly across ${targetEraIds.length} eras`
+										: undefined,
+								),
+								effectiveValue: Number((100 * stats.output.effectiveValue).toFixed(1)),
+							}
+						: createBaseBreakdown("Stability / Completion", 100, "flat");
 				return {
 					action,
 					stats,
 					targetEraIds,
 					targetEraLabels,
 					timeCrystalCost,
-					stabilityPerCompletion: createBaseBreakdown("Stability / Completion", 100, "flat"),
+					stabilityPerCompletion,
 				};
 			}
 
@@ -214,7 +231,7 @@ export function evaluateChronomancyData(
 		stabilizeActions.filter((a) => !a.stats.unlocked).length;
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		eras,
 		totalStability,
 		maxStability: 400,

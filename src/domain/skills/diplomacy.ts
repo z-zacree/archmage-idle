@@ -22,14 +22,15 @@ export function evaluateDiplomacyData(
 	catalog: Catalog,
 	save: EvaluatedSave | null,
 ): DiplomacyData {
-	const engine = save ? getBonusEngine(catalog, save) : undefined;
-	const dipState = save?.skills.get(SKILL_IDS.DIPLOMACY);
-	const skillUnlocked = save ? Boolean(dipState?.unlocked) : true;
+	const realSave = save?.isCodexSimulation ? null : save;
+	const engine = realSave ? getBonusEngine(catalog, realSave) : undefined;
+	const dipState = realSave?.skills.get(SKILL_IDS.DIPLOMACY);
+	const skillUnlocked = realSave ? Boolean(dipState?.unlocked) : true;
 	const diplomacySkillLevel = dipState?.unlocked ? dipState.level : 1;
 
-	const rangeLevel = Number(save?.raw.shop?.diplomacyRangeLevel ?? 0);
-	const spilloverLevel = Number(save?.raw.shop?.diplomacySpilloverLevel ?? 0);
-	const hasVip5 = (save?.raw.iap?.purchasedPacks ?? []).includes(IAP_PACK_IDS.VIP_5);
+	const rangeLevel = Number(realSave?.raw.shop?.diplomacyRangeLevel ?? 0);
+	const spilloverLevel = Number(realSave?.raw.shop?.diplomacySpilloverLevel ?? 0);
+	const hasVip5 = (realSave?.raw.iap?.purchasedPacks ?? []).includes(IAP_PACK_IDS.VIP_5);
 
 	const spilloverTiers = [
 		{ distance: 1, percent: 50, active: spilloverLevel >= 1, source: "Shop Spillover Lv 1" },
@@ -37,10 +38,10 @@ export function evaluateDiplomacyData(
 		{ distance: 3, percent: 5, active: hasVip5, source: "VIP 5" },
 	];
 
-	const globalEnemyHpReduction = computeDiplomacyEnemyHpReduction(save, engine);
+	const globalEnemyHpReduction = computeDiplomacyEnemyHpReduction(realSave, engine);
 
 	// accessibleLocations already includes conqueredLocations + loc 1
-	const seedLocations = save ? save.accessibleLocations : [1];
+	const seedLocations = realSave ? realSave.accessibleLocations : [1];
 	const inRangeSet = computeLocationsWithinHops(catalog, seedLocations, Math.max(0, rangeLevel));
 
 	const itemCostMult = engine
@@ -51,11 +52,11 @@ export function evaluateDiplomacyData(
 		: null;
 
 	const locations = catalog.locations.map((loc) => {
-		const status = getLocationStatus(loc.id, save);
+		const status = getLocationStatus(loc.id, realSave);
 		const inRange = inRangeSet.has(loc.id);
-		const unlocked = save ? Boolean(skillUnlocked && inRange) : loc.id === 1;
-		const diplomacyLevel = save
-			? (save.locationLevels.get(`${SKILL_IDS.DIPLOMACY}:${loc.id}`) ?? 1)
+		const unlocked = realSave ? Boolean(skillUnlocked && inRange) : loc.id === 1;
+		const diplomacyLevel = realSave
+			? (realSave.locationLevels.get(`${SKILL_IDS.DIPLOMACY}:${loc.id}`) ?? 1)
 			: 1;
 		const stats = evaluateActionStats(catalog, save, ACTION_IDS.DIPLOMACY_NEGOTIATE, {
 			actionLevel: diplomacyLevel,
@@ -95,15 +96,15 @@ export function evaluateDiplomacyData(
 
 		const locBaseXp = Math.floor(10 + loc.difficulty * 2);
 
-		if (!save || !engine || !frontierXpBd) {
-			if (dungeonXpFactor.length > 0) {
+		if (!realSave || !engine || !frontierXpBd) {
+			if (dungeonXpFactor.length > 0 || stats.xp.factors.length > 0) {
 				const rawXp = combineBreakdown(
 					"Diplomacy XP",
 					locBaseXp,
 					[stats.xp],
 					dungeonXpFactor,
 					"xp",
-					"Dungeon grants ×2 base Diplomacy XP",
+					dungeonXpFactor.length > 0 ? "Dungeon grants ×2 base Diplomacy XP" : undefined,
 				);
 				xpBreakdown = { ...rawXp, effectiveValue: Math.floor(rawXp.effectiveValue) };
 			} else {
@@ -167,7 +168,7 @@ export function evaluateDiplomacyData(
 				};
 			}
 
-			enemyDpsReduction = computeDiplomacyEnemyDpsReduction(save, loc.id, engine).total;
+			enemyDpsReduction = computeDiplomacyEnemyDpsReduction(realSave, loc.id, engine).total;
 		}
 
 		return {
@@ -188,7 +189,7 @@ export function evaluateDiplomacyData(
 	const lockedCount = locations.filter((l) => !l.unlocked).length;
 
 	return {
-		isCodexMode: save === null,
+		isCodexMode: realSave === null,
 		skillUnlocked,
 		diplomacySkillLevel,
 		rangeLevel,

@@ -656,6 +656,67 @@ function computeActionStats(
 		};
 	}
 
+	if (save.isCodexSimulation) {
+		const engine = getBonusEngine(catalog, save);
+		const elixir = getActiveSkillElixir(catalog, save, action.skillId, engine);
+		const emptyProjected = new Map<number, BonusFactor[]>();
+		const rateRes = evaluateRateAndCompression(
+			catalog,
+			save,
+			engine,
+			action,
+			actor,
+			options.actionLevel ?? 1,
+			emptyProjected,
+			elixir,
+		);
+		const coreRes = evaluateCoreActionOutputs(
+			engine,
+			action,
+			actor,
+			options.actionLevel ?? 1,
+			emptyProjected,
+			elixir,
+			rateRes.compression,
+			false,
+		);
+		return {
+			actionId: action.id,
+			skillId: action.skillId,
+			actor,
+			isCodexMode: true,
+			actionLevel: options.actionLevel ?? 1,
+			unlocked: action.progressionLevel <= 1,
+			rate: rateRes.rate,
+			duration: rateRes.duration,
+			durationMs: rateRes.durationMs,
+			rawDurationMs: rateRes.rawDurationMs,
+			compression: rateRes.compression,
+			xp: coreRes.xp,
+			output: coreRes.output,
+			preserve: coreRes.preserve,
+			preserveCap: coreRes.preserveCap,
+			preserveApplicable,
+			echo: coreRes.echo,
+			successRate:
+				action.successRate != null
+					? createBaseBreakdown("Brew Success Rate", action.successRate, "percent")
+					: null,
+			manaCost:
+				action.manaCost != null
+					? createBaseBreakdown("Mana Cost", action.manaCost, "mana")
+					: null,
+			chromaticChance:
+				action.chromaticRuneId != null
+					? createBaseBreakdown("Chromatic Rune Chance", 0, "percent")
+					: null,
+			wizardXp:
+				action.skillId === SKILL_IDS.ACADEMY
+					? createBaseBreakdown("Wizard XP", 10, "xp")
+					: null,
+		};
+	}
+
 	const engine = getBonusEngine(catalog, save);
 	const actionLevel = clamp(
 		Math.floor(options.actionLevel ?? save.actionLevels.get(action.id) ?? 1),

@@ -63,6 +63,43 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await page.keyboard.press("Escape");
 		await expect(popover).toBeHidden();
 
+		// Interactive Elixir & Cauldron pickers work in Codex mode across skills and update stats live
+		await expect(page.getByTestId("active-elixir-badge")).toContainText("Elixir: None");
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron: Off");
+		const baseXpText = await page.getByTestId("stat-xp-1").textContent();
+
+		await page.getByTestId("active-elixir-badge").click();
+		await page.getByTestId("elixir-option-862").click(); // Greater Wisp Elixir (x1.25 XP)
+		await expect(page.getByTestId("active-elixir-badge")).toContainText("Greater Wisp Elixir");
+
+		await page.getByTestId("active-cauldron-badge").click();
+		await page.getByTestId("cauldron-element-fire").click();
+		await page.getByTestId("cauldron-tier-6").click();
+		await page.getByTestId("cauldron-hearth-toggle").click();
+		await page.getByTestId("cauldron-crucible-toggle").click();
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T6");
+		await page.keyboard.press("Escape");
+
+		const boostedXpText = await page.getByTestId("stat-xp-1").textContent();
+		expect(boostedXpText).not.toBe(baseXpText);
+
+		// Cauldron persists globally on specialized skills (e.g. Scavenging) while Elixir stays per-skill
+		await page.getByTestId("skill-rail-12").click();
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T6");
+		await expect(page.getByTestId("active-elixir-badge")).toContainText("Elixir: None");
+
+		// Reset Cauldron and return to Research to reset Research Elixir
+		await page.getByTestId("active-cauldron-badge").click();
+		await page.getByTestId("cauldron-reset-btn").click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron: Off");
+
+		await page.getByTestId("skill-rail-1").click();
+		await page.getByTestId("active-elixir-badge").click();
+		await page.getByTestId("elixir-reset-btn").click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("stat-xp-1")).toHaveText(baseXpText ?? "");
+
 		// Switch to Runecraft (3) -> URL updates, category pills filter Tomes vs Fire
 		await page.getByTestId("skill-rail-3").click();
 		await expect(page).toHaveURL(/\/skills\?skill=3/);
@@ -211,6 +248,33 @@ test.describe("Bonus Engine, Stat Breakdown Popovers & Core Card-Grid Skills Vie
 		await expect(page.getByTestId("active-elixir-badge")).toContainText("Elder Scholar");
 		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T6");
 		await expect(page.getByTestId("field-research-summary")).toContainText("×6.00");
+
+		// Simulate unowned Primordial Ember Elixir & toggle Cauldron Off, verify live stat updates, then Reset to save defaults
+		const defaultTimeText = await page.getByTestId("stat-time-1").textContent();
+		const defaultXpText = await page.getByTestId("stat-xp-1").textContent();
+		await page.getByTestId("active-elixir-badge").click();
+		await page.getByTestId("elixir-option-871").click(); // Primordial Ember Elixir (0 owned)
+		await expect(page.getByTestId("active-elixir-badge")).toContainText(
+			"Primordial Ember Elixir",
+		);
+		await expect(page.getByTestId("active-elixir-badge")).toContainText("(0 owned)");
+		await expect(page.getByTestId("stat-time-1")).not.toHaveText(defaultTimeText ?? "");
+
+		await page.getByTestId("active-cauldron-badge").click();
+		await page.getByTestId("cauldron-active-toggle").click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron: Off");
+		await expect(page.getByTestId("stat-xp-1")).not.toHaveText(defaultXpText ?? "");
+
+		await page.getByTestId("active-elixir-badge").click();
+		await page.getByTestId("elixir-reset-btn").click();
+		await page.keyboard.press("Escape");
+		await page.getByTestId("active-cauldron-badge").click();
+		await page.getByTestId("cauldron-reset-btn").click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("active-elixir-badge")).toContainText("Elder Scholar");
+		await expect(page.getByTestId("active-cauldron-badge")).toContainText("Cauldron T6");
+		await expect(page.getByTestId("stat-xp-1")).toHaveText(defaultXpText ?? "");
 
 		// Owned quantity shows on structured Item row inside Study Basics card
 		await expect(
