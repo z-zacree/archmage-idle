@@ -1,46 +1,16 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, lazy, Loading, Show } from "solid-js";
 import { catalogOverview } from "virtual:catalog-overview";
 import { Icon } from "../components/Icons";
 import { CustomTooltip } from "../components/ui/CustomTooltip";
 import { DEFAULT_WORLD_ID } from "../domain/ids";
-import { computeSnapshotDiff } from "../domain/sessionStorage";
 import { useSession } from "../state/sessionContext";
 
-function formatSigned(val: number, decimals = 0): string {
-	const rounded = decimals > 0 ? Number(val.toFixed(decimals)) : Math.round(val);
-	if (rounded > 0)
-		return `+${decimals > 0 ? rounded.toFixed(decimals) : rounded.toLocaleString()}`;
-	if (rounded < 0) return decimals > 0 ? rounded.toFixed(decimals) : rounded.toLocaleString();
-	return "0";
-}
+const SnapshotHistoryChart = lazy(() => import("../components/SnapshotHistoryChart"), {
+	export: "SnapshotHistoryChart",
+});
 
 export function OverviewView() {
 	const session = useSession();
-	const [selectedBaselineId, setSelectedBaselineId] = createSignal<string>("");
-
-	const otherSnapshots = createMemo(() => {
-		const activeId = session.activeSnapshotId();
-		return session.snapshots().filter((s) => s.id !== activeId);
-	});
-
-	const activeSnapshot = createMemo(() => {
-		const activeId = session.activeSnapshotId();
-		return session.snapshots().find((s) => s.id === activeId) ?? null;
-	});
-
-	const baselineSnapshot = createMemo(() => {
-		const others = otherSnapshots();
-		if (others.length === 0) return null;
-		const chosen = selectedBaselineId();
-		return others.find((s) => s.id === chosen) ?? others[0];
-	});
-
-	const snapshotDiff = createMemo(() => {
-		const cur = activeSnapshot();
-		const base = baselineSnapshot();
-		if (!cur || !base) return null;
-		return computeSnapshotDiff(cur.summary, base.summary);
-	});
 
 	const alteredWorldLabel = createMemo(() => {
 		const save = session.activeSave();
@@ -243,111 +213,22 @@ export function OverviewView() {
 								</div>
 							</div>
 
-							{/* Compare vs. Snapshot Diff Card */}
-							<div
-								data-testid="snapshot-diff-card"
-								class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4"
+							{/* Absolute 0-100% Multi-Line Snapshot Progress Graph */}
+							<Loading
+								fallback={
+									<div class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4" />
+								}
 							>
-								<div class="flex flex-wrap items-center justify-between gap-2">
-									<h2 class="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
-										<Icon name="history" class="h-3.5 w-3.5 text-sky-400" />
-										<span>Compare vs. Snapshot</span>
-									</h2>
-									<Show when={otherSnapshots().length > 0}>
-										<select
-											aria-label="Baseline Save Snapshot"
-											value={baselineSnapshot()?.id ?? ""}
-											onChange={(e) =>
-												setSelectedBaselineId(e.currentTarget.value)
-											}
-											class="w-full max-w-full truncate rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 sm:w-auto sm:max-w-56"
-										>
-											<For each={otherSnapshots()}>
-												{(snap) => (
-													<option value={snap.id}>{snap.name}</option>
-												)}
-											</For>
-										</select>
-									</Show>
-								</div>
-
-								<Show
-									when={snapshotDiff()}
-									fallback={
-										<div class="mt-6 rounded-lg border border-slate-800/80 bg-slate-900/40 p-4 text-center text-xs text-slate-400">
-											Import a second save export later to see live deltas
-											across Completion %, Skill Levels, Conquered Locations,
-											Gold, and Owned Items.
-										</div>
-									}
-								>
-									{(diff) => (
-										<div class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">
-													Completion %
-												</div>
-												<div
-													data-testid="diff-completion"
-													class="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums"
-												>
-													{formatSigned(diff().completionPercentDelta, 2)}
-													%
-												</div>
-											</div>
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">
-													Skill Levels Σ
-												</div>
-												<div
-													data-testid="diff-skills"
-													class="mt-0.5 font-mono text-sm font-semibold text-indigo-300 tabular-nums"
-												>
-													{formatSigned(diff().sumSkillLevelsDelta)}
-												</div>
-											</div>
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">
-													Locations
-												</div>
-												<div
-													data-testid="diff-locations"
-													class="mt-0.5 font-mono text-sm font-semibold text-emerald-300 tabular-nums"
-												>
-													{formatSigned(diff().conqueredLocationsDelta)}
-												</div>
-											</div>
-											<div class="rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5">
-												<div class="text-[11px] text-slate-400">Gold</div>
-												<div
-													data-testid="diff-gold"
-													class="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-semibold text-amber-200 tabular-nums"
-												>
-													<span>{formatSigned(diff().goldDelta)}</span>
-													<Icon
-														name="coins"
-														class="h-3.5 w-3.5 shrink-0"
-													/>
-												</div>
-											</div>
-											<div class="col-span-2 rounded-lg border border-slate-800/90 bg-slate-900/60 p-2.5 sm:col-span-2">
-												<div class="text-[11px] text-slate-400">
-													Owned Items
-												</div>
-												<div
-													data-testid="diff-items"
-													class="mt-0.5 font-mono text-sm font-semibold text-sky-300 tabular-nums"
-												>
-													{formatSigned(diff().ownedDistinctItemsDelta)}{" "}
-													types (
-													{formatSigned(diff().totalItemUnitsDelta)}{" "}
-													units)
-												</div>
-											</div>
-										</div>
-									)}
-								</Show>
-							</div>
+								<SnapshotHistoryChart
+									snapshots={session.snapshots()}
+									activeSnapshotId={session.activeSnapshotId()}
+									totals={{
+										maxSkillLevels: catalogOverview.skills.length * 100,
+										totalLocations: catalogOverview.locationCount,
+										totalItems: save().completion.totalItems,
+									}}
+								/>
+							</Loading>
 						</section>
 					</>
 				)}
