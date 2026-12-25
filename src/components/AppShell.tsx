@@ -71,7 +71,7 @@ export function AppShell(props: {
 				data-testid="app-header"
 				class="z-20 shrink-0 border-b border-slate-800/80 bg-[#090e19]/98"
 			>
-				<div class="mx-auto flex h-13 w-full max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
+				<div class="mx-auto flex h-13 w-full max-w-8xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5">
 					{/* Brand + Desktop/Split-View Primary Navigation */}
 					<div class="flex min-w-0 items-center gap-3 md:gap-5">
 						<a href="/" class="flex shrink-0 items-center gap-2">
@@ -222,7 +222,7 @@ export function AppShell(props: {
 					role="status"
 					class="shrink-0 border-b border-amber-400/35 bg-amber-400/12 text-xs text-amber-100"
 				>
-					<div class="mx-auto flex w-full max-w-7xl items-start justify-between gap-2 px-3 py-2 sm:items-center sm:px-5">
+					<div class="mx-auto flex w-full max-w-8xl items-start justify-between gap-2 px-3 py-2 sm:items-center sm:px-5">
 						<div class="flex min-w-0 items-start gap-2 sm:items-center">
 							<Icon
 								name="warning"
@@ -254,7 +254,7 @@ export function AppShell(props: {
 			</Show>
 
 			<div data-testid="app-scroll-container" class="min-h-0 flex-1 overflow-y-auto">
-				<main class="mx-auto w-full max-w-7xl px-3 py-4 pb-20 sm:p-5">{props.children}</main>
+				<main class="mx-auto w-full max-w-8xl px-3 py-4 pb-20 sm:p-5">{props.children}</main>
 			</div>
 
 			{/* Mobile Fixed Bottom Tab Bar (<640px) */}

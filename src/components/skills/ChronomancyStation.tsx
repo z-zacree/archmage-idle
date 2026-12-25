@@ -107,7 +107,7 @@ export function ChronomancyStation(props: {
 						Chrono AL Ratio: {(data().expRatio * 100).toFixed(1)}%
 					</span>
 				</div>
-				<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+				<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 					<For each={visibleWarps()}>
 						{(warp) => {
 							const isLocked = () => !warp.stats.unlocked;
@@ -216,7 +216,7 @@ export function ChronomancyStation(props: {
 				<h3 class="text-xs font-semibold tracking-wider text-slate-300 uppercase">
 					Stabilize Actions ({visibleStabilizes().length}/9)
 				</h3>
-				<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+				<div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 					<For each={visibleStabilizes()}>
 						{(stab) => {
 							const isLocked = () => !stab.stats.unlocked;
