@@ -1,9 +1,18 @@
 import { useParams } from "@solidjs/router";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, lazy, Loading, Show } from "solid-js";
 import { Icon } from "../components/Icons";
 import { ItemEffectsPanel } from "../components/items/ItemEffectsPanel";
 import { StatBreakdownPopover } from "../components/StatBreakdownPopover";
 import { GoldAmount } from "../components/ui/GoldAmount";
+
+const AcquisitionGraphCanvas = lazy(() => import("../components/items/AcquisitionGraphCanvas"), {
+	export: "AcquisitionGraphCanvas",
+});
+import {
+	type AcquisitionViewMode,
+	readAcquisitionViewMode,
+	writeAcquisitionViewMode,
+} from "../domain/acquisitionGraph";
 import {
 	type DescribedAcquisitionSource,
 	describeAcquisitionSource,
@@ -144,6 +153,22 @@ export function ItemDetailView() {
 		const cur = item();
 		return cur ? evaluateItemSellValue(catalog, session.activeSave(), cur) : null;
 	});
+
+	const browserStorage = (() => {
+		try {
+			return typeof window !== "undefined" ? window.localStorage : null;
+		} catch {
+			return null;
+		}
+	})();
+	const [viewMode, setViewMode] = createSignal<AcquisitionViewMode>(
+		readAcquisitionViewMode(browserStorage),
+	);
+
+	const handleSetViewMode = (mode: AcquisitionViewMode) => {
+		setViewMode(mode);
+		writeAcquisitionViewMode(browserStorage, mode);
+	};
 
 	return (
 		<Show
@@ -331,107 +356,224 @@ export function ItemDetailView() {
 					{/* Specialized Mechanical Effect Cards */}
 					<ItemEffectsPanel itemId={currentItem().id} />
 
-					{/* Upstream Acquisition Graph Slot + Downstream "Used In" Panel */}
-					<div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+					{/* Acquisition Graph (Full-Width) or List + Used In (7/5 Split) */}
+					<div
+						class={[
+							"grid grid-cols-1 gap-4",
+							viewMode() === "list" ? "lg:grid-cols-12" : "",
+						]}
+					>
 						<section
 							data-testid="acquisition-graph-slot"
-							class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4 lg:col-span-7"
+							data-view-mode={viewMode()}
+							class={[
+								"rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4",
+								viewMode() === "list" ? "lg:col-span-7" : "w-full",
+							]}
 						>
 							<div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-								<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
-									Acquisition Graph
-								</h2>
-								<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
-									{describedSources().length} Sources
-								</span>
+								<div class="flex items-center gap-2">
+									<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+										Acquisition Graph
+									</h2>
+									<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
+										{describedSources().length} Sources
+									</span>
+									<Show when={viewMode() === "graph"}>
+										<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
+											{usedInConsumers().length} Uses
+										</span>
+									</Show>
+								</div>
+
+								{/* Persisted Graph | List Toggle */}
+								<div class="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950/80 p-0.5">
+									<button
+										type="button"
+										data-testid="acquisition-mode-graph"
+										aria-pressed={viewMode() === "graph" ? "true" : "false"}
+										onClick={() => handleSetViewMode("graph")}
+										class={[
+											"inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
+											viewMode() === "graph"
+												? "bg-amber-400/15 text-amber-200 shadow-xs"
+												: "text-slate-400 hover:text-slate-200",
+										]}
+									>
+										<Icon name="graph" class="h-3.5 w-3.5" />
+										<span>Graph</span>
+									</button>
+									<button
+										type="button"
+										data-testid="acquisition-mode-list"
+										aria-pressed={viewMode() === "list" ? "true" : "false"}
+										onClick={() => handleSetViewMode("list")}
+										class={[
+											"inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
+											viewMode() === "list"
+												? "bg-amber-400/15 text-amber-200 shadow-xs"
+												: "text-slate-400 hover:text-slate-200",
+										]}
+									>
+										<Icon name="list" class="h-3.5 w-3.5" />
+										<span>List</span>
+									</button>
+								</div>
 							</div>
 
 							<Show
-								when={describedSources().length > 0}
+								when={viewMode() === "graph"}
 								fallback={
-									<div class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-										No active upstream acquisition path in Catalog v
-										{catalog.version}.
-									</div>
+									<Show
+										when={describedSources().length > 0}
+										fallback={
+											<div class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+												No active upstream acquisition path in Catalog v
+												{catalog.version}.
+											</div>
+										}
+									>
+										<div class="mt-3 space-y-2">
+											<For each={describedSources()}>
+												{(src) => <AcquisitionSourceRow source={src} />}
+											</For>
+										</div>
+									</Show>
 								}
 							>
-								<div class="mt-3 space-y-2">
-									<For each={describedSources()}>
-										{(src) => <AcquisitionSourceRow source={src} />}
-									</For>
-								</div>
+								<Show
+									when={
+										describedSources().length > 0 ||
+										usedInConsumers().length > 0
+									}
+									fallback={
+										<div class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+											No active acquisition sources or downstream uses in
+											Catalog v{catalog.version}.
+										</div>
+									}
+								>
+									<Errored
+										fallback={(err, reset) => (
+											<div
+												data-testid="acquisition-graph-error"
+												class="mt-3 flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-800 bg-[#080d18] p-8 text-center"
+											>
+												<Icon name="warning" class="h-6 w-6 text-amber-300" />
+												<p class="max-w-md text-xs text-slate-300">
+													Could not load the interactive graph (
+													{err() instanceof Error
+														? (err() as Error).message
+														: String(err())}
+													).
+												</p>
+												<div class="flex items-center gap-2">
+													<button
+														type="button"
+														onClick={reset}
+														class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
+													>
+														Retry
+													</button>
+													<button
+														type="button"
+														onClick={() => handleSetViewMode("list")}
+														class="rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25"
+													>
+														Switch to List View
+													</button>
+												</div>
+											</div>
+										)}
+									>
+										<Loading
+											fallback={
+												<div class="mt-3 flex h-[460px] items-center justify-center rounded-xl border border-slate-800/90 bg-[#070b14] text-xs text-slate-400 sm:h-[520px] lg:h-[560px]">
+													Loading acquisition graph...
+												</div>
+											}
+										>
+											<AcquisitionGraphCanvas
+												itemId={currentItem().id}
+												onSwitchToList={() => handleSetViewMode("list")}
+											/>
+										</Loading>
+									</Errored>
+								</Show>
 							</Show>
 						</section>
 
-						<section
-							data-testid="used-in-panel"
-							class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4 lg:col-span-5"
-						>
-							<div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-								<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
-									Used In
-								</h2>
-								<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
-									{usedInConsumers().length}
-								</span>
-							</div>
-
-							<Show
-								when={usedInConsumers().length > 0}
-								fallback={
-									<div class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-										Not consumed as an input by any downstream Action, Aspect,
-										Spirit, or Transform.
-									</div>
-								}
+						<Show when={viewMode() === "list"}>
+							<section
+								data-testid="used-in-panel"
+								class="rounded-xl border border-slate-800 bg-[#0c1220]/95 p-4 lg:col-span-5"
 							>
-								<div class="mt-3 space-y-2">
-									<For each={usedInConsumers()}>
-										{(consumer) => {
-											const meta = () => CONSUMER_KIND_META[consumer.kind];
-											return (
-												<a
-													href={consumer.route}
-													data-testid={`used-in-link-${consumer.id}`}
-													class="group flex items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-slate-900/55 px-3 py-2 text-xs transition hover:border-amber-400/40 hover:bg-slate-800/70"
-												>
-													<div class="min-w-0 flex-1">
-														<div class="flex items-center gap-2">
-															<span
-																class={[
-																	"shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold",
-																	meta().badgeClass,
-																]}
-															>
-																{meta().label}
-															</span>
-															<span class="truncate font-medium text-slate-100 group-hover:text-amber-100">
-																{consumer.label}
-															</span>
-														</div>
-														<div class="mt-0.5 truncate text-[11px] text-slate-400">
-															{consumer.subtitle}
-														</div>
-													</div>
-
-													<div class="flex shrink-0 items-center gap-1.5">
-														<Show when={consumer.amount != null}>
-															<span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
-																×{consumer.amount}
-															</span>
-														</Show>
-														<Icon
-															name="chevronRight"
-															class="h-3.5 w-3.5 text-slate-500 group-hover:text-amber-300"
-														/>
-													</div>
-												</a>
-											);
-										}}
-									</For>
+								<div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+									<h2 class="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+										Used In
+									</h2>
+									<span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 tabular-nums">
+										{usedInConsumers().length}
+									</span>
 								</div>
-							</Show>
-						</section>
+
+								<Show
+									when={usedInConsumers().length > 0}
+									fallback={
+										<div class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+											Not consumed as an input by any downstream Action, Aspect,
+											Spirit, or Transform.
+										</div>
+									}
+								>
+									<div class="mt-3 space-y-2">
+										<For each={usedInConsumers()}>
+											{(consumer) => {
+												const meta = () => CONSUMER_KIND_META[consumer.kind];
+												return (
+													<a
+														href={consumer.route}
+														data-testid={`used-in-link-${consumer.id}`}
+														class="group flex items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-slate-900/55 px-3 py-2 text-xs transition hover:border-amber-400/40 hover:bg-slate-800/70"
+													>
+														<div class="min-w-0 flex-1">
+															<div class="flex items-center gap-2">
+																<span
+																	class={[
+																		"shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold",
+																		meta().badgeClass,
+																	]}
+																>
+																	{meta().label}
+																</span>
+																<span class="truncate font-medium text-slate-100 group-hover:text-amber-100">
+																	{consumer.label}
+																</span>
+															</div>
+															<div class="mt-0.5 truncate text-[11px] text-slate-400">
+																{consumer.subtitle}
+															</div>
+														</div>
+
+														<div class="flex shrink-0 items-center gap-1.5">
+															<Show when={consumer.amount != null}>
+																<span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-200 tabular-nums">
+																	×{consumer.amount}
+																</span>
+															</Show>
+															<Icon
+																name="chevronRight"
+																class="h-3.5 w-3.5 text-slate-500 group-hover:text-amber-300"
+															/>
+														</div>
+													</a>
+												);
+											}}
+										</For>
+									</div>
+								</Show>
+							</section>
+						</Show>
 					</div>
 				</div>
 			)}

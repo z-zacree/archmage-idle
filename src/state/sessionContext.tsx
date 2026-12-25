@@ -10,11 +10,13 @@ import {
 	cauldronConfigsEqual,
 	EMPTY_SIMULATION_OVERRIDES,
 	getDefaultCauldronConfig,
+	getDefaultCombatStageElement,
+	getDefaultPotionId,
 	getDefaultSkillElixirId,
 	getDefaultTonicId,
 	type SimulationOverrides,
 } from "../domain/simulationOverrides";
-import type { EvaluatedSave, SaveSnapshot } from "../domain/types";
+import type { EvaluatedSave, LocationRegion, SaveSnapshot } from "../domain/types";
 
 export interface SessionContextValue {
 	readonly catalog: Catalog;
@@ -29,10 +31,16 @@ export interface SessionContextValue {
 	overrides: () => SimulationOverrides;
 	setSkillElixirOverride: (skillId: number, elixirId: number | null) => void;
 	resetSkillElixirOverride: (skillId: number) => void;
+	setGlobalElixirOverride: (elixirId: number | null) => void;
+	resetGlobalElixirOverride: () => void;
 	setCauldronOverride: (config: CauldronConfig) => void;
 	resetCauldronOverride: () => void;
 	setTonicOverride: (tonicId: number | null) => void;
 	resetTonicOverride: () => void;
+	setPotionOverride: (potionId: number | null) => void;
+	resetPotionOverride: () => void;
+	setCombatStageElementOverride: (element: LocationRegion) => void;
+	resetCombatStageElementOverride: () => void;
 	resetAllOverrides: () => void;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
@@ -57,8 +65,12 @@ export interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue>();
 
 function getBrowserStorage(): StorageAdapter {
-	if (typeof window !== "undefined" && window.localStorage) {
-		return window.localStorage;
+	try {
+		if (typeof window !== "undefined" && window.localStorage) {
+			return window.localStorage;
+		}
+	} catch {
+		// Fall back to in-memory storage if localStorage getter throws (sandboxed iframe / privacy mode)
 	}
 	const mem = new Map<string, string>();
 	return {
@@ -146,7 +158,9 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			const defaultId = getDefaultSkillElixirId(getCatalogOrThrow(), activeSave(), skillId);
 			setOverrides((prev) => {
 				const nextMap = { ...prev.elixirsBySkill };
-				if (elixirId === defaultId) {
+				const fallbackId =
+					prev.globalElixirId !== undefined ? prev.globalElixirId : defaultId;
+				if (elixirId === fallbackId) {
 					delete nextMap[skillId];
 				} else {
 					nextMap[skillId] = elixirId;
@@ -155,12 +169,44 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 			});
 		},
 		resetSkillElixirOverride: (skillId: number) => {
+			const defaultId = getDefaultSkillElixirId(getCatalogOrThrow(), activeSave(), skillId);
 			setOverrides((prev) => {
+				if (prev.globalElixirId !== undefined) {
+					if (prev.globalElixirId === defaultId) {
+						if (!(skillId in prev.elixirsBySkill)) return prev;
+						const nextMap = { ...prev.elixirsBySkill };
+						delete nextMap[skillId];
+						return { ...prev, elixirsBySkill: nextMap };
+					}
+					return {
+						...prev,
+						elixirsBySkill: { ...prev.elixirsBySkill, [skillId]: defaultId },
+					};
+				}
 				if (!(skillId in prev.elixirsBySkill)) return prev;
 				const nextMap = { ...prev.elixirsBySkill };
 				delete nextMap[skillId];
 				return { ...prev, elixirsBySkill: nextMap };
 			});
+		},
+		setGlobalElixirOverride: (elixirId: number | null) => {
+			const cat = getCatalogOrThrow();
+			const save = activeSave();
+			const matchesAllDefaults = cat.skills.every(
+				(s) => getDefaultSkillElixirId(cat, save, s.id) === elixirId,
+			);
+			setOverrides((prev) => ({
+				...prev,
+				elixirsBySkill: {},
+				globalElixirId: matchesAllDefaults ? undefined : elixirId,
+			}));
+		},
+		resetGlobalElixirOverride: () => {
+			setOverrides((prev) =>
+				prev.globalElixirId === undefined && Object.keys(prev.elixirsBySkill).length === 0
+					? prev
+					: { ...prev, elixirsBySkill: {}, globalElixirId: undefined },
+			);
 		},
 		setCauldronOverride: (config: CauldronConfig) => {
 			const def = getDefaultCauldronConfig(activeSave());
@@ -182,6 +228,32 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		resetTonicOverride: () => {
 			setOverrides((prev) =>
 				prev.tonicId === undefined ? prev : { ...prev, tonicId: undefined },
+			);
+		},
+		setPotionOverride: (potionId: number | null) => {
+			const defaultId = getDefaultPotionId(getCatalogOrThrow(), activeSave());
+			setOverrides((prev) => ({
+				...prev,
+				potionId: potionId === defaultId ? undefined : potionId,
+			}));
+		},
+		resetPotionOverride: () => {
+			setOverrides((prev) =>
+				prev.potionId === undefined ? prev : { ...prev, potionId: undefined },
+			);
+		},
+		setCombatStageElementOverride: (element: LocationRegion) => {
+			const defaultEl = getDefaultCombatStageElement(getCatalogOrThrow(), activeSave());
+			setOverrides((prev) => ({
+				...prev,
+				combatStageElement: element === defaultEl ? undefined : element,
+			}));
+		},
+		resetCombatStageElementOverride: () => {
+			setOverrides((prev) =>
+				prev.combatStageElement === undefined
+					? prev
+					: { ...prev, combatStageElement: undefined },
 			);
 		},
 		resetAllOverrides: () => {

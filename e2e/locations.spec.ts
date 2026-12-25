@@ -90,7 +90,8 @@ test.describe("Region-Grouped Locations & Drop Tables (#19)", () => {
 		await expect(page).toHaveURL(/\/items\/1300$/);
 		await expect(page.getByRole("heading", { name: "Ember Shard" })).toBeVisible();
 
-		// Clicking through from /items/1300 Acquisition link to /locations?loc=104 focuses and highlights Molten Cavern
+		// Switching to List mode and clicking through from /items/1300 Acquisition link to /locations?loc=104 focuses and highlights Molten Cavern
+		await page.getByTestId("acquisition-mode-list").click();
 		await page
 			.getByTestId("acquisition-graph-slot")
 			.getByRole("link", { name: /Molten Cavern/i })

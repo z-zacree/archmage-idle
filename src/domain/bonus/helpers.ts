@@ -99,12 +99,16 @@ export function getActiveSkillElixir(
 	effectiveValue: number;
 	ownedQty: number;
 } | null {
-	const selectedId = save.raw.elixirs?.selectedElixirs?.[String(skillId)];
+	const hasPerSkillOverride = save.simulatedElixirSkillIds?.has(skillId) === true;
+	const hasGlobalOverride = !hasPerSkillOverride && save.simulatedGlobalElixirId !== undefined;
+	const selectedId = hasGlobalOverride
+		? save.simulatedGlobalElixirId
+		: save.raw.elixirs?.selectedElixirs?.[String(skillId)];
 	if (selectedId == null) return null;
 	const elixir = catalog.elixirById.get(selectedId);
 	if (!elixir) return null;
 	const ownedQty = save.inventory.get(elixir.id) ?? 0;
-	const isSimulatedOverride = save.simulatedElixirSkillIds?.has(skillId) === true;
+	const isSimulatedOverride = hasPerSkillOverride || hasGlobalOverride;
 	if (!isSimulatedOverride && getUsableInventoryQty(save, elixir.id) <= 0) return null;
 
 	const effectiveValue = computeScaledElixirValue(elixir, engine);

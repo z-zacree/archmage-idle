@@ -9,9 +9,13 @@ import {
 	applySimulationOverrides,
 	computeCauldronConfigPreview,
 	EMPTY_SIMULATION_OVERRIDES,
+	getActivePotionSummary,
 	getDefaultCauldronConfig,
+	getDefaultCombatStageElement,
+	getDefaultPotionId,
 	getDefaultSkillElixirId,
 	getDefaultTonicId,
+	getEffectiveCombatStageElement,
 } from "./simulationOverrides";
 import { evaluateDiplomacyData, evaluateScavengingData } from "./skills";
 
@@ -245,5 +249,96 @@ describe("Elixir & Cauldron Simulation Overrides", () => {
 		expect(codexTonicLoc.drops[0].quantity.effectiveValue).toBeGreaterThanOrEqual(
 			codexBaseLoc.drops[0].quantity.effectiveValue * 2,
 		);
+	});
+
+	it("simulates Combat Stage element, global Elixir, and Combat Flask overrides in Save and Codex modes", () => {
+		const baseSave = makeBaseSave();
+		// Base save has no currentLocationId -> default stage is neutral
+		expect(getDefaultCombatStageElement(catalog, baseSave)).toBe("neutral");
+		expect(getEffectiveCombatStageElement(catalog, baseSave)).toBe("neutral");
+		expect(getDefaultPotionId(catalog, baseSave)).toBeNull();
+		expect(getActivePotionSummary(catalog, baseSave)).toBeNull();
+
+		// Codex simulation: Combat Stage = Fire enables Elemental Synergy (+25% rate, -25% mana) on Fire Attunement (1200)
+		const codexBaseAtt = evaluateActionStats(catalog, null, 1200);
+		const codexFireSim = applySimulationOverrides(null, {
+			...EMPTY_SIMULATION_OVERRIDES,
+			combatStageElement: "fire",
+		})!;
+		expect(getEffectiveCombatStageElement(catalog, codexFireSim)).toBe("fire");
+		const codexFireAtt = evaluateActionStats(catalog, codexFireSim, 1200);
+		expect(codexFireAtt.rate.effectiveValue).toBeCloseTo(codexBaseAtt.rate.effectiveValue * 1.25, 4);
+		expect(codexFireAtt.manaCost!.effectiveValue).toBeCloseTo(
+			codexBaseAtt.manaCost!.baseValue * 0.75,
+			4,
+		);
+		expect(codexFireAtt.rate.factors.some((f) => f.id === "2870:attunement:synergyRate")).toBe(
+			true,
+		);
+
+		// Global Elixir override applies across all skills without a per-skill override
+		const globalElixirSim = applySimulationOverrides(baseSave, {
+			...EMPTY_SIMULATION_OVERRIDES,
+			globalElixirId: 871, // Primordial Ember Elixir (x1.25 rate)
+		})!;
+		const baseAtt = evaluateActionStats(catalog, baseSave, 1200);
+		const simAtt = evaluateActionStats(catalog, globalElixirSim, 1200);
+		expect(simAtt.rate.effectiveValue).toBeCloseTo(baseAtt.rate.effectiveValue * 1.25, 4);
+		// Also replaces Research's save elixir (866) with global 871
+		expect(
+			evaluateSkillBonusSummary(catalog, globalElixirSim, SKILL_IDS.RESEARCH).activeElixir
+				?.itemId,
+		).toBe(871);
+
+		// Flask (potion) override applies cleanly without mutating baseSave
+		const flaskSim = applySimulationOverrides(baseSave, {
+			...EMPTY_SIMULATION_OVERRIDES,
+			potionId: 819, // Phoenixwrath Flask (x1.25 dmg, +25% cast)
+		})!;
+		expect(getActivePotionSummary(catalog, flaskSim)).toEqual({
+			itemId: 819,
+			name: "Phoenixwrath Flask",
+			damageMultiplier: 1.25,
+			wizardCastSpeedBonus: 0.25,
+			ownedQty: 0,
+		});
+		expect(baseSave.raw.battle?.loadout?.potionId).toBeUndefined();
+
+		// Combining Tonic + Flask preserves both loadout entries, and clearing global elixir via null removes save elixirs
+		const combined = applySimulationOverrides(baseSave, {
+			...EMPTY_SIMULATION_OVERRIDES,
+			globalElixirId: null,
+			elixirsBySkill: { [SKILL_IDS.ATTUNEMENT]: 871 },
+			tonicId: 787,
+			potionId: 819,
+		})!;
+		expect(
+			evaluateSkillBonusSummary(catalog, combined, SKILL_IDS.RESEARCH).activeElixir,
+		).toBeNull();
+		expect(
+			evaluateSkillBonusSummary(catalog, combined, SKILL_IDS.ATTUNEMENT).activeElixir?.itemId,
+		).toBe(871);
+		expect(getActiveTonicSummary(catalog, combined)?.itemId).toBe(787);
+		expect(getActivePotionSummary(catalog, combined)?.itemId).toBe(819);
+
+		// getDefaultCombatStageElement resolves currentLocationId element, and Save-One / autoPotionEnabled gate default flasks
+		const stageAndFlaskSave = evaluateSaveState(
+			{
+				...baseSave.raw,
+				map: { currentLocationId: 104 }, // Molten Cavern (fire)
+				inventory: {
+					items: [[819, 1]], // only 1 owned
+					saveOneForAllItems: true,
+				},
+				battle: {
+					autoPotionEnabled: true,
+					loadout: { potionId: 819 },
+				},
+			},
+			catalog,
+		);
+		expect(getDefaultCombatStageElement(catalog, stageAndFlaskSave)).toBe("fire");
+		// Save-One reserves the single Flask so usable stock is 0 -> default is null
+		expect(getDefaultPotionId(catalog, stageAndFlaskSave)).toBeNull();
 	});
 });
