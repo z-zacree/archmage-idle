@@ -40,6 +40,10 @@ _Avoid_: Buff, modifier entry
 An **Item** present in the **Catalog** that has no valid acquisition path in the current game version.
 _Avoid_: Broken item, orphan item, unused item
 
+**Milestone Route**:
+An ordered 130-step sequence of **Skill Milestones** (Levels 10 through 100 across all thirteen **Skills**), annotated with progression gates, optimizing wall-clock time to 100% **Completion Log** for a given run tier.
+_Avoid_: Unlock route, decade order, leveling order
+
 ## Core Engine & Progression
 
 **Skill**:
