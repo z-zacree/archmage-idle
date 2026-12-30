@@ -24,6 +24,7 @@ export function resolveMilestone(
 		isMult,
 		ngPlusTier,
 		ms.ngPlusAdditiveBonusPerTier,
+		ms.standardNgPlusTierCap,
 	);
 	const targetSkillId = ms.targetSkillId ?? (isSkillScopedBonusId(ms.bonusId) ? skillId : null);
 	return { meta, channel, effectiveValue, targetSkillId };

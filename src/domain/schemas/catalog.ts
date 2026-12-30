@@ -17,6 +17,7 @@ const SkillMilestoneSchema = z.strictObject({
 	targetSkillId: finiteNumber.nullable(),
 	channel: z.string().nullable(),
 	ngPlusAdditiveBonusPerTier: finiteNumber.nullable(),
+	standardNgPlusTierCap: finiteNumber.nullable().optional(),
 });
 
 const ActionLevelBonusSchema = z.strictObject({

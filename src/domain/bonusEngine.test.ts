@@ -216,12 +216,12 @@ describe("1:1 Bonus Source Replay (#18)", () => {
 		expect(stdEngine.evaluateGlobal(2000, "archmage").effectiveValue).toBeCloseTo(1.3, 6);
 		// Research Lv40 raw 2012=1.1 -> 1 + 2 * 0.1 = 1.20
 		expect(stdEngine.evaluateGlobal(2012, "archmage").effectiveValue).toBeCloseTo(1.2, 6);
-		// Research Lv60 raw 2420=0.1 with ngPlusAdditiveBonusPerTier=0.05 -> Standard = 2 * 0.1 = 0.20
-		expect(stdEngine.evaluateGlobal(2420, "archmage").effectiveValue).toBeCloseTo(0.2, 6);
+		// Research Lv60 raw 2420=0.1 with ngPlusAdditiveBonusPerTier=0.05 -> Standard = 0.1 + 0.05 * 0 = 0.10
+		expect(stdEngine.evaluateGlobal(2420, "archmage").effectiveValue).toBeCloseTo(0.1, 6);
 		// Research Lv30 cross-skill Runecraft Output (2073 @ 3) raw 1.5 -> 1 + 2 * 0.5 = 2.0
 		expect(stdEngine.evaluateSkill(3, 2073, "archmage").effectiveValue).toBeCloseTo(2.0, 6);
 
-		// NG+2 (ngPlusTier = 2) scales milestones by 2 + 2 = 4, and Lv60 Echo adds 0.05 * 2 = +0.10 => 0.30
+		// NG+2 (ngPlusTier = 2) scales milestones by 2 + 2 = 4, and Lv60 Echo adds 0.05 * 2 = +0.10 => 0.20
 		const ng2Save = evaluateSaveState(
 			makeSave({
 				activeGameMode: "standard_ng_plus_2",
@@ -232,8 +232,32 @@ describe("1:1 Bonus Source Replay (#18)", () => {
 		const ng2Engine = buildBonusEngine(catalog, ng2Save);
 		// Lv10: 1 + 4 * 0.15 = 1.60
 		expect(ng2Engine.evaluateGlobal(2000, "archmage").effectiveValue).toBeCloseTo(1.6, 6);
-		// Lv60 Echo: 0.20 + 2 * 0.05 = 0.30
-		expect(ng2Engine.evaluateGlobal(2420, "archmage").effectiveValue).toBeCloseTo(0.3, 6);
+		// Lv60 Echo: 0.10 + 2 * 0.05 = 0.20
+		expect(ng2Engine.evaluateGlobal(2420, "archmage").effectiveValue).toBeCloseTo(0.2, 6);
+
+		// Attunement Lv80 (-10% Mana Cost flat across NG tiers) & Sigilry Lv10 (+10 NG0, +15 NG1/NG2/NG3 via standardNgPlusTierCap: 1)
+		const capStdSave = evaluateSaveState(
+			makeSave({
+				unlock: { unlockedSkills: [1, 10, 15] },
+				xp: { actionExperience: [...maxSkillActions(10, 100), ...maxSkillActions(15, 100)] },
+			}),
+			catalog,
+		);
+		const capStdEngine = buildBonusEngine(catalog, capStdSave);
+		expect(capStdEngine.evaluateGlobal(2100, "archmage").effectiveValue).toBeCloseTo(-0.1, 6);
+		expect(capStdEngine.evaluateGlobal(2510, "archmage").effectiveValue).toBeCloseTo(10, 6);
+
+		const capNg3Save = evaluateSaveState(
+			makeSave({
+				activeGameMode: "standard_ng_plus_3",
+				unlock: { unlockedSkills: [1, 10, 15] },
+				xp: { actionExperience: [...maxSkillActions(10, 100), ...maxSkillActions(15, 100)] },
+			}),
+			catalog,
+		);
+		const capNg3Engine = buildBonusEngine(catalog, capNg3Save);
+		expect(capNg3Engine.evaluateGlobal(2100, "archmage").effectiveValue).toBeCloseTo(-0.1, 6);
+		expect(capNg3Engine.evaluateGlobal(2510, "archmage").effectiveValue).toBeCloseTo(15, 6);
 
 		// Altered World 60001 (War Market): swaps Research (1) <-> Diplomacy (16), and amplifies mercantile x2 & spirit x1.5
 		const warMarketSave = evaluateSaveState(

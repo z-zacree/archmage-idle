@@ -12,6 +12,7 @@ export interface SkillMilestoneDef {
 	targetSkillId: number | null;
 	channel: string | null;
 	ngPlusAdditiveBonusPerTier: number | null;
+	standardNgPlusTierCap?: number | null;
 }
 
 export interface ActionLevelBonusDef {

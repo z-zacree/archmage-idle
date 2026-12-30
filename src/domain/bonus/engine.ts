@@ -34,13 +34,17 @@ export function computeMilestoneEffectiveValue(
 	isMultiplicative: boolean,
 	ngPlusTier: number,
 	ngPlusAdditiveBonusPerTier: number | null,
+	standardNgPlusTierCap?: number | null,
 ): number {
-	const scale = 2 + Math.max(0, ngPlusTier);
+	const clampedTier = Math.max(0, ngPlusTier);
+	const effectiveTier =
+		standardNgPlusTierCap != null ? Math.min(clampedTier, standardNgPlusTierCap) : clampedTier;
+	if (ngPlusAdditiveBonusPerTier != null) {
+		return rawValue + ngPlusAdditiveBonusPerTier * effectiveTier;
+	}
+	const scale = 2 + effectiveTier;
 	if (isMultiplicative) {
 		return 1 + (rawValue - 1) * scale;
-	}
-	if (ngPlusAdditiveBonusPerTier != null) {
-		return 2 * rawValue + ngPlusAdditiveBonusPerTier * Math.max(0, ngPlusTier);
 	}
 	return rawValue * scale;
 }

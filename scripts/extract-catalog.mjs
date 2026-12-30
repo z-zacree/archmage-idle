@@ -196,6 +196,7 @@ function build(version, E) {
         level: b.level, bonusId: b.bonusId, value: b.value,
         targetSkillId: b.targetSkillId ?? null, channel: b.channel ?? null,
         ngPlusAdditiveBonusPerTier: b.ngPlusAdditiveBonusPerTier ?? null,
+        standardNgPlusTierCap: b.standardNgPlusTierCap ?? null,
       })),
       actionLevelBonuses: (E.actionLevelBonuses.get(s.id)?.bonuses ?? []).map((b) => ({
         bonusId: b.bonusId, value: b.value, interval: b.interval,
