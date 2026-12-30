@@ -340,4 +340,49 @@ test.describe('AT1 Save Import, Guardrails, Snapshots & Overview Dashboard (#15)
     await expect(page.getByTestId('overview-gold')).toContainText('98,765');
     await expect(page.getByTestId('snapshot-history-chart')).toBeVisible();
   });
+
+  test('persists account-level VIP 1-5 and Remove Ads + XP Boost selections across reloads and applies them to live Skill breakdowns', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/');
+
+    const save = makeAt1Save({
+      version: 17,
+      gameVersion: '3.2.6',
+      timestamp: 1765050000000,
+      activeGameMode: 'standard',
+      player: { gold: 10000, guildMarks: 5 },
+      unlock: { unlockedSkills: [1] },
+      xp: { actionExperience: [{ actionId: 1, actionLevel: 1, experience: 0 }] },
+    });
+
+    await page.getByTestId('open-import-dialog').first().click();
+    await page.getByTestId('save-paste-input').fill(save);
+    await page.getByTestId('save-import-submit').click();
+    await expect(page.getByTestId('active-save-badge')).toBeVisible();
+
+    // Open Account Purchases popover from header -> select VIP 5 and Remove Ads + XP Boost
+    await page.getByTestId('account-purchases-trigger').click();
+    await expect(page.getByTestId('account-purchases-popover')).toBeVisible();
+    await page.getByTestId('account-vip-tier-5').click();
+    await page.getByTestId('account-pack-1').click();
+    await expect(page.getByTestId('account-purchases-trigger')).toContainText('VIP 5 +1');
+    await page.keyboard.press('Escape');
+
+    // Navigate to /skills -> Study Basics (action 1) XP popover includes VIP 4 & Remove Ads + XP Boost
+    await page.getByTestId('nav-skills').click();
+    await page.getByTestId('stat-xp-1').click();
+    const xpPopover = page.getByTestId('stat-breakdown-popover');
+    await expect(xpPopover).toBeVisible();
+    await expect(xpPopover).toContainText('VIP 4 (Grandmage Patron)');
+    await expect(xpPopover).toContainText('Remove Ads + XP Boost');
+    await page.keyboard.press('Escape');
+
+    // Reload browser -> VIP 5 +1 persists from localStorage and stays active on Skill stats
+    await page.reload();
+    await expect(page.getByTestId('account-purchases-trigger')).toContainText('VIP 5 +1');
+    await page.getByTestId('stat-xp-1').click();
+    await expect(page.getByTestId('stat-breakdown-popover')).toContainText('Remove Ads + XP Boost');
+  });
 });

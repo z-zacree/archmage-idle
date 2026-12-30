@@ -2,6 +2,7 @@ import { Dialog } from "@kobalte/core/dialog";
 import { createSignal, For, Show } from "solid-js";
 import { MAX_SNAPSHOTS } from "../domain/session";
 import { useSession } from "../state/sessionContext";
+import { AccountPurchasesPanel } from "./AccountPurchasesPopover";
 import { Icon } from "./Icons";
 import { GoldAmount } from "./ui/GoldAmount";
 
@@ -386,6 +387,27 @@ export function SaveImportDialog() {
 									</div>
 								</Show>
 							</div>
+
+							{/* Account Purchases (VIP 1-5 & IAP Packs — accessible on mobile & desktop) */}
+							<details
+								data-testid="dialog-account-purchases"
+								class="rounded-lg border border-slate-800 bg-slate-900/40"
+							>
+								<summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-slate-200 select-none hover:text-amber-200">
+									<span class="flex items-center gap-1.5">
+										<Icon name="sparkle" class="h-3.5 w-3.5 text-amber-300" />
+										<span>Account Purchases (VIP 1–5 &amp; Packs)</span>
+									</span>
+									<span class="font-mono text-[10px] text-amber-300/90 tabular-nums">
+										{session.accountPurchases().length > 0
+											? `${session.accountPurchases().length} enabled`
+											: "Configure"}
+									</span>
+								</summary>
+								<div class="border-t border-slate-800/80 p-3">
+									<AccountPurchasesPanel testIdPrefix="dialog-account" />
+								</div>
+							</details>
 						</div>
 					</Dialog.Content>
 				</div>

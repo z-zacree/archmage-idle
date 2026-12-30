@@ -4,6 +4,7 @@ import { useLocation } from "@solidjs/router";
 import { catalogOverview } from "virtual:catalog-overview";
 import { loadCatalogRuntime } from "../domain/catalogLoader";
 import { useSession } from "../state/sessionContext";
+import { AccountPurchasesPopover } from "./AccountPurchasesPopover";
 import { Icon, type IconName } from "./Icons";
 
 const loadSaveImportDialog = () =>
@@ -148,6 +149,8 @@ export function AppShell(props: {
 								</>
 							)}
 						</Show>
+
+						<AccountPurchasesPopover />
 
 						<button
 							type="button"

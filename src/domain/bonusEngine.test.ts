@@ -957,4 +957,18 @@ describe("Dynamic Action Stats, Compression, Caps, Alchemy & Attunement (#18)", 
 			expect(evaluator(catalog, save).lockedCount).toBeGreaterThanOrEqual(0);
 		}
 	});
+
+	it("applies Remove Ads + XP Boost (packId 1) as x1.5 multiplicative Global Experience Gain for all actors", () => {
+		const save = evaluateSaveState(
+			makeSave({
+				iap: { purchasedPacks: [1, 103] }, // Remove Ads (x1.5 XP) + VIP 4 (x1.1 XP)
+			}),
+			catalog,
+		);
+		const engine = buildBonusEngine(catalog, save);
+		const archmageXp = engine.evaluateGlobal(2001, "archmage");
+		expect(archmageXp.effectiveValue).toBeCloseTo(1.5 * 1.1, 5);
+		expect(archmageXp.factors.some((f) => f.id === "2001:iap:ad_remover")).toBe(true);
+		expect(engine.evaluateGlobal(2001, "animus").effectiveValue).toBeCloseTo(1.5 * 1.1, 5);
+	});
 });

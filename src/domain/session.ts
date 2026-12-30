@@ -23,6 +23,7 @@ import {
 import {
 	computeSnapshotDiff,
 	MAX_SNAPSHOTS,
+	normalizeAccountPurchases,
 	type PersistedSessionData,
 	parsePersistedSession,
 	STORAGE_KEY,
@@ -44,6 +45,7 @@ export {
 	MAX_DECOMPRESSED_BYTES,
 	MAX_SAVE_INPUT_CHARS,
 	MAX_SNAPSHOTS,
+	normalizeAccountPurchases,
 	parseMajorVersion,
 	readMapEntries,
 	SAVE_XOR_KEY,
@@ -72,12 +74,36 @@ export interface CompanionSession {
 	getActiveSave(): EvaluatedSave | null;
 	getActiveSnapshotId(): string | null;
 	getSnapshots(): SaveSnapshot[];
+	getAccountPurchases(): readonly number[];
+	getSavePurchasedPacks(): readonly number[];
+	setAccountPurchases(packIds: readonly number[]): void;
 	evaluate<T>(fn: (catalog: Catalog, save: EvaluatedSave | null) => T): T;
 	importSave(rawInput: string, customName?: string): EvaluatedSave;
 	restoreSnapshot(snapshotId: string): EvaluatedSave | null;
 	renameSnapshot(snapshotId: string, name: string): void;
 	deleteSnapshot(snapshotId: string): void;
 	clearActiveSave(): void;
+}
+
+export function applyAccountPurchases(
+	save: EvaluatedSave | null,
+	accountPurchases: readonly number[],
+): EvaluatedSave | null {
+	if (!save || accountPurchases.length === 0) return save;
+	const existing = save.raw.iap?.purchasedPacks ?? [];
+	const merged = new Set<number>(existing);
+	for (const id of accountPurchases) merged.add(id);
+	if (merged.size === existing.length) return save;
+	return {
+		...save,
+		raw: {
+			...save.raw,
+			iap: {
+				...save.raw.iap,
+				purchasedPacks: [...merged],
+			},
+		},
+	};
 }
 
 function summarizeEvaluatedSave(evaluated: EvaluatedSave): SaveSnapshotSummary {
@@ -120,26 +146,44 @@ export function createCompanionSession(
 	};
 
 	let state = readPersisted();
+	let rawEvaluated: EvaluatedSave | null = null;
 	let activeEvaluated: EvaluatedSave | null = null;
+
+	const currentAccountPurchases = (): number[] => state.accountPurchases ?? [];
+
+	const withAccountPurchases = (
+		next: Omit<PersistedSessionData, "accountPurchases">,
+		accountPurchases = currentAccountPurchases(),
+	): PersistedSessionData => ({
+		...next,
+		...(accountPurchases.length > 0 ? { accountPurchases } : {}),
+	});
 
 	/**
 	 * Atomic persistence commit: writes to storage FIRST so QuotaExceededError
 	 * or storage faults never leave in-memory state diverged from persisted state.
 	 */
-	const commit = (nextState: PersistedSessionData, nextEvaluated: EvaluatedSave | null) => {
+	const commit = (
+		nextState: PersistedSessionData,
+		nextRaw: EvaluatedSave | null,
+		nextEvaluated: EvaluatedSave | null,
+	) => {
 		storage.setItem(STORAGE_KEY, JSON.stringify(nextState));
 		state = nextState;
+		rawEvaluated = nextRaw;
 		activeEvaluated = nextEvaluated;
 	};
 
 	const hydrateActive = () => {
 		if (!state.activeSnapshotId) {
+			rawEvaluated = null;
 			activeEvaluated = null;
 			return;
 		}
 		const snap = state.snapshots.find((s) => s.id === state.activeSnapshotId);
 		if (!snap) {
-			state = { ...state, activeSnapshotId: null };
+			state = withAccountPurchases({ activeSnapshotId: null, snapshots: state.snapshots });
+			rawEvaluated = null;
 			activeEvaluated = null;
 			try {
 				storage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -149,8 +193,10 @@ export function createCompanionSession(
 			return;
 		}
 		try {
-			activeEvaluated = evaluateSaveState(decodeSaveString(snap.rawText), catalog);
+			rawEvaluated = evaluateSaveState(decodeSaveString(snap.rawText), catalog);
+			activeEvaluated = applyAccountPurchases(rawEvaluated, currentAccountPurchases());
 		} catch {
+			rawEvaluated = null;
 			activeEvaluated = null;
 		}
 	};
@@ -161,14 +207,26 @@ export function createCompanionSession(
 		getActiveSave: () => activeEvaluated,
 		getActiveSnapshotId: () => state.activeSnapshotId,
 		getSnapshots: () => state.snapshots,
+		getAccountPurchases: () => currentAccountPurchases(),
+		getSavePurchasedPacks: () => rawEvaluated?.raw.iap?.purchasedPacks ?? [],
+		setAccountPurchases(packIds: readonly number[]): void {
+			const normalized = normalizeAccountPurchases(packIds);
+			const nextState = withAccountPurchases(
+				{ activeSnapshotId: state.activeSnapshotId, snapshots: state.snapshots },
+				normalized,
+			);
+			const nextEvaluated = applyAccountPurchases(rawEvaluated, normalized);
+			commit(nextState, rawEvaluated, nextEvaluated);
+		},
 		evaluate: <T,>(fn: (c: Catalog, save: EvaluatedSave | null) => T): T =>
 			fn(catalog, activeEvaluated),
 
 		importSave(rawInput: string, customName?: string): EvaluatedSave {
 			const trimmed = rawInput.trim();
 			const decoded = decodeSaveString(trimmed);
-			const evaluated = evaluateSaveState(decoded, catalog);
-			const summary = summarizeEvaluatedSave(evaluated);
+			const evaluatedRaw = evaluateSaveState(decoded, catalog);
+			const evaluated = applyAccountPurchases(evaluatedRaw, currentAccountPurchases())!;
+			const summary = summarizeEvaluatedSave(evaluatedRaw);
 
 			const existingIdx = state.snapshots.findIndex((s) => s.timestamp === decoded.timestamp);
 			let snap: SaveSnapshot;
@@ -203,7 +261,11 @@ export function createCompanionSession(
 				nextList = [snap, ...state.snapshots].sort((a, b) => b.timestamp - a.timestamp);
 			}
 
-			commit({ activeSnapshotId: snap.id, snapshots: nextList }, evaluated);
+			commit(
+				withAccountPurchases({ activeSnapshotId: snap.id, snapshots: nextList }),
+				evaluatedRaw,
+				evaluated,
+			);
 			return evaluated;
 		},
 
@@ -211,8 +273,13 @@ export function createCompanionSession(
 			const target = state.snapshots.find((s) => s.id === snapshotId);
 			if (!target) return null;
 			try {
-				const evaluated = evaluateSaveState(decodeSaveString(target.rawText), catalog);
-				commit({ ...state, activeSnapshotId: target.id }, evaluated);
+				const evaluatedRaw = evaluateSaveState(decodeSaveString(target.rawText), catalog);
+				const evaluated = applyAccountPurchases(evaluatedRaw, currentAccountPurchases())!;
+				commit(
+					withAccountPurchases({ activeSnapshotId: target.id, snapshots: state.snapshots }),
+					evaluatedRaw,
+					evaluated,
+				);
 				return evaluated;
 			} catch {
 				return null;
@@ -222,27 +289,31 @@ export function createCompanionSession(
 		renameSnapshot(snapshotId: string, name: string): void {
 			const trimmed = name.trim();
 			if (!trimmed) return;
-			const nextState: PersistedSessionData = {
-				...state,
+			const nextState = withAccountPurchases({
+				activeSnapshotId: state.activeSnapshotId,
 				snapshots: state.snapshots.map((s) =>
 					s.id === snapshotId ? { ...s, name: trimmed } : s,
 				),
-			};
-			commit(nextState, activeEvaluated);
+			});
+			commit(nextState, rawEvaluated, activeEvaluated);
 		},
 
 		deleteSnapshot(snapshotId: string): void {
 			const nextActive =
 				state.activeSnapshotId === snapshotId ? null : state.activeSnapshotId;
-			const nextState: PersistedSessionData = {
+			const nextState = withAccountPurchases({
 				activeSnapshotId: nextActive,
 				snapshots: state.snapshots.filter((s) => s.id !== snapshotId),
-			};
-			commit(nextState, nextActive ? activeEvaluated : null);
+			});
+			commit(nextState, nextActive ? rawEvaluated : null, nextActive ? activeEvaluated : null);
 		},
 
 		clearActiveSave(): void {
-			commit({ ...state, activeSnapshotId: null }, null);
+			commit(
+				withAccountPurchases({ activeSnapshotId: null, snapshots: state.snapshots }),
+				null,
+				null,
+			);
 		},
 	};
 }

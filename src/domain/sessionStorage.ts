@@ -1,3 +1,4 @@
+import { VALID_ACCOUNT_PURCHASE_IDS } from "./ids";
 import type { SaveSnapshot, SaveSnapshotSummary, SnapshotDiff } from "./types";
 
 export const MAX_SNAPSHOTS = 20;
@@ -6,6 +7,18 @@ export const STORAGE_KEY = "archmage-idle-companion:v1:session";
 export interface PersistedSessionData {
 	activeSnapshotId: string | null;
 	snapshots: SaveSnapshot[];
+	accountPurchases?: number[];
+}
+
+export function normalizeAccountPurchases(raw: unknown): number[] {
+	if (!Array.isArray(raw)) return [];
+	const valid = new Set<number>();
+	for (const entry of raw) {
+		if (typeof entry === "number" && Number.isInteger(entry) && VALID_ACCOUNT_PURCHASE_IDS.has(entry)) {
+			valid.add(entry);
+		}
+	}
+	return [...valid].sort((a, b) => a - b);
 }
 
 const SUMMARY_KEYS = [
@@ -89,9 +102,12 @@ export function parsePersistedSession(raw: string | null): PersistedSessionData 
 		}
 	}
 
+	const accountPurchases = normalizeAccountPurchases(parsed.accountPurchases);
+
 	return {
 		activeSnapshotId: rawActiveId ?? null,
 		snapshots,
+		...(accountPurchases.length > 0 ? { accountPurchases } : {}),
 	};
 }
 

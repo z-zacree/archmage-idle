@@ -410,4 +410,49 @@ describe("Companion Session Seam (#15)", () => {
 		expect(liveStats.xp.effectiveValue).toBe(7);
 		expect(liveStats.xp.factors.length).toBeGreaterThanOrEqual(2);
 	});
+
+	it("persists account-level VIP & IAP purchases across reloads and snapshots while leaving Codex mode unmodified", () => {
+		const storage = createMemoryStorage();
+		const session = createCompanionSession(storage, catalog);
+
+		// Configure VIP 1-5 + Remove Ads (1) + ignore unknown ID 9999
+		session.setAccountPurchases([1, 100, 101, 102, 103, 104, 9999]);
+		expect(session.getAccountPurchases()).toEqual([1, 100, 101, 102, 103, 104]);
+
+		// Codex mode remains pure Base Values even when account purchases are configured
+		const codexStats = session.evaluate((c, s) => evaluateActionStats(c, s, 1));
+		expect(codexStats.isCodexMode).toBe(true);
+		expect(codexStats.xp.effectiveValue).toBe(6);
+
+		// Importing a save without VIP 1-5 merges account purchases automatically while preserving raw save packs
+		session.importSave(
+			encodeSaveString(
+				sampleStandardSave({
+					timestamp: 1765000050000,
+					iap: { purchasedPacks: [8] }, // Animus Augment only in save
+					xp: { actionExperience: [{ actionId: 1, actionLevel: 1, experience: 0 }] },
+				}),
+			),
+		);
+		expect(session.getSavePurchasedPacks()).toEqual([8]);
+		const liveWithVip = session.evaluate((c, s) => evaluateActionStats(c, s, 1));
+		// Base XP 6 * 1.5 (Remove Ads) * 1.1 (VIP 4) = 9.9 -> floor 9; Rate * 1.1 (VIP 5) -> duration floor(2000 / 1.1) = 1818ms
+		expect(liveWithVip.xp.effectiveValue).toBe(9);
+		expect(liveWithVip.xp.factors.some((f) => f.id === "2001:iap:ad_remover")).toBe(true);
+		expect(liveWithVip.xp.factors.some((f) => f.id === "2001:vip:103:0")).toBe(true);
+		expect(liveWithVip.durationMs).toBe(Math.floor(2000 / 1.1));
+
+		// Reloading session from storage restores account purchases and applies them to the active snapshot
+		const reloaded = createCompanionSession(storage, catalog);
+		expect(reloaded.getAccountPurchases()).toEqual([1, 100, 101, 102, 103, 104]);
+		expect(reloaded.getSavePurchasedPacks()).toEqual([8]);
+		const reloadedStats = reloaded.evaluate((c, s) => evaluateActionStats(c, s, 1));
+		expect(reloadedStats.xp.effectiveValue).toBe(9);
+
+		// Clearing account purchases immediately removes VIP/Ad Remover buffs while keeping save's own pack 8
+		reloaded.setAccountPurchases([]);
+		expect(reloaded.getAccountPurchases()).toEqual([]);
+		expect(reloaded.getActiveSave()?.raw.iap?.purchasedPacks).toEqual([8]);
+		expect(reloaded.evaluate((c, s) => evaluateActionStats(c, s, 1)).xp.effectiveValue).toBe(6);
+	});
 });

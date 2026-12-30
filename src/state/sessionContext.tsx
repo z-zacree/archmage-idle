@@ -2,8 +2,13 @@ import { createContext, createMemo, createSignal, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Catalog } from "../domain/catalog";
 import { type CompanionSession, getLoadedRuntime } from "../domain/catalogLoader";
+import { VIP_RANK_IDS } from "../domain/ids";
 import type { StorageAdapter } from "../domain/session";
-import { parsePersistedSession, STORAGE_KEY } from "../domain/sessionStorage";
+import {
+	normalizeAccountPurchases,
+	parsePersistedSession,
+	STORAGE_KEY,
+} from "../domain/sessionStorage";
 import {
 	applySimulationOverrides,
 	type CauldronConfig,
@@ -42,6 +47,14 @@ export interface SessionContextValue {
 	setCombatStageElementOverride: (element: LocationRegion) => void;
 	resetCombatStageElementOverride: () => void;
 	resetAllOverrides: () => void;
+	/** Persisted account-level purchases (VIP 1-5 & IAP packs) merged into loaded saves. */
+	accountPurchases: () => readonly number[];
+	/** Packs present directly in the loaded save's raw `iap.purchasedPacks` before merging account purchases. */
+	savePurchasedPacks: () => readonly number[];
+	setAccountPurchases: (packIds: readonly number[]) => void;
+	setVipTier: (tier: number) => void;
+	toggleAccountPurchase: (packId: number) => void;
+	clearAccountPurchases: () => void;
 	activeSnapshotId: () => string | null;
 	snapshots: () => SaveSnapshot[];
 	importDialogOpen: () => boolean;
@@ -105,23 +118,33 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 	let initialActiveSave: EvaluatedSave | null = null;
 	let initialActiveId: string | null = null;
 	let initialSnapshots: SaveSnapshot[] = [];
+	let initialAccountPurchases: number[] = [];
+	let initialSavePurchasedPacks: number[] = [];
 
 	if (initialRuntime) {
 		const session = ensureSession();
 		initialActiveSave = session.getActiveSave();
 		initialActiveId = session.getActiveSnapshotId();
 		initialSnapshots = session.getSnapshots();
+		initialAccountPurchases = [...session.getAccountPurchases()];
+		initialSavePurchasedPacks = [...session.getSavePurchasedPacks()];
 	} else {
 		try {
 			const persisted = parsePersistedSession(storage.getItem(STORAGE_KEY));
 			initialSnapshots = persisted.snapshots;
+			initialAccountPurchases = persisted.accountPurchases ?? [];
 		} catch {
 			initialSnapshots = [];
+			initialAccountPurchases = [];
 		}
 	}
 
 	const [activeSave, setActiveSave] = createSignal<EvaluatedSave | null>(initialActiveSave);
 	const [overrides, setOverrides] = createSignal<SimulationOverrides>(EMPTY_SIMULATION_OVERRIDES);
+	const [accountPurchases, setAccountPurchasesSignal] =
+		createSignal<readonly number[]>(initialAccountPurchases);
+	const [savePurchasedPacks, setSavePurchasedPacks] =
+		createSignal<readonly number[]>(initialSavePurchasedPacks);
 	const [activeSnapshotId, setActiveSnapshotId] = createSignal<string | null>(initialActiveId);
 	const [snapshots, setSnapshots] = createSignal<SaveSnapshot[]>(initialSnapshots);
 	const [importDialogOpen, setImportDialogOpen] = createSignal(false);
@@ -134,9 +157,32 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		setActiveSave(session.getActiveSave());
 		setActiveSnapshotId(session.getActiveSnapshotId());
 		setSnapshots([...session.getSnapshots()]);
+		setAccountPurchasesSignal([...session.getAccountPurchases()]);
+		setSavePurchasedPacks([...session.getSavePurchasedPacks()]);
 		if (resetOverrides) {
 			setOverrides(EMPTY_SIMULATION_OVERRIDES);
 		}
+	};
+
+	const updateAccountPurchases = (packIds: readonly number[]) => {
+		const normalized = normalizeAccountPurchases(packIds);
+		if (getLoadedRuntime()) {
+			ensureSession().setAccountPurchases(normalized);
+			syncFromSession(false);
+			return;
+		}
+		try {
+			const persisted = parsePersistedSession(storage.getItem(STORAGE_KEY));
+			const nextPersisted = {
+				activeSnapshotId: persisted.activeSnapshotId,
+				snapshots: persisted.snapshots,
+				...(normalized.length > 0 ? { accountPurchases: normalized } : {}),
+			};
+			storage.setItem(STORAGE_KEY, JSON.stringify(nextPersisted));
+		} catch {
+			// Best-effort persistence when storage is unavailable
+		}
+		setAccountPurchasesSignal(normalized);
 	};
 
 	const getCatalogOrThrow = (): Catalog => {
@@ -258,6 +304,28 @@ export function SessionProvider(props: { children?: JSX.Element }) {
 		},
 		resetAllOverrides: () => {
 			setOverrides(EMPTY_SIMULATION_OVERRIDES);
+		},
+		accountPurchases,
+		savePurchasedPacks,
+		setAccountPurchases: updateAccountPurchases,
+		setVipTier: (tier: number) => {
+			const clamped = Math.max(0, Math.min(VIP_RANK_IDS.length, Math.floor(tier)));
+			const vipSet = new Set<number>(VIP_RANK_IDS);
+			const nonVip = accountPurchases().filter((id) => !vipSet.has(id));
+			const nextVips = VIP_RANK_IDS.slice(0, clamped);
+			updateAccountPurchases([...nonVip, ...nextVips]);
+		},
+		toggleAccountPurchase: (packId: number) => {
+			const cur = new Set<number>(accountPurchases());
+			if (cur.has(packId)) {
+				cur.delete(packId);
+			} else {
+				cur.add(packId);
+			}
+			updateAccountPurchases([...cur]);
+		},
+		clearAccountPurchases: () => {
+			updateAccountPurchases([]);
 		},
 		activeSnapshotId,
 		snapshots,

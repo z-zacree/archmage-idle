@@ -83,6 +83,17 @@ function registerVipAndIap(engine: BonusEngine, catalog: Catalog, save: Evaluate
 			});
 		});
 	}
+	if (purchasedPacks.has(IAP_PACK_IDS.AD_REMOVER)) {
+		engine.registerGlobal({
+			id: `${BONUS_IDS.GLOBAL_XP}:iap:ad_remover`,
+			bonusId: BONUS_IDS.GLOBAL_XP,
+			label: "Remove Ads + XP Boost",
+			sourceCategory: "iap",
+			channel: "multiplicative",
+			value: 1.5,
+			actorScope: "all",
+		});
+	}
 	if (purchasedPacks.has(IAP_PACK_IDS.VIP_PLUS_1)) {
 		for (const bonusId of [BONUS_IDS.GLOBAL_XP, BONUS_IDS.GLOBAL_OUTPUT]) {
 			engine.registerGlobal({

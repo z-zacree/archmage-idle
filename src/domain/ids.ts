@@ -63,7 +63,11 @@ export const MERCANTILE_NODE_IDS = {
 } as const;
 
 export const IAP_PACK_IDS = {
+	AD_REMOVER: 1,
 	VIP_1: 100,
+	VIP_2: 101,
+	VIP_3: 102,
+	VIP_4: 103,
 	VIP_5: 104,
 	VIP_PLUS_1: 8,
 	VIP_PLUS_2: 9,
@@ -71,6 +75,28 @@ export const IAP_PACK_IDS = {
 	VIP_PLUS_4: 11,
 	VIP_PLUS_5: 12,
 } as const;
+
+export const VIP_RANK_IDS = [
+	IAP_PACK_IDS.VIP_1,
+	IAP_PACK_IDS.VIP_2,
+	IAP_PACK_IDS.VIP_3,
+	IAP_PACK_IDS.VIP_4,
+	IAP_PACK_IDS.VIP_5,
+] as const;
+
+export const ACCOUNT_IAP_PACK_IDS = [
+	IAP_PACK_IDS.AD_REMOVER,
+	IAP_PACK_IDS.VIP_PLUS_1,
+	IAP_PACK_IDS.VIP_PLUS_2,
+	IAP_PACK_IDS.VIP_PLUS_3,
+	IAP_PACK_IDS.VIP_PLUS_4,
+	IAP_PACK_IDS.VIP_PLUS_5,
+] as const;
+
+export const VALID_ACCOUNT_PURCHASE_IDS: ReadonlySet<number> = new Set<number>([
+	...VIP_RANK_IDS,
+	...ACCOUNT_IAP_PACK_IDS,
+]);
 
 export const BONUS_IDS = {
 	ACTION_UNLOCK_DISCOUNT: 2000,
